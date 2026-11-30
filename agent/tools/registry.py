@@ -37,12 +37,22 @@ for _p in (_SRC_DIR, _TOOLS_DIR, os.path.join(_TOOLS_DIR, 'clustering')):
 import config  # noqa: E402
 from common import AnalysisError, MODEL_NOT_FOUND  # noqa: E402
 
-CATEGORIES = ('clustering', 'classification', 'dimensionality_reduction')
+#: 迭代二类别
+CATEGORIES_V2 = ('clustering', 'classification', 'dimensionality_reduction')
+#: 迭代三类别（知识图谱 / 推荐 / 图挖掘 / 链接分析）
+CATEGORIES_V3 = ('graph_build', 'recommendation', 'graph_mining', 'link_analysis')
+#: 全部类别：迭代二在前，保持既有顺序不破坏调用方假设
+CATEGORIES = CATEGORIES_V2 + CATEGORIES_V3
 
-# URL 段 <-> 内部类别名（接口扩展规范 §2.2 路径用连字符）
+# URL 段 <-> 内部类别名（接口扩展规范 §2.2 路径用连字符；
+# 迭代三新增 graph-mining / link-analysis，与接口规范 §5/§6 一致）
 CATEGORY_SLUGS = {'clustering': 'clustering',
                   'classification': 'classification',
-                  'dimensionality-reduction': 'dimensionality_reduction'}
+                  'dimensionality-reduction': 'dimensionality_reduction',
+                  'graph-mining': 'graph_mining',
+                  'link-analysis': 'link_analysis',
+                  'recommendation': 'recommendation',
+                  'knowledge-graphs': 'graph_build'}
 
 
 def _node(category, acfg):
@@ -93,7 +103,11 @@ def require(category, algorithm, acfg=None):
 
 
 def module_file(entry):
-    """module 'clustering.kmeans_tool' -> 绝对路径 agent/tools/clustering/kmeans_tool.py"""
+    """module 'clustering.kmeans_tool' -> 绝对路径 agent/tools/clustering/kmeans_tool.py
+
+    迭代三沿用同一约定：'graph_mining.louvain_tool' ->
+    agent/tools/graph_mining/louvain_tool.py（无需特殊分支）。
+    """
     parts = entry['module'].split('.')
     return os.path.join(_TOOLS_DIR, *parts) + '.py'
 
