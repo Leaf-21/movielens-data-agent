@@ -216,6 +216,48 @@ def diagnose():
     return out
 
 
+#: 服务商的中文展示名，用于前端「当前接入的大模型」一栏。
+#: 未登记的服务商回退为原始标识，不做臆造。
+PROVIDER_LABELS = {
+    'anthropic': 'Anthropic',
+    'openai': 'OpenAI',
+    'deepseek': 'DeepSeek',
+    'qwen': '通义千问',
+    'moonshot': 'Moonshot',
+    'zhipu': '智谱 GLM',
+    'ollama': 'Ollama（本地）',
+}
+
+
+def display_name():
+    """
+    前端展示用的「当前接入的大模型」名称。
+
+    返回 dict：
+      enabled   —— 是否真的可用（配了凭据且未被 ML_LLM_DISABLE 关闭）
+      name      —— 展示名，形如 "qwen3-max"(模型名)；不可用时为 None
+      model     —— 模型标识本身（未配置为 None）
+      provider  —— 服务商标识（未配置为 None）
+      label     —— 服务商中文名，便于前端直接拼「模型 · 服务商」
+
+    红线：不配置就返回 None 并令 enabled=False，绝不用默认模型名冒充为
+    "已接入"——否则前端会显示一个本地根本不存在的模型。这与
+    diagnose() 的口径一致（它是权威来源，本函数只是给前端的窄接口）。
+    """
+    cfg = resolve()
+    if not cfg or 'error' in cfg:
+        return {'enabled': False, 'name': None, 'model': None,
+                'provider': None, 'label': None}
+    enabled = not disabled_by_flag()
+    provider = cfg['provider']
+    model = cfg['model']
+    return {'enabled': enabled,
+            'name': model if enabled else None,
+            'model': model,
+            'provider': provider,
+            'label': PROVIDER_LABELS.get(provider, provider)}
+
+
 def _system(name):
     with open(os.path.join(PROMPT_DIR, name), 'r', encoding='utf-8') as f:
         return f.read()

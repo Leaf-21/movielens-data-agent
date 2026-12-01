@@ -49,6 +49,17 @@ header.topbar .sub {
   font-size: 13px;
 }
 
+/* 当前接入的大模型徽标：与 Agent 在线状态并列，未接入时用 muted 色 */
+header.topbar .llm-state {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 12px;
+  background: rgba(148, 163, 184, 0.08);
+  white-space: nowrap;
+  cursor: help;
+}
+
 main {
   max-width: 1120px;
   margin: 0 auto;

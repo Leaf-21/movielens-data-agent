@@ -403,6 +403,9 @@ class Handler(BaseHTTPRequestHandler):
             'hadoop_url': G['tool'].base_url,
             'rule_version': cfg.get('rule_version') if cfg else None,
             'llm_enabled': bool(explainer.llm.enabled()),
+            # 接入的大模型名称，供前端直接展示（模型名 + 服务商）。
+            # 未配置时为 None，前端据此显示"未接入"，绝不臆造一个名字。
+            'llm_name': explainer.llm.display_name(),
             'llm': explainer.llm.diagnose(),
             'analysis': analysis,
             'scheduler': {'queue_size': G['scheduler'].q.qsize(),

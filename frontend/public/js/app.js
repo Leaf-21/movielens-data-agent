@@ -114,16 +114,43 @@
     }
   }
 
+  // 展示「当前接入的大模型」。名字完全来自后端 /health 的真实配置，
+  // 未接入时显示"未接入"，不猜、不填默认模型名。
+  function renderLlmState(h) {
+    const el = $('#llmState');
+    if (!el) return;
+    const info = (h && h.llm_name) || null;
+    const name = info && info.name;
+    if (name) {
+      const label = info.label && info.label !== info.provider
+        ? `${info.label}` : (info.provider || '');
+      el.textContent = label ? `大模型 ${name} · ${label}` : `大模型 ${name}`;
+      el.style.color = 'var(--up)';
+      // 标签本身可能已带括号（如 "Ollama（本地）"），这里用破折号避免嵌套
+      el.title = `当前接入的大模型：${name}`
+        + (label ? ` — 服务商 ${label}` : '')
+        + '\n用于理解请求、路由任务类别与解释分析结果。';
+    } else {
+      el.textContent = '大模型 未接入';
+      el.style.color = 'var(--muted)';
+      el.title = (h && h.llm && h.llm.reason)
+        ? `未接入大模型：${h.llm.reason}\n系统按确定性模板路径运行，功能不受影响。`
+        : '未配置大模型，系统按确定性模板路径运行，功能不受影响。';
+    }
+  }
+
   async function checkHealth() {
     try {
       const h = await AgentApi.health();
       $('#serviceState').textContent = 'Agent 在线';
       $('#serviceState').style.color = 'var(--up)';
       $('#serviceState').title = `规则版本 ${h.rule_version || '—'} · Hadoop ${h.hadoop_url || '—'}`;
+      renderLlmState(h);
     } catch (e) {
       $('#serviceState').textContent = 'Agent 离线';
       $('#serviceState').style.color = 'var(--down)';
       $('#serviceState').title = e.message || '';
+      renderLlmState(null);
     }
   }
 
