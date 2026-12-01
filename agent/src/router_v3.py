@@ -154,7 +154,7 @@ def plan_graph_mining(payload, acfg, notes):
         'target_movie_id': payload.get('target_movie_id'),
         'target_community_id': payload.get('target_community_id'),
         'scope': scope,
-        'graph_version': payload.get('graph_version'),
+        'graph_version': payload.get('graph_version') or registered_gv,
         'projection_version': payload.get('projection_version'),
         'projection_parameters': payload.get('projection_parameters') or {},
         'data_version': payload.get('data_version') or acfg['input']['data_version'],
@@ -435,6 +435,11 @@ def route(url_category, payload):
     category = URL_CATEGORY_V3[url_category]
     if not isinstance(payload, dict):
         raise AnalysisError(INVALID_REQUEST, '请求体必须是 JSON 对象')
+
+    # 前端表单把"未填写"提交成空字符串（graph_version=''、topic=''、
+    # target_movie_id=''）：统一收敛为 None，避免空串被当成有效值。
+    payload = {k: (None if isinstance(v, str) and not v.strip() else v)
+               for k, v in payload.items()}
 
     acfg = config.load_analysis()
     rcfg = config.load_rules()

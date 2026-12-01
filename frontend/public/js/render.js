@@ -31,6 +31,36 @@ const Render = (function () {
     { key: 'COMPLETED', cn: '完成' }
   ];
 
+  // 迭代三的三类任务不经过画像/清洗评分，阶段条与迭代二不同。
+  // 图谱检查发生在建任务之前，所以运行中看到它时一定是"已完成"。
+  const STAGES_V3_COMMON = [
+    { key: 'PARSE_REQUEST', cn: '解析需求' },
+    { key: 'GRAPH_CHECK', cn: '图谱检查' }
+  ];
+  const STAGES_V3 = {
+    link_analysis: STAGES_V3_COMMON.concat([
+      { key: 'LINK_ANALYSIS', cn: '链接分析' },
+      { key: 'RESULT_PUBLISH', cn: '发布结果' },
+      { key: 'COMPLETED', cn: '完成' }
+    ]),
+    graph_mining: STAGES_V3_COMMON.concat([
+      { key: 'COMMUNITY_DETECTION', cn: '社区发现' },
+      { key: 'RESULT_PUBLISH', cn: '发布结果' },
+      { key: 'COMPLETED', cn: '完成' }
+    ]),
+    recommendation: STAGES_V3_COMMON.concat([
+      { key: 'RECOMMENDATION', cn: '生成推荐' },
+      { key: 'RESULT_PUBLISH', cn: '发布结果' },
+      { key: 'COMPLETED', cn: '完成' }
+    ])
+  };
+
+  // 未知任务类型回落到迭代二的阶段条，保持既有行为。
+  function stagesFor(taskType) {
+    return STAGES_V3[taskType] || STAGES;
+  }
+
+
   const ACTION_CN = { fix: '修复', dedupe: '去重', isolate: '隔离', keep: '保留' };
   const SEV_CN = { high: '高', medium: '中', low: '低', info: '提示' };
 
@@ -110,20 +140,19 @@ const Render = (function () {
   }
 
   // ---------- 状态区 ----------
-  function status(resp) {
+  function status(resp, startedAt) {
     const badge = $('#statusBadge');
     badge.textContent = STATUS_CN[resp.status] || resp.status;
     badge.className = 'badge ' + (resp.status || 'PENDING');
     $('#statusMsg').textContent = resp.message || '';
 
-    // 阶段进度条
+    // 阶段进度条：迭代三的三类任务用各自的阶段（否则会显示成迭代二的
+    // "构建用户画像/清洗前评分"，看起来像卡住不动）。
+    const stages = stagesFor(resp.task_type);
     const box = $('#stageBox');
-    if (resp.status === 'PENDING' || resp.status === 'SUCCESS' || resp.status === 'FAILED') {
-      // 完成/失败/排队时也照常渲染，便于看清走到哪一步
-    }
     const cur = resp.stage;
-    const curIdx = STAGES.findIndex(s => s.key === cur);
-    box.innerHTML = STAGES.map((s, i) => {
+    const curIdx = stages.findIndex(s => s.key === cur);
+    box.innerHTML = stages.map((s, i) => {
       let cls = 'stage-chip';
       if (resp.status === 'SUCCESS') cls += ' done';
       else if (curIdx >= 0) {
@@ -139,10 +168,18 @@ const Render = (function () {
       ['任务 ID', raw(resp.task_id)],
       ['任务类型', raw(resp.task_type)],
       ['状态', STATUS_CN[resp.status] || raw(resp.status)],
-      ['当前阶段', cur ? (STAGES.find(s => s.key === cur) || {}).cn || cur : '—']
+      ['当前阶段', cur ? (stages.find(s => s.key === cur) || {}).cn || cur : '—']
     ];
     if (resp.queue_position !== undefined && resp.queue_position !== null) {
       items.push(['队列位置', raw(resp.queue_position)]);
+    }
+    // 运行中显示已用时长：这个页面的任务动辄几十秒到几分钟，
+    // 没有计时时用户无法判断是"在算"还是"卡死"。
+    if (resp.status === 'RUNNING' && startedAt) {
+      const secs = Math.max(0, Math.round((Date.now() - startedAt) / 1000));
+      items.push(['已运行', secs >= 60
+        ? `${Math.floor(secs / 60)} 分 ${secs % 60} 秒`
+        : `${secs} 秒`]);
     }
     meta.innerHTML = items.map(([k, v]) =>
       `<div class="meta-item"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`

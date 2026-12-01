@@ -232,23 +232,19 @@ class RecommendationToolTests(unittest.TestCase):
                 self.assertEqual(recommendation['score_probability'], 1.0)
 
     def test_validation_reports_full_and_evidence_pool_coverage(self):
-        checkpoint = self.checkpoints['wide_deep']
-        model = rec.WideDeepModel(
-            self.feature_data,
-            embedding_dim=checkpoint['parameters']['embedding_dim'],
-            hidden_dims=tuple(checkpoint['parameters']['hidden_dims']),
-            dropout=checkpoint['parameters']['dropout'])
-        model.load_state_dict(checkpoint['model_state'])
-        model.eval()
-        metrics = rec.evaluate_model(
-            'wide_deep', model, self.view, self.feature_data,
-            {1: {11, 13}}, {'min_train_ratings': 1})
+        with mock.patch.object(rec, '_score_wide_deep',
+                               return_value=[40.0, 41.0, 42.0]):
+            metrics = rec.evaluate_model(
+                'wide_deep', None, self.view, self.feature_data,
+                {1: {11, 13}}, {'min_train_ratings': 1})
         self.assertEqual(metrics['evaluated_users'], 1)
         self.assertAlmostEqual(metrics['evidence_candidate_coverage'], 2 / 3)
         self.assertAlmostEqual(
             metrics['evidence_relevant_item_coverage'], 0.5)
         self.assertEqual(metrics['serving_evaluated_users'], 0)
         self.assertEqual(metrics['serving_success_rate'], 0.0)
+        self.assertEqual(metrics['score_probability_saturation_rate'], 1.0)
+        self.assertGreater(metrics['mean_candidate_score_std'], 0.0)
 
     def test_kgat_refreshes_multiple_bpr_negatives(self):
         parameters = dict(self.parameters)
@@ -256,6 +252,7 @@ class RecommendationToolTests(unittest.TestCase):
                            'negative_ratio': 2})
         _model, _histories, metrics = rec.train_kgat(
             self.view, self.feature_data, parameters)
+        # 历史不足的 user 2 不进入 BPR 正样本（与 serving 的 INSUFFICIENT_HISTORY 同口径）
         self.assertEqual(metrics['n_positive'], 10)
         self.assertEqual(len(metrics['train_loss']), 1)
         self.assertTrue(torch.isfinite(torch.tensor(

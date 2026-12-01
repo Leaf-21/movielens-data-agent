@@ -209,6 +209,34 @@ class TestToolPayloadAcrossCategories(unittest.TestCase):
         self.assertEqual(payload['data_version'],
                          self.acfg['input']['data_version'])
 
+    def test_blank_strings_are_treated_as_absent(self):
+        """前端表单把未填字段提交成空串，不能被当成有效值。"""
+        payload = {
+            'query': '用 PageRank 找与电影 1 最相关的电影',
+            'data_version': self.acfg['input']['data_version'],
+            'profile_version': '',
+            'user_ids': '',
+            'parameters': {'top_k': 5},
+            'graph_version': '',
+            'target_movie_id': 1,
+            'top_k': 5,
+            'topic': '',
+        }
+        plan = router_v3.route('link-analysis', payload)
+        self.assertEqual(plan['algorithms'], ['pagerank', 'random_walk'])
+        # 空串被收敛为 None 后，graph_version 回落到登记值
+        self.assertEqual(plan['graph_version'],
+                         self.acfg['graph']['graph_version'])
+        self.assertIsNone(plan['target_user_id'])
+        self.assertIsNone(plan['topic'])
+
+    def test_pending_category_is_not_dispatched(self):
+        """未接入的类别要返回 _pending，供 API 层在建档前拒绝。"""
+        acfg = self.acfg
+        plan = router_v3.plan_not_implemented('recommendation', acfg, [])
+        self.assertTrue(plan.get('_pending'))
+        self.assertEqual(plan['algorithms'], ['kgat', 'wide_deep'])
+
     def test_link_analysis_payload_keeps_target_and_graph_version(self):
         plan = router_v3.plan_link_analysis(
             {'target_movie_id': 1, 'top_k': 5}, self.acfg, [])

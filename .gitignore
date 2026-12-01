@@ -71,6 +71,13 @@ logs/
 *.log
 *.tmp
 
+# 临时脚本与临时请求/响应样本（调试期根目录散落物，不入库）
+# 需要长期保留的内容请移入 scripts_setup/ 或 reports/ 下并写明用途。
+tmp_*.py
+tmp_*.json
+tmp_*.txt
+runall_out.txt
+
 # ===== IDE / 操作系统 =====
 .idea/
 .vscode/
@@ -81,3 +88,4 @@ Thumbs.db
 # ===== 链接分析投影工件（可由 --export-projection 重建，单个 20-40 MB）=====
 agent/artifacts/link_analysis/projection-*.json
 !agent/artifacts/link_analysis/projection-*.meta.json
+

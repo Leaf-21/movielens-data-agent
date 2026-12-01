@@ -16,7 +16,7 @@
 | 前端：算法对照区 | 已完成 | 两算法并列 + Top-5 交集 + 明确"不能跨算法比较大小" |
 | 前端：推荐区 / 图挖掘区 | 图挖掘区已完成；推荐区未开始 | 图挖掘区展示真实 Louvain/LPA 结果（社区摘要、代表电影、结构统计、算法对照）；推荐区等成员A 的推荐接口返回真实推荐与证据，不做假页面 |
 | 前端：输入区与执行状态 | 已扩展 | 新增链接分析、图挖掘两种任务类型与各自的目标字段、top_k、图谱版本；未就绪时一并禁用 |
-| 测试 | 已完成 | Python 82 用例 + Node 51 用例，全部通过（详见第七节） |
+| 测试 | 已完成 | Python 82 用例 + Node 54 用例，全部通过（详见第七节） |
 | 实验记录 | 已完成（真实图谱） | `reports/iteration3/链接分析实验记录-成员C.md`，数值来自 `la-local-001`，非开发小图 |
 | 真实图谱数值 | 已完成 | 本机用成员A 的 `graph_build.py` 重建 `la-local-001`（与 `20261201_001` 计数逐项一致），工具从 `RATED` 边现算协评投影 |
 
@@ -161,10 +161,10 @@ RWR 版本：
 | 图谱前置检查 `tests/agent/test_graph_state.py` | 19 | 通过 | 覆盖 status.json 与 manifest 双源、六项检查的每条失败路径 |
 | API 端到端 `tests/agent/test_link_analysis_api.py` | 7 | 通过 | 起真实 `api.py` 子进程 → 建任务 → 轮询 → 校验信封/错误态 |
 | 前端渲染（链接分析） `tests/frontend/test_link_render.mjs` | 13 | 通过 | `node tests/frontend/test_link_render.mjs` |
-| 前端渲染（图挖掘） `tests/frontend/test_graph_mining_render.mjs` | 10 | 通过 | `node tests/frontend/test_graph_mining_render.mjs` |
+| 前端渲染（图挖掘） `tests/frontend/test_graph_mining_render.mjs` | 13 | 通过 | `node tests/frontend/test_graph_mining_render.mjs` |
 | 前端回归（既有） | 28 | 通过 | `node tests/frontend/test_render.mjs`、`test_render_contract.mjs` |
 
-合计：**Python 82 用例 + Node 51 用例，全部通过**（2026-12-01 本机）。
+合计：**Python 82 用例 + Node 54 用例，全部通过**（2026-12-01 本机）。
 
 `python tests/run_all.py --only frontend` → **51 用例 0 失败**。
 
@@ -209,8 +209,9 @@ python frontend/src/serve.py --port 8096 --api http://127.0.0.1:8095
 3. **推荐区未做**：等 A 的推荐接口返回真实推荐与证据（`.pt` 权重未入库、本机无 torch），
    届时在 `render.js` 的 `analysisEntry` 增加分支，不动既有结构。
    图挖掘区已完成并接入真实结果。
-4. **内存指标口径**：`resource_usage.peak_memory_kb` 是 `tracemalloc` 峰值（Python 堆），
-   不含解释器基线；页面上已按此说明展示，报告里不要写成“进程总内存”。
+4. **内存指标口径**：`resource_usage.peak_memory_kb` 为**进程峰值常驻内存**
+   （Windows `PeakWorkingSetSize`，含读图与解释器基线，真实图谱约 0.4 GB）；
+   早期用 `tracemalloc` 统计，会把百万级边的迭代放慢 20 倍以上，已移除。
 5. **对照语义**：两种算法的分数不可跨算法比较大小，前端已声明；
    报告中也只能用“差异/排序相关性”描述，不能写“A 比 B 高 0.05 所以更好”。
 6. **图挖掘的投影口径**：Graph Mining 工具从清洗快照重建投影，链接分析从知识图谱

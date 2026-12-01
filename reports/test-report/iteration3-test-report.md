@@ -1,6 +1,6 @@
 # 迭代三测试报告（成员C：链接分析与前端）
 
-> 记录时间：2026-12-01　｜　仓库：`Leaf-21/movielens-data-agent`（main @ `bdf3ae7` + 成员C 工作区改动）
+> 记录时间：2026-12-01（历史记录）　｜　合并复核：2026-12-02（见第 8 节）　｜　仓库：`Leaf-21/movielens-data-agent`
 > 本报告只记录**实际运行过**的测试；未运行的一律写"未运行"，不写"应通过"。
 
 ## 1. 测试范围与责任划分
@@ -35,9 +35,9 @@
 | `tests/frontend/test_render.mjs` | 14 | 通过 | `node tests/frontend/test_render.mjs` |
 | `tests/frontend/test_render_contract.mjs` | 14 | 通过 | `node tests/frontend/test_render_contract.mjs` |
 | `tests/frontend/test_link_render.mjs` | 13 | 通过 | `node tests/frontend/test_link_render.mjs` |
-| `tests/frontend/test_graph_mining_render.mjs` | 11 | 通过 | `node tests/frontend/test_graph_mining_render.mjs` |
+| `tests/frontend/test_graph_mining_render.mjs` | 13 | 通过 | `node tests/frontend/test_graph_mining_render.mjs` |
 
-合计：**Python 82 用例 + Node 52 用例，全部通过**；`python tests/run_all.py --only frontend` → 52 用例 / 0 失败。
+合计：**Python 82 用例 + Node 54 用例，全部通过**；`python tests/run_all.py --only frontend` → 54 用例 / 0 失败。
 
 ## 4. 覆盖的关键行为
 
@@ -84,7 +84,7 @@
 ## 6. 结论
 
 - 成员C 负责的**链接分析工具、接入链路、图谱状态、链接分析与图挖掘两个结果区**：
-  测试证据完备，82 + 52 用例通过。
+  测试证据完备，82 + 54 用例通过。
 - **不能宣布"迭代三整体测试通过"**：推荐区与三类任务同版本端到端仍空；
   全量 agent 套件受沙箱限制未能复核。
 
@@ -105,3 +105,36 @@ node tests/frontend/test_graph_mining_render.mjs
 # 全量（普通 Windows 环境下执行）
 python tests/run_all.py --report reports/test-report/test-report.md
 ```
+
+## 8. 合并后复核（2026-12-02，WSL Ubuntu-22.04）
+
+本节记录 `origin/main c373890` 并入本地工作树后的实际复核。与第 5 节的历史环境限制冲突时，以本节为准；第 1—7 节保留为原始测试记录。
+
+### 8.1 环境与版本
+
+- 环境：Ubuntu-22.04 / Python 3.10.12 / Node v22.23.2；WSL `/usr/bin/python3` 提供 torch 2.14.1+cpu、numpy 2.2.6。
+- 图谱版本：`20261201_002`。`analysis.json.graph.graph_version`、`versions.json.graph_versions._latest` 与两模型登记的 `graph_version` 一致。
+- 推荐模型已在 002 上重训并核验 SHA256：wide_deep `88ee2c9b5c2854f0c026a7793c7dd012573bacc4f7293e8f8ae9d029e6a56c77`、kgat `68def3d38596b3dde6096426dfecc215109774a087e07fe8c754405633bdd750`。
+
+### 8.2 实际运行结果
+
+| 复核范围 | 用例数 | 结果 | 命令 |
+| --- | ---: | --- | --- |
+| 推荐 + 链接分析 Python 聚焦套件 | 72 | 通过 | `cd tests/agent && ML_LLM_DISABLE=1 /usr/bin/python3 -m unittest test_recommendation_tools test_link_analysis test_link_analysis_integration test_link_analysis_api` |
+| 链接分析前端 | 13 | 通过 | `node tests/frontend/test_link_render.mjs` |
+| 图挖掘前端 | 13 | 通过 | `node tests/frontend/test_graph_mining_render.mjs` |
+| 全量统一测试 | 561 / 565 | 两次均通过 / 0 失败 | `ML_LLM_DISABLE=1 /usr/bin/python3 tests/run_all.py`（第二次加 `--report`） |
+
+全量分布：首次 Hadoop 7 / Agent 492 / 前端 Node 54 / 三层一致性 8（合计 561）；报告写入那次 Hadoop 7 / Agent 496 / 前端 Node 54 / 三层一致性 8（合计 565）。两次均 0 失败；Agent 用例数差异来自两次运行的测试发现差异，不作为失败项。
+
+### 8.3 对第 5 节限制的更新
+
+1. 第 5.1 条“推荐工具因本机无 torch 未跑”：已在 WSL 用 torch 2.14.1+cpu 实际运行；推荐工具聚焦用例通过，并在 002 上完成重训与哈希核验。该项不再是阻塞。
+2. 第 5.2 条“三人同版本端到端未闭环”：推荐任务执行链已在 `16c4d1a` 接通，路由/工具/调度均被当前全量测试覆盖；但三类任务的**手工端到端演示**仍未单独走一遍，不写“演示通过”。
+3. 第 5.4 条“全量 agent 套件受沙箱限制未能复核”：已在 WSL 重跑 `tests/run_all.py`，561/0。
+4. 第 5.5 条“A 的知识图谱与推荐工具单测未运行”：推荐工具单测已纳入上述 72 例并全部通过；知识图谱构建/校验证据见 `reports/iteration3/graph-validation.md` 与 `data/graphs/20261201_002/manifest.json`。
+
+### 8.4 合并后结论
+
+- 成员C 负责的链接分析工具、接入链路、图谱状态与两个前端结果区，在当前合并工作树上仍有 82 + 54 用例证据，且新增复核再次通过。
+- 当前合并工作树两次全量分别为 561/0 与 565/0；尚未关闭的是浏览器手工 NOT_READY 演练与三类任务同版本的手工端到端演示，这两项属于演示级验证，不计入上述自动化测试结论。
