@@ -25,6 +25,7 @@
   let graphStatus = null;
   const paramValues = {};         // 用户在图形化控件里填的值：algo -> {key: value}
   const taskTimers = new Map();   // task_id -> timeout handle
+  const taskStartedAt = new Map();  // task_id -> 提交时间（显示“已运行”用）
   // 每个任务各自的对话记录：task_id -> [{who, text, source}]
   // 切换任务时按这份记录重绘对话区，历史不会丢。
   const dialogs = new Map();
@@ -718,7 +719,10 @@
         created_at: new Date().toISOString()
       });
       show($('#taskPanel'));
-      Render.status({ task_id: created.task_id, status: created.status, message: created.message });
+      taskStartedAt.set(created.task_id, Date.now());
+      Render.status({ task_id: created.task_id, task_type: created.task_type,
+        status: created.status, message: created.message },
+        taskStartedAt.get(created.task_id));
 
             // 展示 Agent 对需求的解析说明（接口附加字段，可缺省）
       //
@@ -780,7 +784,7 @@
 
         // 只有"当前正在看这个任务"时才更新主区
         if (!background && taskId === currentTaskId) {
-          Render.status(st);
+          Render.status(st, taskStartedAt.get(taskId));
         }
 
         if (st.status === 'SUCCESS') {

@@ -188,5 +188,32 @@ test('图挖掘：最大社区画出代表性子图并标注截断', () => {
   assert.ok(html.includes('这不是完整社区图'), '必须说明子图是截断后的代表性子图');
 });
 
+// ---------- 12. 迭代三阶段条 ----------
+test('状态：图挖掘任务用迭代三阶段条，不显示迭代二的画像/评分阶段', () => {
+  Render.status({ task_id: 't1', task_type: 'graph_mining', status: 'RUNNING', stage: 'COMMUNITY_DETECTION' });
+  const chips = htmlOf('#stageBox');
+  assert.ok(chips.includes('图谱检查'), '应显示“图谱检查”');
+  assert.ok(chips.includes('社区发现'), '应显示“社区发现”');
+  assert.ok(chips.includes('发布结果'), '应显示“发布结果”');
+  assert.ok(!chips.includes('构建用户画像'), '不应出现迭代二的画像阶段');
+  assert.ok(!chips.includes('清洗前评分'), '不应出现迭代二的评分阶段');
+  assert.ok(/class="stage-chip active">社区发现/.test(chips), '当前阶段应高亮“社区发现”');
+  const meta = htmlOf('#metaGrid');
+  assert.ok(meta.includes('社区发现'), '元信息里的当前阶段应是中文');
+});
+
+// ---------- 13. 已运行时长 ----------
+test('状态：运行中显示已运行时长，避免看起来像卡死', () => {
+  Render.status(
+    { task_id: 't2', task_type: 'link_analysis', status: 'RUNNING', stage: 'LINK_ANALYSIS' },
+    Date.now() - 95000);
+  const meta = htmlOf('#metaGrid');
+  assert.ok(meta.includes('已运行'), '应有已运行时长');
+  assert.ok(meta.includes('1 分 35 秒'), '95 秒应显示为 1 分 35 秒');
+  const chips = htmlOf('#stageBox');
+  assert.ok(chips.includes('链接分析'), '链接分析任务应有自己的阶段名');
+  assert.ok(!chips.includes('社区发现'), '链接分析不应出现社区发现阶段');
+});
+
 console.log(`\n结果：${passed} 通过, ${failed} 失败`);
 if (failed) process.exit(1);
