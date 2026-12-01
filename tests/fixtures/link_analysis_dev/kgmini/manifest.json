@@ -1,0 +1,24 @@
+{
+  "graph_version": "kgmini-001",
+  "schema_version": "graph-schema-v1",
+  "kind": "knowledge_graph",
+  "status": "PUBLISHED",
+  "dataset_version": "movielens-1m-v2-clean-v1",
+  "rule_version": "rule-v2",
+  "T1": "2000-11-22",
+  "T2": "2000-12-10",
+  "T1_epoch": 974862386,
+  "T2_epoch": 976422054,
+  "entity_counts": {"user": 3, "movie": 6, "genre": 2},
+  "relationship_counts": {"rated": 9, "has_genre": 6},
+  "coverage": {"n_movies_without_train_rating": 3},
+  "anomaly_count": 0,
+  "validation": {
+    "passed": true,
+    "checks": [
+      {"name": "pk_uniqueness", "passed": true},
+      {"name": "rated_endpoints", "passed": true}
+    ]
+  },
+  "limitations": ["测试用小图，仅用于单元测试，不得用于展示或报告。"]
+}

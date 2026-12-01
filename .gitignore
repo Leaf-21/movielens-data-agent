@@ -77,3 +77,7 @@ logs/
 *.iml
 .DS_Store
 Thumbs.db
+
+# ===== 链接分析投影工件（可由 --export-projection 重建，单个 20-40 MB）=====
+agent/artifacts/link_analysis/projection-*.json
+!agent/artifacts/link_analysis/projection-*.meta.json

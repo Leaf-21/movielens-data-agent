@@ -138,6 +138,12 @@
 
       <div id="taskPanel" class="hidden"></div>
 
+      <!-- 2b. 知识图谱状态（迭代三）：未就绪时三类分析入口禁用 -->
+      <section id="graphStatusPanel" class="turn-card hidden">
+        <div class="turn-head"><h2>知识图谱状态</h2></div>
+        <div id="graphStatusBox"></div>
+      </section>
+
       <!-- 错误节点 -->
       <div id="errorBox" class="error-box hidden"></div>
 
@@ -242,6 +248,8 @@
               <option value="classification">评分分类预测</option>
               <option value="clustering">用户聚类</option>
               <option value="dimensionality_reduction">用户画像降维</option>
+              <option value="link_analysis">链接分析（图谱）</option>
+              <option value="graph_mining">图挖掘（图谱）</option>
             </select>
           </label>
           <div id="cleaningFields" class="field-row">
@@ -253,7 +261,7 @@
             </label>
           </div>
           <div id="analysisFields" class="field-row hidden">
-            <label class="field">用户 ID（逗号分隔）
+            <label class="field" id="userIdsField">用户 ID（逗号分隔）
               <input id="analysisUserIds" placeholder="例如：1000, 2000" spellcheck="false">
             </label>
             <label class="field">算法
@@ -262,10 +270,10 @@
             <label class="field">分析数据版本
               <input id="analysisDataVersion" value="movielens-1m-v2-clean-v1" spellcheck="false">
             </label>
-            <label class="field">分类电影 ID
+            <label class="field" id="movieIdField">分类电影 ID
               <input id="analysisMovieId" placeholder="例如：1" spellcheck="false">
             </label>
-            <label class="field">画像版本
+            <label class="field" id="profileVersionField">画像版本
               <input id="profileVersion" value="profile-v1" spellcheck="false">
             </label>
             <div id="paramPanel" class="param-panel">
@@ -279,6 +287,45 @@
                 <pre id="analysisParameters">{}</pre>
               </details>
             </div>
+          </div>
+
+          <!-- 迭代三 · 链接分析的目标与图谱版本 -->
+          <div id="linkFields" class="field-row hidden">
+            <label class="field">目标类型
+              <select id="linkTargetKind">
+                <option value="movie">目标电影</option>
+                <option value="user">目标用户</option>
+                <option value="topic">主题（类型）</option>
+              </select>
+            </label>
+            <label class="field" id="linkMovieField">目标电影 ID
+              <input id="linkTargetMovie" placeholder="例如：1" spellcheck="false">
+            </label>
+            <label class="field hidden" id="linkUserField">目标用户 ID
+              <input id="linkTargetUser" placeholder="例如：1000" spellcheck="false">
+            </label>
+            <label class="field hidden" id="linkTopicField">主题（类型）
+              <input id="linkTopic" placeholder="例如：Action" spellcheck="false">
+            </label>
+            <label class="field">返回数量 top_k
+              <input id="linkTopK" type="number" min="1" max="100" value="10">
+            </label>
+            <label class="field">图谱版本
+              <input id="linkGraphVersion" placeholder="留空 = 使用登记版本" spellcheck="false">
+            </label>
+          </div>
+
+          <!-- 迭代三 · 图挖掘的目标（算法沿用上方"算法对照"下拉框） -->
+          <div id="graphMiningFields" class="field-row hidden">
+            <label class="field">目标电影 ID（可选）
+              <input id="gmTargetMovie" placeholder="例如：1196" spellcheck="false">
+            </label>
+            <label class="field">目标社区 ID（可选）
+              <input id="gmTargetCommunity" placeholder="例如：0" spellcheck="false">
+            </label>
+            <label class="field">图谱版本
+              <input id="gmGraphVersion" placeholder="留空 = 使用登记版本" spellcheck="false">
+            </label>
           </div>
         </div>
 

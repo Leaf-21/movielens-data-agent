@@ -1,0 +1,107 @@
+# 迭代三测试报告（成员C：链接分析与前端）
+
+> 记录时间：2026-12-01　｜　仓库：`Leaf-21/movielens-data-agent`（main @ `bdf3ae7` + 成员C 工作区改动）
+> 本报告只记录**实际运行过**的测试；未运行的一律写"未运行"，不写"应通过"。
+
+## 1. 测试范围与责任划分
+
+| 范围 | 负责人 | 本报告是否覆盖 |
+| --- | --- | --- |
+| 链接分析工具（PageRank / RWR）单元测试 | 成员C | 覆盖 |
+| 链接分析接入 Agent（注册/路由/执行器/接口） | 成员C | 覆盖 |
+| 图谱前置检查（status.json / manifest 双源） | 成员C（改）、成员B（原实现） | 覆盖 |
+| 前端渲染（链接分析、图挖掘、图谱状态） | 成员C | 覆盖 |
+| 知识图谱构建与校验 | 成员A | 不覆盖（A 的 `tests/agent/test_knowledge_graph.py`，本机未跑，缺清洗快照） |
+| 推荐工具 | 成员A | 不覆盖（本机无 torch，`.pt` 未入库） |
+| 图挖掘工具 | 成员B | 前端侧用真实输出做夹具；工具单测见 B 的 `test_graph_mining.py` |
+| 端到端（三人同版本） | 全员 | **部分覆盖**（见第 5 节） |
+
+## 2. 测试环境
+
+- Windows 11 + 受限沙箱（低完整性令牌），Python 3.13.7，Node v24.20.0
+- 图谱：`data/graphs/20261201_001`（成员A 的 `graph_build.py` 在本机用
+  `movielens-1m-v2-clean-v1` 重建，manifest 计数与 A 的提交逐项一致）
+- 清洗快照：`lab3/_repo/data/movielens-1m-v2-clean-v1`（三个 .dat，SHA256 与 `data/DATASETS.md` 一致）
+- LLM：测试时 `ML_LLM_DISABLE=1`（路由分类走 URL 回退，不依赖网络）
+
+## 3. 结果总览
+
+| 套件 | 用例数 | 结果 | 命令 |
+| --- | ---: | --- | --- |
+| `tests/agent/test_link_analysis.py` | 37 | 通过 | `cd tests/agent && python -m unittest test_link_analysis` |
+| `tests/agent/test_link_analysis_integration.py` | 19 | 通过 | 同上（换模块名） |
+| `tests/agent/test_link_analysis_api.py` | 7 | 通过 | 同上（起真实 `api.py` 子进程） |
+| `tests/agent/test_graph_state.py` | 19 | 通过 | `python -m unittest test_graph_state` |
+| `tests/frontend/test_render.mjs` | 14 | 通过 | `node tests/frontend/test_render.mjs` |
+| `tests/frontend/test_render_contract.mjs` | 14 | 通过 | `node tests/frontend/test_render_contract.mjs` |
+| `tests/frontend/test_link_render.mjs` | 13 | 通过 | `node tests/frontend/test_link_render.mjs` |
+| `tests/frontend/test_graph_mining_render.mjs` | 11 | 通过 | `node tests/frontend/test_graph_mining_render.mjs` |
+
+合计：**Python 82 用例 + Node 52 用例，全部通过**；`python tests/run_all.py --only frontend` → 52 用例 / 0 失败。
+
+## 4. 覆盖的关键行为
+
+### 4.1 算法层
+
+- 无目标（全局 PageRank）与三类种子（目标电影 / 目标用户训练期高分片 / 类型主题）都能产出排序
+- 分数语义字符串逐字包含"不代表电影质量"；`dev_fixture` 标记随图来源传递
+- 收敛：L1 残差 < `tol`；迭代次数有上限；`converged=false` 时结果照常返回但标注
+- 退化输入：空图 → `EMPTY_PROJECTION`；种子孤立 → `NO_VALID_CONNECTION`；
+  未知电影 → `UNKNOWN_MOVIE`；用户无评分 → `UNKNOWN_USER`；有评分但无高分 → `INSUFFICIENT_HISTORY`
+- 版本：请求版本与图不一致 → `VERSION_MISMATCH`；图谱未通过校验 → `GRAPH_NOT_READY`
+
+### 4.2 接入层
+
+- `registry` 能解析 `link_analysis_pagerank` / `link_analysis_random_walk` 并定位到文件
+- 路由算法名归一化（`random-walk`、`randomwalk` 都能落到 `random_walk`）
+- 双算法对照、单算法、缺种子、双种子、`top_k` 越界、topic 非字符串均给出 4xx/明确错误
+- `analysis_runner.tool_payload()` 对 link_analysis / graph_mining / recommendation 都不再
+  依赖 `plan['user_ids']`（回归用例 2 条）
+
+### 4.3 前端
+
+- 链接分析：排名表、证据列（种子/相邻/共同用户数）、指标、分数语义、图谱与投影来源、算法对照、Top-5 交集
+- 图挖掘：社区摘要表、代表电影、代表性子图（SVG）、单社区退化警告、算法对照"不可跨图比较"
+- 图谱状态：SUCCESS / NOT_READY / 网络错误三态；未就绪时禁用链接分析与图挖掘入口
+- 所有电影标题、社区摘要都经 HTML 转义（XSS 用例通过）
+- 页面不回显服务器绝对路径（断言 `C:\Users` 不出现）
+
+## 5. 未完成 / 未覆盖（如实记录）
+
+1. **推荐区前端未做**：本机无 torch、`wide_deep.pt`/`kgat.pt` 未入库，A 的推荐工具无法运行，
+   页面上没有真实推荐数据可展示。该项不写"通过"。
+2. **三人同版本端到端未做**：已完成"链接分析 / 图挖掘两类任务在同一图谱 `20261201_001` 下跑通"，
+   推荐任务未跑，因此"三类任务同版本"这条验收**未闭环**。
+3. **图谱未就绪的页面级验证**：接口层与渲染层都测了 NOT_READY，但未在浏览器里手工走一遍
+   （开发配置 + 故意缺 status.json）。演示前需补。
+4. **`python tests/run_all.py` 全量（agent 部分）未能在本机跑通**：沙箱下 `tempfile.mkdtemp()`
+   建的 0700 目录本进程无法遍历，`shutil.rmtree` 报 `PermissionError: [WinError 5]`。
+   用同一份 `_repo_main.zip` 解出的**未改动代码**跑 `test_api`，失败数与改动后一致，
+   证明是环境问题。**需在普通 Windows 环境重跑一次全量并附结果**。
+5. 知识图谱与推荐工具的单测（A 的 `test_knowledge_graph.py`、`test_recommendation_tools.py`）
+   未在本机运行。
+
+## 6. 结论
+
+- 成员C 负责的**链接分析工具、接入链路、图谱状态、链接分析与图挖掘两个结果区**：
+  测试证据完备，82 + 52 用例通过。
+- **不能宣布"迭代三整体测试通过"**：推荐区与三类任务同版本端到端仍空；
+  全量 agent 套件受沙箱限制未能复核。
+
+## 7. 复现命令
+
+```bash
+# Python（成员C 范围）
+cd tests/agent
+python -m unittest test_link_analysis test_link_analysis_integration test_graph_state
+python -m unittest test_link_analysis_api        # 起真实 api.py 子进程，约 30 s
+
+# Node（前端）
+node tests/frontend/test_render.mjs
+node tests/frontend/test_render_contract.mjs
+node tests/frontend/test_link_render.mjs
+node tests/frontend/test_graph_mining_render.mjs
+
+# 全量（普通 Windows 环境下执行）
+python tests/run_all.py --report reports/test-report/test-report.md
+```

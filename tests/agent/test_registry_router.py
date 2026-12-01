@@ -55,10 +55,11 @@ class TestRegistry(unittest.TestCase):
         self.assertEqual(tools[:len(expected_v2)], expected_v2)
         # 迭代三新增的工具：推荐（成员A wide_deep/kgat）与图挖掘（成员B louvain/lpa）
         for t in ('recommendation_wide_deep', 'recommendation_kgat',
-                  'graph_mining_louvain', 'graph_mining_lpa'):
+                  'graph_mining_louvain', 'graph_mining_lpa',
+                  'link_analysis_pagerank', 'link_analysis_random_walk'):
             self.assertIn(t, tools)
         # 不含未实现类别（避免把占位条目误当已实现）
-        self.assertFalse(any(t.startswith('link_analysis_') for t in tools))
+        self.assertFalse(any(t.startswith('graph_build_') for t in tools))
 
     def test_require_registered(self):
         entry = registry.require('clustering', 'kmeans')
@@ -67,7 +68,9 @@ class TestRegistry(unittest.TestCase):
         for cat, algo in (('dimensionality_reduction', 'pca'),
                           ('dimensionality_reduction', 'tsne'),
                           ('recommendation', 'wide_deep'),
-                          ('recommendation', 'kgat')):
+                          ('recommendation', 'kgat'),
+                          ('link_analysis', 'pagerank'),
+                          ('link_analysis', 'random_walk')):
             e = registry.require(cat, algo)
             self.assertTrue(os.path.exists(registry.module_file(e)))
 

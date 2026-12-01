@@ -1,0 +1,661 @@
+{
+  "task_id": "task_20261201_0003",
+  "task_type": "link_analysis",
+  "status": "SUCCESS",
+  "analysis_version": "iter2-analysis-v1",
+  "data_version": "movielens-1m-v2-clean-v1",
+  "profile_version": "profile-v1",
+  "graph_version": "dev-fixture-v0",
+  "projection_version": null,
+  "target": {
+    "target_movie_id": 1
+  },
+  "T1": "2000-11-22",
+  "T2": "2000-12-10",
+  "T1_epoch": 974862386,
+  "T2_epoch": 976422054,
+  "requested_user_ids": [],
+  "results": [
+    {
+      "T1": "2000-11-22",
+      "T1_epoch": 974862386,
+      "T2": "2000-12-10",
+      "T2_epoch": 976422054,
+      "algorithm": "pagerank",
+      "algorithm_name": "PageRank",
+      "algorithm_source": {
+        "note": "《26Fall-001-大数据分析-导论》p22 课程主题图出现 PageRank；链接分析专章的页码尚未获得讲义，故不填具体页码。",
+        "ppt_page": null,
+        "source": "课程讲义（待补章节页码）",
+        "status": "待核对"
+      },
+      "algorithm_tool": "link_analysis_pagerank",
+      "algorithm_version": "link-analysis-v1",
+      "code_version": "unknown",
+      "created_at": "2026-12-01T13:04:32Z",
+      "data_version": "movielens-1m-v2-clean-v1",
+      "dev_fixture": true,
+      "graph_source": {
+        "path": "C:\\Users\\HP\\OneDrive\\Desktop\\DaShuJu\\lab4\\_repo\\movielens-data-agent-main\\tests\\fixtures\\link_analysis_dev\\dev-graph-v0.json",
+        "type": "projection_json"
+      },
+      "graph_version": "dev-fixture-v0",
+      "limitations": [
+        "【开发用小图】本结果来自 dev 测试图，不得用于最终展示、报告或答辩。",
+        "分数是图结构量，不是电影质量、评分或用户偏好。",
+        "边只表示\"被同一批用户共同高分（>=4）评价\"，不代表内容相似或因果关联。",
+        "共现计数受热度影响：热门电影与大量电影相连，排名会体现这一偏差。",
+        "仅使用训练期（Timestamp<=T1）关系；验证/测试期关系未进入图。",
+        "本图是合成的小规模开发图，边权与社区结构均为人工生成。",
+        "仅用于验证算法实现与前端契约，不代表真实 MovieLens 数据。"
+      ],
+      "metrics": {
+        "converged": true,
+        "coverage": 1.0,
+        "definitions": {
+          "converged": "L1 残差是否低于 tol；false 表示结果未完全收敛，仅供参考",
+          "coverage": "得分 > 0 的节点数 / 图节点总数；PageRank 的悬挂/孤立节点只保留跳转质量 (1-d)/n，RWR 下为 0",
+          "iterations": "幂迭代到满足 tol 或达到 max_iter 的实际次数",
+          "note": "以上都是图结构指标，与电影质量、评分高低、用户偏好无关",
+          "score_entropy_normalized": "分数分布的归一化熵，1 表示完全均匀",
+          "spearman_vs_weighted_degree": "分数与加权度的秩相关；高值说明结果接近\"度中心性\"，并不表示算法更好或更差",
+          "top_k_mass": "前 k 名分数之和，反映质量集中度"
+        },
+        "iterations": 69,
+        "l1_residual": 9.936e-09,
+        "n_edges": 132,
+        "n_nodes": 52,
+        "n_nonzero_scores": 52,
+        "score_entropy_normalized": 0.980971,
+        "spearman_vs_weighted_degree": 0.894627,
+        "top_k": 5,
+        "top_k_mass": 0.150019812
+      },
+      "model_version": "la-554988456e",
+      "parameters": {
+        "damping": 0.85,
+        "max_iter": 100,
+        "stability_trials": 0,
+        "tol": 1e-08,
+        "top_k": 5
+      },
+      "profile_version": "profile-v1",
+      "projection_spec": {
+        "dev_fixture": true,
+        "directed": false,
+        "edge_semantics": "two movies co-rated >=4 by the same user in train window",
+        "min_rating": 4,
+        "min_shared_users": 3,
+        "node_type": "Movie",
+        "self_loops": false,
+        "time_window": "timestamp <= T1",
+        "weight": "number of shared users"
+      },
+      "projection_stats": {
+        "density": 0.09954751,
+        "directed": false,
+        "isolated_count": 4,
+        "n_edges": 132,
+        "n_nodes": 52,
+        "note": "dev fixture：用于开发与单测，不得用于最终展示/报告"
+      },
+      "projection_version": "mp-aeec468d9ce0",
+      "ranking": [
+        {
+          "evidence": {
+            "adjacent_to_seed": false,
+            "definition": "边权重 = 训练期共同给出 >=4 分的用户数；该证据可回查 ratings.dat（Timestamp<=T1）",
+            "is_seed": false,
+            "node_id": 18,
+            "relations": [
+              {
+                "relation": "co_rated_ge4",
+                "shared_users": 38,
+                "source": 18,
+                "target": 21,
+                "weight": 38.0
+              },
+              {
+                "relation": "co_rated_ge4",
+                "shared_users": 29,
+                "source": 18,
+                "target": 20,
+                "weight": 29.0
+              },
+              {
+                "relation": "co_rated_ge4",
+                "shared_users": 27,
+                "source": 18,
+                "target": 22,
+                "weight": 27.0
+              }
+            ],
+            "seed_neighbors": []
+          },
+          "genres": [
+            "Drama"
+          ],
+          "node_id": 18,
+          "node_type": "Movie",
+          "rank": 1,
+          "score": 0.0333946811,
+          "title": "Dev Drama 02"
+        },
+        {
+          "evidence": {
+            "adjacent_to_seed": false,
+            "definition": "边权重 = 训练期共同给出 >=4 分的用户数；该证据可回查 ratings.dat（Timestamp<=T1）",
+            "is_seed": false,
+            "node_id": 40,
+            "relations": [
+              {
+                "relation": "co_rated_ge4",
+                "shared_users": 39,
+                "source": 40,
+                "target": 38,
+                "weight": 39.0
+              },
+              {
+                "relation": "co_rated_ge4",
+                "shared_users": 31,
+                "source": 40,
+                "target": 34,
+                "weight": 31.0
+              },
+              {
+                "relation": "co_rated_ge4",
+                "shared_users": 31,
+                "source": 40,
+                "target": 37,
+                "weight": 31.0
+              }
+            ],
+            "seed_neighbors": []
+          },
+          "genres": [
+            "SciFi"
+          ],
+          "node_id": 40,
+          "node_type": "Movie",
+          "rank": 2,
+          "score": 0.0314660756,
+          "title": "Dev SciFi 08"
+        },
+        {
+          "evidence": {
+            "adjacent_to_seed": false,
+            "definition": "边权重 = 训练期共同给出 >=4 分的用户数；该证据可回查 ratings.dat（Timestamp<=T1）",
+            "is_seed": false,
+            "node_id": 11,
+            "relations": [
+              {
+                "relation": "co_rated_ge4",
+                "shared_users": 36,
+                "source": 11,
+                "target": 9,
+                "weight": 36.0
+              },
+              {
+                "relation": "co_rated_ge4",
+                "shared_users": 35,
+                "source": 11,
+                "target": 16,
+                "weight": 35.0
+              },
+              {
+                "relation": "co_rated_ge4",
+                "shared_users": 33,
+                "source": 11,
+                "target": 12,
+                "weight": 33.0
+              }
+            ],
+            "seed_neighbors": []
+          },
+          "genres": [
+            "Comedy"
+          ],
+          "node_id": 11,
+          "node_type": "Movie",
+          "rank": 3,
+          "score": 0.0287039187,
+          "title": "Dev Comedy 03"
+        },
+        {
+          "evidence": {
+            "adjacent_to_seed": false,
+            "definition": "边权重 = 训练期共同给出 >=4 分的用户数；该证据可回查 ratings.dat（Timestamp<=T1）",
+            "is_seed": false,
+            "node_id": 34,
+            "relations": [
+              {
+                "relation": "co_rated_ge4",
+                "shared_users": 40,
+                "source": 34,
+                "target": 35,
+                "weight": 40.0
+              },
+              {
+                "relation": "co_rated_ge4",
+                "shared_users": 34,
+                "source": 34,
+                "target": 39,
+                "weight": 34.0
+              },
+              {
+                "relation": "co_rated_ge4",
+                "shared_users": 31,
+                "source": 34,
+                "target": 40,
+                "weight": 31.0
+              }
+            ],
+            "seed_neighbors": []
+          },
+          "genres": [
+            "SciFi"
+          ],
+          "node_id": 34,
+          "node_type": "Movie",
+          "rank": 4,
+          "score": 0.0284089761,
+          "title": "Dev SciFi 02"
+        },
+        {
+          "evidence": {
+            "adjacent_to_seed": false,
+            "definition": "边权重 = 训练期共同给出 >=4 分的用户数；该证据可回查 ratings.dat（Timestamp<=T1）",
+            "is_seed": false,
+            "node_id": 46,
+            "relations": [
+              {
+                "relation": "co_rated_ge4",
+                "shared_users": 33,
+                "source": 46,
+                "target": 45,
+                "weight": 33.0
+              },
+              {
+                "relation": "co_rated_ge4",
+                "shared_users": 32,
+                "source": 46,
+                "target": 44,
+                "weight": 32.0
+              },
+              {
+                "relation": "co_rated_ge4",
+                "shared_users": 27,
+                "source": 46,
+                "target": 48,
+                "weight": 27.0
+              }
+            ],
+            "seed_neighbors": []
+          },
+          "genres": [
+            "Romance",
+            "Drama"
+          ],
+          "node_id": 46,
+          "node_type": "Movie",
+          "rank": 5,
+          "score": 0.0280461605,
+          "title": "Dev Romance 06"
+        }
+      ],
+      "resource_usage": {
+        "elapsed_ms": 22,
+        "measurement": "tracemalloc 峰值（Python 堆）；不含解释器基线",
+        "peak_memory_kb": 15.9
+      },
+      "result_version": "lares-d6a54bbf7311",
+      "score_semantics": "分数 = 加权随机游走在全图上停留于该电影的概率质量（PageRank 静止分布）。它反映该电影在\"共同高分共现\"网络中的全局结构重要性，不代表电影质量、评分高低或任何用户的偏好。",
+      "target": null,
+      "train_only": true,
+      "_execution": {
+        "mode": "subprocess",
+        "attempt": 1,
+        "wall_ms": 209
+      }
+    },
+    {
+      "T1": "2000-11-22",
+      "T1_epoch": 974862386,
+      "T2": "2000-12-10",
+      "T2_epoch": 976422054,
+      "algorithm": "random_walk",
+      "algorithm_name": "Random Walk with Restart",
+      "algorithm_source": {
+        "note": "Random Walk with Restart 是 PageRank 的个性化重启形式，其主题版本即 Topic-Sensitive PageRank；页码同样待讲义补齐。",
+        "ppt_page": null,
+        "source": "课程讲义（待补章节页码）",
+        "status": "待核对"
+      },
+      "algorithm_tool": "link_analysis_random_walk",
+      "algorithm_version": "link-analysis-v1",
+      "code_version": "unknown",
+      "created_at": "2026-12-01T13:04:33Z",
+      "data_version": "movielens-1m-v2-clean-v1",
+      "dev_fixture": true,
+      "graph_source": {
+        "path": "C:\\Users\\HP\\OneDrive\\Desktop\\DaShuJu\\lab4\\_repo\\movielens-data-agent-main\\tests\\fixtures\\link_analysis_dev\\dev-graph-v0.json",
+        "type": "projection_json"
+      },
+      "graph_version": "dev-fixture-v0",
+      "limitations": [
+        "【开发用小图】本结果来自 dev 测试图，不得用于最终展示、报告或答辩。",
+        "分数是图结构量，不是电影质量、评分或用户偏好。",
+        "边只表示\"被同一批用户共同高分（>=4）评价\"，不代表内容相似或因果关联。",
+        "共现计数受热度影响：热门电影与大量电影相连，排名会体现这一偏差。",
+        "仅使用训练期（Timestamp<=T1）关系；验证/测试期关系未进入图。",
+        "本图是合成的小规模开发图，边权与社区结构均为人工生成。",
+        "仅用于验证算法实现与前端契约，不代表真实 MovieLens 数据。"
+      ],
+      "metrics": {
+        "converged": true,
+        "coverage": 0.923077,
+        "definitions": {
+          "converged": "L1 残差是否低于 tol；false 表示结果未完全收敛，仅供参考",
+          "coverage": "得分 > 0 的节点数 / 图节点总数；PageRank 的悬挂/孤立节点只保留跳转质量 (1-d)/n，RWR 下为 0",
+          "iterations": "幂迭代到满足 tol 或达到 max_iter 的实际次数",
+          "note": "以上都是图结构指标，与电影质量、评分高低、用户偏好无关",
+          "score_entropy_normalized": "分数分布的归一化熵，1 表示完全均匀",
+          "spearman_vs_weighted_degree": "分数与加权度的秩相关；高值说明结果接近\"度中心性\"，并不表示算法更好或更差",
+          "top_k_mass": "前 k 名分数之和，反映质量集中度"
+        },
+        "iterations": 83,
+        "l1_residual": 8.842e-09,
+        "n_edges": 132,
+        "n_nodes": 52,
+        "n_nonzero_scores": 48,
+        "score_entropy_normalized": 0.595998,
+        "spearman_vs_weighted_degree": 0.285537,
+        "top_k": 5,
+        "top_k_mass": 0.5225817369
+      },
+      "model_version": "la-83b22d8462",
+      "parameters": {
+        "include_seed": false,
+        "max_iter": 100,
+        "restart_prob": 0.15,
+        "seed_weighting": "uniform",
+        "stability_trials": 0,
+        "tol": 1e-08,
+        "top_k": 5
+      },
+      "profile_version": "profile-v1",
+      "projection_spec": {
+        "dev_fixture": true,
+        "directed": false,
+        "edge_semantics": "two movies co-rated >=4 by the same user in train window",
+        "min_rating": 4,
+        "min_shared_users": 3,
+        "node_type": "Movie",
+        "self_loops": false,
+        "time_window": "timestamp <= T1",
+        "weight": "number of shared users"
+      },
+      "projection_stats": {
+        "density": 0.09954751,
+        "directed": false,
+        "isolated_count": 4,
+        "n_edges": 132,
+        "n_nodes": 52,
+        "note": "dev fixture：用于开发与单测，不得用于最终展示/报告"
+      },
+      "projection_version": "mp-aeec468d9ce0",
+      "ranking": [
+        {
+          "evidence": {
+            "adjacent_to_seed": true,
+            "definition": "边权重 = 训练期共同给出 >=4 分的用户数；该证据可回查 ratings.dat（Timestamp<=T1）",
+            "is_seed": false,
+            "node_id": 8,
+            "relations": [
+              {
+                "relation": "co_rated_ge4",
+                "shared_users": 40,
+                "source": 8,
+                "target": 1,
+                "weight": 40.0
+              },
+              {
+                "relation": "co_rated_ge4",
+                "shared_users": 39,
+                "source": 8,
+                "target": 4,
+                "weight": 39.0
+              },
+              {
+                "relation": "co_rated_ge4",
+                "shared_users": 20,
+                "source": 8,
+                "target": 3,
+                "weight": 20.0
+              }
+            ],
+            "seed_neighbors": [
+              1
+            ]
+          },
+          "genres": [
+            "Action"
+          ],
+          "node_id": 8,
+          "node_type": "Movie",
+          "rank": 1,
+          "score": 0.1441393805,
+          "title": "Dev Action 08"
+        },
+        {
+          "evidence": {
+            "adjacent_to_seed": true,
+            "definition": "边权重 = 训练期共同给出 >=4 分的用户数；该证据可回查 ratings.dat（Timestamp<=T1）",
+            "is_seed": false,
+            "node_id": 6,
+            "relations": [
+              {
+                "relation": "co_rated_ge4",
+                "shared_users": 32,
+                "source": 6,
+                "target": 4,
+                "weight": 32.0
+              },
+              {
+                "relation": "co_rated_ge4",
+                "shared_users": 28,
+                "source": 6,
+                "target": 1,
+                "weight": 28.0
+              },
+              {
+                "relation": "co_rated_ge4",
+                "shared_users": 20,
+                "source": 6,
+                "target": 8,
+                "weight": 20.0
+              }
+            ],
+            "seed_neighbors": [
+              1
+            ]
+          },
+          "genres": [
+            "Action",
+            "Drama"
+          ],
+          "node_id": 6,
+          "node_type": "Movie",
+          "rank": 2,
+          "score": 0.1092386983,
+          "title": "Dev Action 06"
+        },
+        {
+          "evidence": {
+            "adjacent_to_seed": false,
+            "definition": "边权重 = 训练期共同给出 >=4 分的用户数；该证据可回查 ratings.dat（Timestamp<=T1）",
+            "is_seed": false,
+            "node_id": 4,
+            "relations": [
+              {
+                "relation": "co_rated_ge4",
+                "shared_users": 39,
+                "source": 4,
+                "target": 8,
+                "weight": 39.0
+              },
+              {
+                "relation": "co_rated_ge4",
+                "shared_users": 32,
+                "source": 4,
+                "target": 6,
+                "weight": 32.0
+              },
+              {
+                "relation": "co_rated_ge4",
+                "shared_users": 12,
+                "source": 4,
+                "target": 5,
+                "weight": 12.0
+              }
+            ],
+            "seed_neighbors": []
+          },
+          "genres": [
+            "Action"
+          ],
+          "node_id": 4,
+          "node_type": "Movie",
+          "rank": 3,
+          "score": 0.0956933491,
+          "title": "Dev Action 04"
+        },
+        {
+          "evidence": {
+            "adjacent_to_seed": true,
+            "definition": "边权重 = 训练期共同给出 >=4 分的用户数；该证据可回查 ratings.dat（Timestamp<=T1）",
+            "is_seed": false,
+            "node_id": 5,
+            "relations": [
+              {
+                "relation": "co_rated_ge4",
+                "shared_users": 19,
+                "source": 5,
+                "target": 2,
+                "weight": 19.0
+              },
+              {
+                "relation": "co_rated_ge4",
+                "shared_users": 19,
+                "source": 5,
+                "target": 3,
+                "weight": 19.0
+              },
+              {
+                "relation": "co_rated_ge4",
+                "shared_users": 17,
+                "source": 5,
+                "target": 1,
+                "weight": 17.0
+              }
+            ],
+            "seed_neighbors": [
+              1
+            ]
+          },
+          "genres": [
+            "Action"
+          ],
+          "node_id": 5,
+          "node_type": "Movie",
+          "rank": 4,
+          "score": 0.0906131771,
+          "title": "Dev Action 05"
+        },
+        {
+          "evidence": {
+            "adjacent_to_seed": true,
+            "definition": "边权重 = 训练期共同给出 >=4 分的用户数；该证据可回查 ratings.dat（Timestamp<=T1）",
+            "is_seed": false,
+            "node_id": 2,
+            "relations": [
+              {
+                "relation": "co_rated_ge4",
+                "shared_users": 27,
+                "source": 2,
+                "target": 1,
+                "weight": 27.0
+              },
+              {
+                "relation": "co_rated_ge4",
+                "shared_users": 19,
+                "source": 2,
+                "target": 5,
+                "weight": 19.0
+              },
+              {
+                "relation": "co_rated_ge4",
+                "shared_users": 10,
+                "source": 2,
+                "target": 3,
+                "weight": 10.0
+              }
+            ],
+            "seed_neighbors": [
+              1
+            ]
+          },
+          "genres": [
+            "Action"
+          ],
+          "node_id": 2,
+          "node_type": "Movie",
+          "rank": 5,
+          "score": 0.0828971319,
+          "title": "Dev Action 02"
+        }
+      ],
+      "resource_usage": {
+        "elapsed_ms": 23,
+        "measurement": "tracemalloc 峰值（Python 堆）；不含解释器基线",
+        "peak_memory_kb": 12.7
+      },
+      "result_version": "lares-dfa75f778350",
+      "score_semantics": "分数 = 从种子（目标电影 / 目标用户的高分电影 / 类型主题）出发、每步以 restart_prob 概率回到种子的随机游走，长期停留在该电影的概率质量。它反映该电影与种子的网络邻近程度（关联强度），不代表电影质量、流行度或用户偏好。",
+      "target": {
+        "description": "目标电影 1《Dev Action 01》",
+        "kind": "target_movie_id",
+        "n_dropped_isolated": 0,
+        "n_seeds": 1,
+        "seed_ids": [
+          1
+        ]
+      },
+      "train_only": true,
+      "_execution": {
+        "mode": "subprocess",
+        "attempt": 1,
+        "wall_ms": 209
+      }
+    }
+  ],
+  "result_versions": {
+    "link_analysis_pagerank": "lares-d6a54bbf7311",
+    "link_analysis_random_walk": "lares-dfa75f778350"
+  },
+  "code_version": "unknown",
+  "understanding": [
+    "未指定算法，按登记顺序执行 ['pagerank', 'random_walk'] 做对照",
+    "参数已按算法裁剪：{'pagerank': ['damping', 'max_iter', 'stability_trials', 'tol', 'top_k'], 'random_walk': ['include_seed', 'max_iter', 'restart_prob', 'seed_weighting', 'stability_trials', 'tol', 'top_k']}"
+  ],
+  "execution": {
+    "mode": "subprocess_isolated",
+    "total_wall_ms": 447,
+    "log": [
+      "pagerank 第1次尝试成功(209ms)",
+      "random_walk 第1次尝试成功(209ms)"
+    ]
+  },
+  "created_at": "2026-12-01T13:04:32Z",
+  "_assembled_by": "agent/analysis(成员B)"
+}

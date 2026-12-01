@@ -81,12 +81,13 @@ def plan_graph_mining(payload, acfg, notes):
     raw = payload.get('algorithm')
     if isinstance(raw, str) and raw.strip():
         algo = raw.strip().lower().replace('-', '').replace('_', '')
-        if algo not in impl:
+        by_norm = {a.replace('-', '').replace('_', ''): a for a in impl}
+        if algo not in by_norm:
             raise AnalysisError(
                 MODEL_NOT_FOUND,
                 '算法 %r 在 graph_mining 下未登记；可用: %s' % (raw, impl),
                 {'category': 'graph_mining', 'registered': impl})
-        algorithms = [algo]
+        algorithms = [by_norm[algo]]
     else:
         algorithms = list(impl)          # 未指定 -> 全跑做对照（登记顺序）
         _note(notes, '未指定算法，按登记顺序执行 %s 做对照' % algorithms)
@@ -156,6 +157,144 @@ def plan_graph_mining(payload, acfg, notes):
         'graph_version': payload.get('graph_version'),
         'projection_version': payload.get('projection_version'),
         'projection_parameters': payload.get('projection_parameters') or {},
+        'data_version': payload.get('data_version') or acfg['input']['data_version'],
+    }
+
+
+#: 链接分析的三种种子（三选一，且 random_walk 必须有且只有一个）
+LINK_SEED_FIELDS = ('target_movie_id', 'target_user_id', 'topic')
+
+
+def _int_field(payload, field):
+    v = payload.get(field)
+    if v is None:
+        return None
+    if isinstance(v, bool):
+        raise AnalysisError(INVALID_PARAMETER, '%s 必须是整数' % field, {'field': field})
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        raise AnalysisError(INVALID_PARAMETER,
+                            '%s 必须是整数，收到 %r' % (field, v), {'field': field})
+
+
+def plan_link_analysis(payload, acfg, notes):
+    """链接分析计划（成员C）：算法解析 + 目标校验 + 参数白名单。
+
+    与图挖掘的差异：链接分析有"目标"（目标电影 / 目标用户 / 主题），
+    random_walk 必须恰好一个种子；pagerank 是全局视图，允许没有目标。
+    参数白名单以工具侧 `link_analysis.la_core` 为唯一真源（含枚举与布尔），
+    与登记在 analysis.json 的数值区间保持一致。
+    """
+    impl = registry.algorithm_names('link_analysis', acfg)
+    if not impl:
+        raise AnalysisError(
+            'ALGORITHM_NOT_READY',
+            '类别 link_analysis 尚无已登记算法（负责人：成员C）；'
+            '已注册工具: %s' % (registry.implemented_tools(acfg) or '无'))
+
+    raw = payload.get('algorithm')
+    if isinstance(raw, str) and raw.strip():
+        algo = raw.strip().lower().replace('-', '').replace('_', '')
+        by_norm = {a.replace('-', '').replace('_', ''): a for a in impl}
+        if algo not in by_norm:
+            raise AnalysisError(
+                MODEL_NOT_FOUND,
+                '算法 %r 在 link_analysis 下未登记；可用: %s' % (raw, impl),
+                {'category': 'link_analysis', 'registered': impl})
+        algorithms = [by_norm[algo]]
+    else:
+        algorithms = list(impl)
+        _note(notes, '未指定算法，按登记顺序执行 %s 做对照' % algorithms)
+
+    from link_analysis import la_core as _la      # 工具侧参数真源
+
+    params = payload.get('parameters') or {}
+    if not isinstance(params, dict):
+        raise AnalysisError(INVALID_PARAMETER, 'parameters 必须是对象')
+
+    top_k = payload.get('top_k')
+    if top_k is not None:
+        if isinstance(top_k, bool) or not isinstance(top_k, int) or not 1 <= top_k <= 100:
+            raise AnalysisError(INVALID_PARAMETER,
+                                'top_k 必须是 1..100 的整数，收到 %r' % (top_k,),
+                                {'field': 'top_k'})
+        params = dict(params, top_k=top_k)
+
+    pba = {}
+    if len(algorithms) == 1:
+        pba[algorithms[0]] = _la.validate_params(algorithms[0], params)
+    else:
+        # 双算法对照：参数按各自白名单裁剪，两边都不认的参数如实记 note
+        unknown = set(params)
+        for a in algorithms:
+            names = _la.allowed_param_names(a)
+            sub = {k: v for k, v in params.items() if k in names}
+            unknown -= set(sub)
+            pba[a] = _la.validate_params(a, sub)
+        if unknown:
+            _note(notes, '以下参数不属于任何已登记链接分析算法，已忽略: %s'
+                  % sorted(unknown))
+        _note(notes, '参数已按算法裁剪：%s'
+              % {a: sorted(pba[a]) for a in algorithms})
+
+    # 目标：三选一
+    seed_fields = [f for f in LINK_SEED_FIELDS if payload.get(f) is not None]
+    if len(seed_fields) > 1:
+        raise AnalysisError(
+            INVALID_REQUEST,
+            '一次请求只能指定一个目标（%s 中选一），收到 %s'
+            % ('/'.join(LINK_SEED_FIELDS), seed_fields),
+            {'fields': seed_fields})
+    if 'random_walk' in algorithms and not seed_fields:
+        raise AnalysisError(
+            INVALID_REQUEST,
+            'random_walk（含主题敏感形式）必须指定目标：target_movie_id / '
+            'target_user_id / topic 三选一；只想看全局排名请用 pagerank',
+            {'required': list(LINK_SEED_FIELDS)})
+
+    targets = {
+        'target_movie_id': _int_field(payload, 'target_movie_id'),
+        'target_user_id': _int_field(payload, 'target_user_id'),
+        'topic': None,
+    }
+    if payload.get('topic') is not None:
+        topic = payload.get('topic')
+        if not isinstance(topic, str) or not topic.strip():
+            raise AnalysisError(INVALID_PARAMETER,
+                                'topic 必须是非空字符串，例如 "Action"')
+        targets['topic'] = topic.strip()
+
+    # 版本：与图挖掘同口径，建任务时就拒绝不一致的图谱版本
+    registered_gv = (acfg.get('graph') or {}).get('graph_version')
+    req_gv = payload.get('graph_version')
+    if req_gv is not None:
+        if not isinstance(req_gv, str) or not req_gv.strip():
+            raise AnalysisError(INVALID_PARAMETER,
+                                'graph_version 必须是非空字符串，收到 %r' % (req_gv,))
+        if registered_gv and req_gv.strip() != registered_gv:
+            raise AnalysisError(
+                VERSION_MISMATCH,
+                '图谱版本 %r 与登记值 %r 不一致；链接分析必须使用同一图谱版本'
+                % (req_gv.strip(), registered_gv),
+                {'requested': req_gv.strip(), 'registered': registered_gv})
+
+    return {
+        'task_type': 'link_analysis',
+        'algorithms': algorithms,
+        'parameters_by_algorithm': pba,
+        'target_movie_id': targets['target_movie_id'],
+        'target_user_id': targets['target_user_id'],
+        'topic': targets['topic'],
+        # 目标摘要（任务级结果里原样带出，前端"链接分析"区直接显示
+        # "目标：电影 1 / 主题 Action"，不用再回头解析请求体）
+        'target': {k: v for k, v in targets.items() if v is not None} or None,
+        # 未显式指定时写上登记版本：graph_state 与结果信封都按这个值核对，
+        # 避免任务级结果出现 graph_version=null
+        'graph_version': payload.get('graph_version') or registered_gv,
+        'projection_version': payload.get('projection_version'),
+        'projection_parameters': payload.get('projection_parameters') or {},
+        'profile_version': acfg.get('profile_version'),
         'data_version': payload.get('data_version') or acfg['input']['data_version'],
     }
 
@@ -242,6 +381,8 @@ def route(url_category, payload):
     # ---- 2) 分派 ----
     if category == 'graph_mining':
         plan = plan_graph_mining(payload, acfg, notes)
+    elif category == 'link_analysis':
+        plan = plan_link_analysis(payload, acfg, notes)
     else:
         plan = plan_not_implemented(category, acfg, notes)
 
