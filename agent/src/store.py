@@ -177,6 +177,30 @@ class TaskStore(object):
             self._persist(rec)
             return dict(rec)
 
+    def cancel(self, task_id, reason='任务已被用户终止'):
+        """
+        用户主动终止任务。
+
+        状态语义：终止属于"未成功完成"，落为 FAILED 并带
+        code=TASK_CANCELLED（与接口规范第 2.2 节"失败必须带登记码"一致）。
+        只有 PENDING/RUNNING 可取消；终态任务返回 False，不改动记录。
+        返回是否真的取消了。
+        """
+        with self._lock:
+            rec = self._tasks.get(task_id)
+            if rec is None:
+                return False
+            if is_terminal(rec['status']):
+                return False
+            rec['status'] = FAILED
+            rec['stage'] = rec.get('stage')
+            rec['message'] = reason
+            rec['error'] = {'code': 'TASK_CANCELLED', 'message': reason,
+                            'stage': rec.get('stage')}
+            rec['updated_at'] = self._now().strftime('%Y-%m-%dT%H:%M:%SZ')
+            self._persist(rec)
+            return True
+
     def list_summary(self):
         """
         供 GET /api/tasks 使用的轻量列表（不含 result 大对象）。

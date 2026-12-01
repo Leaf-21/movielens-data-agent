@@ -92,6 +92,12 @@ const AgentApi = (function () {
                      { question });
     },
 
+    // 用户主动终止任务
+    cancel(taskId) {
+      return request('POST', '/api/tasks/' + encodeURIComponent(taskId) + '/cancel',
+                     {});
+    },
+
     // 辅助：任务列表
     listTasks() {
       return request('GET', '/api/tasks');

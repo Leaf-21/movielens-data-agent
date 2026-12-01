@@ -882,6 +882,16 @@ textarea#prompt::placeholder { color: var(--muted); }
 .send-btn:active:not(:disabled) { transform: scale(.98); }
 .send-btn:disabled { opacity: .55; cursor: not-allowed; }
 
+/* 终止任务状态：红色系，与"执行中"区分 */
+.send-btn.stop-mode {
+  background: linear-gradient(135deg, var(--down), #b91c1c);
+  color: #fff;
+}
+.send-btn.stop-mode:hover:not(:disabled) { filter: brightness(1.1); }
+html[data-theme="light"] .send-btn.stop-mode { color: #fff; }
+.send-btn .icon-stop { flex: 0 0 auto; }
+
+
 button.ghost {
   background: transparent;
   color: var(--accent);

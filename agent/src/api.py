@@ -65,6 +65,7 @@ _TASK_ID = r'[A-Za-z0-9_.\-]{1,64}'
 RE_TASK = re.compile(r'^/api/tasks/(%s)$' % _TASK_ID)
 RE_RESULT = re.compile(r'^/api/tasks/(%s)/result$' % _TASK_ID)
 RE_ASK = re.compile(r'^/api/tasks/(%s)/ask$' % _TASK_ID)
+RE_CANCEL = re.compile(r'^/api/tasks/(%s)/cancel$' % _TASK_ID)
 # 迭代二接口扩展规范 §2.2：三类分析任务共用 GET 状态/结果接口
 RE_ANALYSIS_V3 = re.compile(
     r'^/api/analysis/(graph-mining|link-analysis|recommendation)/tasks$')
@@ -116,6 +117,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._create_analysis_task(RE_ANALYSIS.match(path).group(1))
             elif RE_ASK.match(path):
                 self._ask(RE_ASK.match(path).group(1))
+            elif RE_CANCEL.match(path):
+                self._cancel(RE_CANCEL.match(path).group(1))
             else:
                 self._fail(None, models.PARSE_REQUEST, INVALID_REQUEST,
                            '未知接口路径: POST %s' % path,
@@ -123,7 +126,8 @@ class Handler(BaseHTTPRequestHandler):
                            '{clustering|classification|dimensionality-reduction}/tasks, '
                            'POST /api/analysis/'
                            '{graph-mining|link-analysis|recommendation}/tasks, '
-                           'POST /api/tasks/{task_id}/ask', status=404)
+                           'POST /api/tasks/{task_id}/ask',
+                           'POST /api/tasks/{task_id}/cancel', status=404)
         except ValueError as e:  # JSON 解析类错误 -> 400 协议级
             self._fail(None, models.PARSE_REQUEST, INVALID_REQUEST, str(e),
                        status=400)
@@ -307,6 +311,37 @@ class Handler(BaseHTTPRequestHandler):
         answer, source = explainer.answer(rec, question)
         self._send_json({'task_id': task_id, 'question': question.strip(),
                          'answer': answer, 'source': source})
+
+    def _cancel(self, task_id):
+        """用户主动终止任务。
+
+        只对 PENDING/RUNNING 有效；终态任务返回明确提示，不改动结果。
+        终止是协作式的：置取消事件 + 杀掉当前子进程，执行体在下一个
+        检查点把状态落为 FAILED/TASK_CANCELLED。
+        """
+        rec = G['store'].get(task_id)
+        if rec is None:
+            self._fail(task_id, models.PARSE_REQUEST, INVALID_REQUEST,
+                       '任务不存在: %s' % task_id)
+            return
+        import models as _m
+        if _m.is_terminal(rec.get('status')):
+            self._send_json({'task_id': task_id, 'status': rec['status'],
+                             'cancelled': False,
+                             'message': '任务已处于终态 %s，无法终止'
+                                        % rec['status']})
+            return
+        # 调度器置事件，执行体（analysis_runner）杀子进程并落账
+        G['scheduler'].cancel(task_id)
+        # 立即把 PENDING 的任务落为 FAILED（它还没进执行体，不会自己落账）
+        if rec.get('status') == models.PENDING:
+            try:
+                G['store'].cancel(task_id, '任务已被用户终止（排队中取消）')
+            except Exception:
+                pass
+        self._send_json({'task_id': task_id, 'status': 'FAILED',
+                         'cancelled': True,
+                         'message': '已请求终止任务，状态将在执行体中落账'})
 
     # ---------------- GET ----------------
 

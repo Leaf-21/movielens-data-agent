@@ -95,6 +95,10 @@ class PipelineScheduler(threading.Thread):
         #: 正在执行中的任务（供 /health 等观测）
         self._running = set()
         self._running_lock = threading.Lock()
+        #: task_id -> threading.Event，用户终止任务时置位，
+        #: 执行体在阶段边界/子进程启动前检查并协作式退出。
+        self._cancel_events = {}
+        self._cancel_lock = threading.Lock()
 
     # ------------------------------------------------------------------
 
@@ -113,6 +117,39 @@ class PipelineScheduler(threading.Thread):
     def running_ids(self):
         with self._running_lock:
             return sorted(self._running)
+
+    def is_cancelled(self, task_id):
+        """执行体轮询这个方法，判断是否被用户终止。"""
+        with self._cancel_lock:
+            ev = self._cancel_events.get(task_id)
+            return bool(ev and ev.is_set())
+
+    def cancel(self, task_id):
+        """
+        请求终止任务。返回是否成功登记取消请求。
+
+        统一走 analysis_runner.cancel_task()：它同时
+          1) 置取消事件（执行体在阶段边界检查后退出并落账）；
+          2) 杀掉该任务当前运行的子进程（t-SNE 等长任务立即中断）。
+        这里保留一份 event 供 is_cancelled/旧调用兼容，但真正的
+        取消状态以 analysis_runner 那套为准。终态任务不登记。
+        """
+        rec = self.store.get(task_id)
+        if rec is None:
+            return False
+        import models as _m
+        if _m.is_terminal(rec.get('status')):
+            return False
+        # 兼容：本地 event 也置上（有些测试/调用方可能查它）
+        with self._cancel_lock:
+            ev = self._cancel_events.setdefault(task_id, threading.Event())
+            ev.set()
+        # 真正的取消：统一到执行体
+        return analysis_runner.cancel_task(task_id)
+
+    def clear_cancel(self, task_id):
+        with self._cancel_lock:
+            self._cancel_events.pop(task_id, None)
 
     def submit(self, task_id):
         """提交任务：清洗进串行队列，其余直接进并发池。"""
@@ -139,6 +176,9 @@ class PipelineScheduler(threading.Thread):
         except Exception:
             traceback.print_exc()
         finally:
+            # 若执行体异常退出未清理取消标记，这里兜底
+            analysis_runner.clear_cancel(task_id)
+            self.clear_cancel(task_id)
             with self._running_lock:
                 self._running.discard(task_id)
 

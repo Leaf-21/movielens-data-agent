@@ -100,7 +100,7 @@
     // 默认示例提示，用户可直接点"开始执行"
     $('#prompt').value = DEFAULT_PROMPT.cleaning;
 
-    $('#submitBtn').addEventListener('click', submit);
+    $('#submitBtn').addEventListener('click', onPrimaryClick);
     $('#taskType').addEventListener('change', () => updateTaskFields(false));
     $('#askBtn').addEventListener('click', ask);
     $('#askInput').addEventListener('keydown', e => { if (e.key === 'Enter') ask(); });
@@ -309,7 +309,8 @@
     }
     hide($('#emptyState'));
 
-    setSubmitting(true);
+    // 按钮状态由"当前任务是否在运行"驱动（isBusy），不在提交瞬间切换，
+    // 否则多任务并行时按钮会立刻变回"开始执行"。
     hide($('#taskPanel'));
     hide($('#resultPanel'));
     hide($('#analysisResultPanel'));
@@ -389,8 +390,9 @@
         hide(uBox);
       }
 
-      // 提交成功立刻恢复输入区，用户可以接着提交下一个任务（并行）
-      setSubmitting(false);
+      // 提交成功后按钮进入"终止任务"态（当前任务在跑），
+      // 同时用户仍可输入并提交新任务（并行）。
+      syncPrimaryButton();
       pollTask(currentTaskId);
     } catch (err) {
       showError(err);
@@ -577,21 +579,62 @@
     show(box);
   }
 
-  // 提交中/完成后恢复按钮：图标与文案都在 DOM 里，只切换显隐，
-  // 不用 innerHTML 重写（重写会把 SVG 图标一起冲掉）。
+  // 按钮双态：
+  //   · 空闲 -> "开始执行"（提交新任务）
+  //   · 有任务在跑 -> "终止任务"（点击终止当前查看的任务）
+  // 注意：按钮**不禁用**，否则无法点击终止。图标与文案只切显隐。
   function setSubmitting(busy) {
     const btn = $('#submitBtn');
     if (!btn) return;
-    btn.disabled = busy;
     const label = btn.querySelector('.send-label');
     const spin = btn.querySelector('.spinner');
-    if (label) label.classList.toggle('hidden', busy);
-    if (spin) spin.classList.toggle('hidden', !busy);
+    const send = btn.querySelector('.icon-send');
+    const stop = btn.querySelector('.icon-stop');
+
+    btn.classList.toggle('stop-mode', busy);
+    btn.disabled = false;                       // 关键：保持可点击
+    btn.setAttribute('aria-label', busy ? '终止任务' : '开始执行');
+    if (label) label.textContent = busy ? '终止任务' : '开始执行';
+    if (send) send.classList.toggle('hidden', busy);
+    if (stop) stop.classList.toggle('hidden', !busy);
+    // 终止态不显示转圈（转圈表示"正在提交"，会与"可点击终止"矛盾）
+    if (spin) spin.classList.add('hidden');
   }
 
   function finishSubmit() {
-    setSubmitting(false);
+    syncPrimaryButton();
     checkHealth();
+  }
+
+  // 按钮点击总入口：按当前状态决定提交还是终止
+  function onPrimaryClick() {
+    if (isBusy()) { terminateCurrent(); return; }
+    submit();
+  }
+
+  function isBusy() {
+    return !!(currentTaskId && ACTIVE.has((tasks.get(currentTaskId) || {}).status));
+  }
+
+  // 终止当前查看的任务
+  async function terminateCurrent() {
+    const id = currentTaskId;
+    if (!id) return;
+    const btn = $('#submitBtn');
+    if (btn) btn.disabled = true;                // 防重复点击
+    try {
+      await AgentApi.cancel(id);
+      upsertTask({ id, status: 'FAILED', stage: null,
+                   error_code: 'TASK_CANCELLED' });
+      stopTaskPolling(id);
+      showError({ code: 'TASK_CANCELLED',
+                  message: '任务已被你终止', stage: null });
+    } catch (e) {
+      showError(e);
+    } finally {
+      if (btn) btn.disabled = false;
+      syncPrimaryButton();
+    }
   }
 
   function resetPanels() {
@@ -665,6 +708,12 @@
     tasks.set(id, Object.assign({}, prev, rec, { id }));
     renderTaskList();
     updateTaskCount();
+    syncPrimaryButton();
+  }
+
+  // 按钮态跟随"当前查看的任务是否在运行"
+  function syncPrimaryButton() {
+    setSubmitting(isBusy());
   }
 
   function updateTaskCount() {
@@ -768,6 +817,7 @@
     if (!taskId) return;
     currentTaskId = taskId;
     renderTaskList();
+    syncPrimaryButton();   // 切换到运行中的任务 -> 按钮变"终止任务"
     closeSidebar();
 
     const t = tasks.get(taskId) || {};
