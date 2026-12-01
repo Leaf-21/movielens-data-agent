@@ -269,9 +269,17 @@
             <label class="field">画像版本
               <input id="profileVersion" value="profile-v1" spellcheck="false">
             </label>
-            <label class="field">算法参数 JSON
-              <input id="analysisParameters" placeholder='{"target_dimensions":2}'>
-            </label>
+            <div id="paramPanel" class="param-panel">
+              <div class="param-panel-head">
+                <span>算法参数</span>
+                <button type="button" id="paramReset" class="param-reset" title="恢复该算法默认值">恢复默认</button>
+              </div>
+              <div id="paramFields" class="param-fields"></div>
+              <details class="param-json">
+                <summary>查看 JSON（提交给后端的内容）</summary>
+                <pre id="analysisParameters">{}</pre>
+              </details>
+            </div>
           </div>
         </div>
 
