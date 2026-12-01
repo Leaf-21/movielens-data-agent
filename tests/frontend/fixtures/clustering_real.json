@@ -508,7 +508,7 @@
     "18 个类型占比之和恒为 1（多标签影片计入每个类型），该组维度存在线性冗余，有效自由度为 17；这是登记的特征工程选择，不是缺陷掩盖。",
     "训练期有 13 个评分用户不在 users.dat（迭代一孤儿引用），未纳入画像与拟合域，详见画像 meta.orphan_user_ids。"
    ],
-   "algorithm_source": "经典划分聚类；课程 PPT 章节/页码待团队核对后登记（不得凭惯例声称）",
+   "algorithm_source": "经典划分聚类；课程 PPT 页码：无",
    "elapsed_ms": 43868,
    "_execution": {
     "mode": "subprocess",

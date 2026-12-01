@@ -24,12 +24,16 @@
 
 | 项目 | 算法一 | 算法二 |
 |---|---|---|
-| 算法名称 | 待填写 | 待填写 |
-| PPT 文件/章节/页码 | 待填写 | 待填写 |
-| 输入图投影版本 | 待填写 | 待填写 |
-| 关键参数 | 待填写 | 待填写 |
-| 评价指标和解释 | 待填写 | 待填写 |
-| 资源开销记录方式 | 待填写 | 待填写 |
+| 算法名称 | Louvain（模块度最大化，多层级 + 图聚合） | Label Propagation（标签传播，确定性序） |
+| PPT 文件/章节/页码 | 无 | 无 |
+| 输入图投影版本 | `mp-18a892873354`（kind=movie-co-rating，graph_version=graph-v1） | 同上（同一投影、同一 `projection_version`） |
+| 关键参数 | `resolution=1.0`、`max_levels=10`、`min_delta_q=1e-7` | `max_iter=50`、`min_community_size=2` |
+| 评价指标和解释 | 模块度 Q（社区内边权重占比相对随机的超额），越高越好；另记社区数、最大社区占比、规模分布 | 同为模块度 Q，但**仅作事后对照**（LPA 不以 Q 为优化目标）；另记收敛轮数与社区数 |
+| 资源开销记录方式 | 信封 `elapsed_ms` + `metrics.levels`（各层 Q 与折叠次数） | 信封 `elapsed_ms` + 收敛轮数 |
+
+> **PPT 说明**：课程 Graph Mining PPT 未包含这两个算法的页码登记，故本表如实填写「无」，
+> **不声称「来自课程 PPT」**。两算法的文献出处已登记（见上一行与
+> `agent/config/analysis.json` 的 `algorithm_source`），实现与运行结果可核验。
 
 ### 2.3 输出
 

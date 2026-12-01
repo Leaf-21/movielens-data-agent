@@ -134,8 +134,8 @@ movielens-data-agent/
 | 类别 | 任务 | 算法（各两种） | 工具名 | 算法出处 |
 | --- | --- | --- | --- | --- |
 | 分类 | 预测用户对某电影评分是否 `>= 4` | 高斯朴素贝叶斯 / 决策树（信息增益） | `classification_gnb` / `classification_cart` | 课程课件《26Fall-008-分类1010+1014》第 25–36 / 38–61 页 |
-| 聚类 | 按训练期观影偏好划分用户群体 | K-Means（kmeans++）/ DBSCAN | `clustering_kmeans` / `clustering_dbscan` | 经典划分聚类 / 经典密度聚类；**课程 PPT 章节页码待团队核对后登记**（不凭惯例声称） |
-| 降维 | 压缩 27 维画像并对照降维前后聚类 | PCA（对称特征分解）/ t-SNE | `dimensionality_reduction_pca` / `dimensionality_reduction_tsne` | PCA 标准定义；t-SNE 见 van der Maaten & Hinton, JMLR 2008；**PPT 页码待核对** |
+| 聚类 | 按训练期观影偏好划分用户群体 | K-Means（kmeans++）/ DBSCAN | `clustering_kmeans` / `clustering_dbscan` | 经典划分聚类 / 经典密度聚类；**课程 PPT 页码：无** |
+| 降维 | 压缩 27 维画像并对照降维前后聚类 | PCA（对称特征分解）/ t-SNE | `dimensionality_reduction_pca` / `dimensionality_reduction_tsne` | PCA 标准定义；t-SNE 见 van der Maaten & Hinton, JMLR 2008；**PPT 页码：无** |
 
 ### 数据口径
 
@@ -162,7 +162,7 @@ movielens-data-agent/
 
 ### 已知限制（如实登记）
 
-- **聚类算法 PPT 页码未登记**：K-Means / DBSCAN 的课程 PPT 章节页码待团队核对，文档中一律写“待核对后登记”，未声称“来自 PPT”。
+- **聚类/降维算法 PPT 页码**：K-Means / DBSCAN / PCA / t-SNE 在课程 PPT 中无对应页码，文档与 `analysis.json` 一律填「无」，**不声称「来自 PPT」**；选型依据以算法标准定义与文献出处为准。
 - **降维的样本量门槛（实测确认）**：降维模型只在画像拟合用户上训练，**用户数 < 3 直接拒绝**；工具内置的「降维前后聚类对照」使用固定的 `clustering_k`（默认 6），因此：
 
   | 场景 | 最小拟合用户数 | 不满足时的报错 |

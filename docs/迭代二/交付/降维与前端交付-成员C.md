@@ -30,7 +30,7 @@
 | 工具实现 | `agent/tools/dimensionality_reduction/pca_tool.py` | `agent/tools/dimensionality_reduction/tsne_tool.py` |
 | 共用底座 | `dr_common.py`（参数白名单、坐标投影、聚类对照、信封与版本派生） | 同左 |
 | 工具名（registry 契约） | `dimensionality_reduction_pca` | `dimensionality_reduction_tsne` |
-| 算法出处处 | 课程课件（主成分分析）；**PPT 章节/页码待与团队核对后登记，当前不声称已核实** | van der Maaten & Hinton, JMLR 2008；**课件页码待核实** |
+| 算法出处处 | 课程课件（主成分分析）；**课程课件不含该部分，页码：无** | van der Maaten & Hinton, JMLR 2008；**课程课件页码：无** |
 | 输入维度 | 27 维（profile-v1：9 个行为统计 + 18 个类型占比） | 同左 |
 | 输出维度 | 2 维（默认，用于可视化；可配 `target_dimensions`） | 2 维 |
 | 拟合样本 | profile-v1 中 `status=OK` 的训练期画像用户，**4783 人** | 同左 |
@@ -195,4 +195,4 @@ python tests/run_all.py --report reports/test-report/test-report.md
   - 修改 `agent/src/router.py`（降维关键词与参数分流校验）
   - 修改 `tests/agent/test_registry_router.py`（降维工具断言）
   - 新增 `tests/agent/test_dimensionality_reduction.py`（25 用例）
-- PR 描述须包含：算法名称与 PPT 页码（页码待核对，需如实标注「待核实」）、输入/输出版本、参数、坐标可视化生成路径、降维前后评价对照、前端测试结果、已知局限。
+- PR 描述须包含：算法名称与 PPT 页码（课程 PPT 无对应页码时填「无」）、输入/输出版本、参数、坐标可视化生成路径、降维前后评价对照、前端测试结果、已知局限。

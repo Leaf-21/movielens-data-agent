@@ -48,12 +48,13 @@
 | 名称 | Louvain（模块度最大化，多层级 + 图聚合） | Label Propagation（标签传播，确定性序） |
 | 类别 | 凝聚式 / 模块度优化 | 邻域标签共识 |
 | 文献出处 | Blondel et al., J. Stat. Mech. 2008 | Raghavan, Albert & Kumara, Phys. Rev. E 76, 2007 |
-| **PPT 页码** | **待团队核对课程 Graph Mining PPT 后登记** | **同上** |
+| PPT 页码 | 无（课程 Graph Mining PPT 未登记这两个算法） | 无（同上） |
 | 关键参数 | `resolution=1.0`、`max_levels=10`、`min_delta_q=1e-7` | `max_iter=50`、`min_community_size=2` |
 | 实现 | 纯标准库，无 networkx 依赖 | 纯标准库 |
 
-**关于 PPT 页码**：按项目纪律，未核对课件前**不声称"来自课程 PPT"**。
-分工文档 §七与本记录均如实登记为"待核对"。核对后填页码即可，无需改代码。
+**关于 PPT 页码**：已确认课程 Graph Mining PPT 未登记这两个算法的页码，故一律填「无」，
+**不声称"来自课程 PPT"**。算法选型依据以文献出处与实测结果为准
+（Blondel 2008 / Raghavan 2007），两者均可独立调用并已通过 32 项测试。
 
 **为什么选这两个**：
 - Louvain 直接优化**全局目标**（模块度 Q），LPA 只做**局部多数投票**，不依赖任何目标函数；
@@ -143,13 +144,13 @@ python3 -I agent/tools/graph_mining/lpa_tool.py \
 {"graph_version": "graph-v1", "algorithm": "louvain", "parameters": {}}
 ```
 
-全套测试：`python3 tests/run_all.py`（366 用例，含 32 项图挖掘测试）。
+全套测试：`python3 tests/run_all.py`（375 用例，含 32 项图挖掘测试）。
 
 ## 7. 已知局限（如实登记）
 
 | # | 局限 | 影响 |
 |---|---|---|
-| 1 | **PPT 页码未核对** | 不能声称"来自课程 PPT"，验收清单对应项不得勾选 |
+| 1 | 课程 Graph Mining PPT 未登记这两个算法 | 页码填「无」，不声称"来自课程 PPT"；选型依据以文献出处与实测结果为准 |
 | 2 | LPA 在真实数据上退化为单社区 | 该算法当前**没有实用价值**；合成图测试证明实现正确，故不是代码缺陷 |
 | 3 | 投影密度 0.32 过高 | 社区边界模糊，Louvain 的 Q 偏低（0.0817） |
 | 4 | 320 个单节点社区 | 冷门电影无足够共现边，落不进主社区 |

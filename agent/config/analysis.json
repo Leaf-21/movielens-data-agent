@@ -113,7 +113,7 @@
           "timeout_s": 600
         },
         "selection_rule": "对每个候选 k 在拟合集合上跑 kmeans++（确定性种子），按确定性抽样 800 人的轮廓系数估计选最大者（同分取较小 k）；选定 k 另在全体拟合用户上复算全量轮廓系数与 DBI；完整候选表写入 metrics.k_selection_table（验证期漂移对照见 validation_drift）",
-        "algorithm_source": "经典划分聚类；课程 PPT 章节/页码待团队核对后登记（不得凭惯例声称）"
+        "algorithm_source": "经典划分聚类；课程 PPT 页码：无"
       },
       "dbscan": {
         "module": "clustering.dbscan_tool",
@@ -126,7 +126,7 @@
           "timeout_s": 900
         },
         "selection_rule": "eps 取确定性抽样(种子42, 800人)的 k 距离(min_samples 最近邻)第 90 百分位；eps 值与抽样表写入 metrics",
-        "algorithm_source": "经典密度聚类（支持噪声标记）；课程 PPT 章节/页码待团队核对后登记"
+        "algorithm_source": "经典密度聚类（支持噪声标记）；课程 PPT 页码：无"
       }
     },
     "classification": {
@@ -160,7 +160,7 @@
           "timeout_s": 600
         },
         "selection_rule": "主成分数由 target_dimensions 指定（默认 2，用于可视化）；是否达成信息保留阈值由 information_retention.dimensions_for_threshold 以累计解释方差比报告；降维前后聚类对照固定同一个 k（默认 6，与聚类工具选定 k 一致）",
-        "algorithm_source": "PCA 标准定义：协方差矩阵前 d 个特征向量；课程 PPT 章节/页码尚未核实"
+        "algorithm_source": "PCA 标准定义：协方差矩阵前 d 个特征向量；课程 PPT 页码：无"
       },
       "tsne": {
         "module": "dimensionality_reduction.tsne_tool",
@@ -178,11 +178,11 @@
           "timeout_s": 1200
         },
         "selection_rule": "样板参数取 van der Maaten & Hinton (2008) 推荐范围（perplexity 5–50，本数据量取 30）；perplexity 必须满足 3*perplexity < 样本数；固定 random_state=42 保证同机可复现；信息保留以 kNN 一致率（相对参考）报告，不报告解释方差",
-        "algorithm_source": "van der Maaten & Hinton, JMLR 2008；课程 PPT 章节/页码尚未核实"
+        "algorithm_source": "van der Maaten & Hinton, JMLR 2008；课程 PPT 页码：无"
       }
     },
     "graph_mining": {
-      "_note": "成员B：图投影 + 两种社区发现算法。Louvain 已实现并真实运行；第二种算法待从 Graph Mining PPT 核对后登记（当前未登记 -> 调用时诚实返回 MODEL_NOT_FOUND，不借用其它算法顶替）",
+      "_note": "成员B：图投影 + 两种社区发现算法，均已实现、登记并可独立调用。课程 Graph Mining PPT 未登记这两个算法的页码，algorithm_source 中的 PPT 页码一律填「无」，不声称来自课程 PPT；选型依据以文献出处与实测结果为准",
       "louvain": {
         "module": "graph_mining.louvain_tool",
         "entry": "run",
@@ -191,7 +191,7 @@
           "max_levels": 10,
           "min_delta_q": 1e-07
         },
-        "algorithm_source": "Blondel et al. 2008, J. Stat. Mech.（模块度最大化）；课程 PPT 章节/页码待团队核对后登记（不凭惯例声称）",
+        "algorithm_source": "Blondel et al. 2008, J. Stat. Mech.（模块度最大化）；课程 PPT 页码：无",
         "selection_rule": "加权无向图上按模块度增益贪心移动节点，多层级折叠直到 ΔQ<=阈值；社区按规模降序重编号，同图同参数输出确定",
         "timeout_s": 600
       },
@@ -202,7 +202,7 @@
           "max_iter": 50,
           "min_community_size": 2
         },
-        "algorithm_source": "Raghavan, Albert & Kumara 2007, Phys. Rev. E 76（标签传播）；课程 PPT 章节/页码待团队核对后登记（不凭惯例声称）",
+        "algorithm_source": "Raghavan, Albert & Kumara 2007, Phys. Rev. E 76（标签传播）；课程 PPT 页码：无",
         "selection_rule": "确定性序（节点 id 升序）标签传播：每节点取邻居标签权重和最大者，平手取较小标签；一轮无变化即收敛。固定顺序以换取可复现",
         "timeout_s": 600
       }
