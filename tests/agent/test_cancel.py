@@ -76,7 +76,17 @@ class TestCancelPrimitives(unittest.TestCase):
             while time.time() < deadline and proc.poll() is None:
                 time.sleep(0.02)
             self.assertIsNotNone(proc.poll(), '子进程未被终止')
-            self.assertLess(proc.returncode, 0, '子进程应被信号终止')
+            # 退出码的符号取决于平台：
+            #   POSIX  —— terminate() 发 SIGTERM，Python 记录 returncode = -15
+            #   Windows —— TerminateProcess() 无信号概念，Python 记录
+            #              returncode = 1（本仓库测试在 WSL 共享路径下由
+            #              Windows python.exe 执行，实测即为 1）
+            # 语义断言保持一致：子进程必须被本进程外的方式终止，而不是自然退出（0）。
+            if os.name == 'nt':
+                self.assertEqual(proc.returncode, 1,
+                                 '子进程应被 TerminateProcess 终止（退出码 1）')
+            else:
+                self.assertLess(proc.returncode, 0, '子进程应被信号终止')
         finally:
             if proc.poll() is None:
                 proc.kill()
@@ -115,3 +125,4 @@ class TestCancelState(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
