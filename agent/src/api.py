@@ -26,6 +26,7 @@ HTTP 状态码约定与成员A一致：
 
 import argparse
 import json
+from urllib.parse import parse_qsl
 import os
 import re
 import sys
@@ -46,6 +47,7 @@ import dotenv                # noqa: E402
 dotenv.load()
 
 import config                # noqa: E402
+import files_api             # noqa: E402  文件浏览（只读、白名单）
 import models                # noqa: E402
 import parser as req_parser  # noqa: E402
 import router as nl_router   # noqa: E402
@@ -357,12 +359,17 @@ class Handler(BaseHTTPRequestHandler):
                 self._result(RE_RESULT.match(path).group(1))
             elif RE_TASK.match(path):
                 self._status(RE_TASK.match(path).group(1))
+            elif path == '/api/files':
+                self._files_list()
+            elif path == '/api/files/read':
+                self._files_read()
             else:
                 self._fail(None, models.PARSE_REQUEST, INVALID_REQUEST,
                            '未知接口路径: GET %s' % path,
                            '可用接口: POST /api/tasks, GET /api/tasks, '
                            'GET /api/tasks/{task_id}, '
-                           'GET /api/tasks/{task_id}/result, GET /health',
+                           'GET /api/tasks/{task_id}/result, GET /health, '
+                           'GET /api/files, GET /api/files/read',
                            status=404)
         except Exception as e:
             self._fail(None, models.PARSE_REQUEST, AGENT_EXECUTION_ERROR,
@@ -417,6 +424,51 @@ class Handler(BaseHTTPRequestHandler):
             'task_id': task_id, 'status': models.SUCCESS,
             '_note': '结果文件缺失（异常状态），请查看任务记录'})
 
+    # ---------------- 文件浏览（右侧「文件」面板） ----------------
+
+    def _query(self):
+        """解析 query string，返回 dict（同名参数取最后一个）。"""
+        q = self.path.split('?', 1)[1] if '?' in self.path else ''
+        out = {}
+        for k, v in parse_qsl(q, keep_blank_values=True):
+            out[k] = v
+        return out
+
+    def _files_list(self):
+        """列目录。GET /api/files?root=raw&path=sub/dir"""
+        qs = self._query()
+        root = qs.get('root') or 'raw'
+        rel = qs.get('path') or ''
+        res = files_api.list_dir(root, rel)
+        if not res.get('ok'):
+            self._fail(None, models.PARSE_REQUEST, INVALID_REQUEST,
+                       res.get('error') or '列目录失败')
+            return
+        self._send_json({
+            'status': models.SUCCESS,
+            'root': res['root'],
+            'label': res['label'],
+            'path': res['path'],
+            'roots': files_api.list_roots(),
+            'entries': res['entries'],
+        })
+
+    def _files_read(self):
+        """读文件预览。GET /api/files/read?root=raw&path=movies.dat"""
+        qs = self._query()
+        root = qs.get('root') or 'raw'
+        rel = qs.get('path') or ''
+        if not rel:
+            self._fail(None, models.PARSE_REQUEST, INVALID_REQUEST,
+                       '缺少 path 参数')
+            return
+        res = files_api.read_file(root, rel)
+        if not res.get('ok'):
+            self._fail(None, models.PARSE_REQUEST, INVALID_REQUEST,
+                       res.get('error') or '读取文件失败')
+            return
+        self._send_json(dict(res, status=models.SUCCESS))
+
     def _health(self):
         cfg = None
         try:
@@ -426,9 +478,17 @@ class Handler(BaseHTTPRequestHandler):
         analysis = {}
         try:
             acfg = config.load_analysis()
+            # 按类别暴露已登记且可独立调用的算法名，供前端算法下拉框
+            # 图形化选择。来源与工具注册同一真源（analysis.json），
+            # 前端不硬编码算法名；新增工具登记后页面自动可选。
+            available_algorithms = {
+                c: registry.algorithm_names(c, acfg)
+                for c in registry.CATEGORIES_V2
+            }
             analysis = {'analysis_version': acfg['analysis_version'],
                         'profile_version': acfg['profile_version'],
-                        'registered_tools': registry.implemented_tools(acfg)}
+                        'registered_tools': registry.implemented_tools(acfg),
+                        'available_algorithms': available_algorithms}
         except Exception as e:
             analysis = {'error': str(e)}
         self._send_json({

@@ -101,6 +101,20 @@ const AgentApi = (function () {
     // 辅助：任务列表
     listTasks() {
       return request('GET', '/api/tasks');
+    },
+
+    // ===== 文件浏览（右侧「文件」面板） =====
+    // root 是后端登记的分组键（raw/clean/artifacts/reports），
+    // path 是相对该分组的路径；后端会做白名单与越界校验。
+    listFiles(root, path) {
+      const qs = new URLSearchParams({ root: root || 'raw' });
+      if (path) qs.set('path', path);
+      return request('GET', '/api/files?' + qs.toString());
+    },
+
+    readFile(root, path) {
+      const qs = new URLSearchParams({ root: root || 'raw', path: path || '' });
+      return request('GET', '/api/files/read?' + qs.toString());
     }
   };
 })();

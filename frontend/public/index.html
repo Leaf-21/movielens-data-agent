@@ -258,7 +258,9 @@
               <input id="analysisUserIds" placeholder="例如：1000, 2000" spellcheck="false">
             </label>
             <label class="field">算法
-              <input id="analysisAlgorithm" placeholder="例如：pca / tsne / kmeans" spellcheck="false">
+              <select id="analysisAlgorithm" aria-label="选择算法">
+                <option value="">按登记算法运行</option>
+              </select>
             </label>
             <label class="field">分析数据版本
               <input id="analysisDataVersion" value="movielens-1m-v2-clean-v1" spellcheck="false">
@@ -295,6 +297,49 @@
     </div>
 
   </div>
+
+  <!-- ===== 右侧文件面板 ===== -->
+  <aside class="file-panel" id="filePanel" aria-label="数据集与文件预览">
+    <div class="fp-head">
+      <span class="fp-title">文件</span>
+      <div class="fp-tools">
+        <button id="fpRefresh" class="icon-btn" type="button" title="刷新列表" aria-label="刷新">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/>
+          </svg>
+        </button>
+        <button id="fpClose" class="icon-btn" type="button" title="收起面板" aria-label="收起">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M18 6 6 18M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- 上半部分：数据集结构 -->
+    <div class="fp-section fp-tree-wrap">
+      <div class="fp-groups" id="fpGroups"></div>
+      <div class="fp-tree" id="fpTree"></div>
+    </div>
+
+    <!-- 下半部分：预览 -->
+    <div class="fp-section fp-preview-wrap">
+      <div class="fp-preview-head">
+        <span id="fpFileName">选择一个文件</span>
+        <span id="fpFileMeta" class="fp-meta"></span>
+      </div>
+      <div class="fp-preview" id="fpPreview">
+        <span class="fp-hint">选择文件后在此预览</span>
+      </div>
+    </div>
+  </aside>
+
+  <button id="fpOpen" class="fp-fab hidden" type="button" title="打开文件面板" aria-label="打开文件面板">
+    <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+      <path d="M14 2v6h6"/>
+    </svg>
+  </button>
 </div>
 
 <footer class="page-foot">

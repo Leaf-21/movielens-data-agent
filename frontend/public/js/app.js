@@ -18,8 +18,8 @@
   // 并行任务：TaskStore 维护前端已知的全部任务及其轮询计时器。
   // 每个任务各自轮询，互不阻塞；切换查看只换"当前展示的任务"。
   const tasks = new Map();        // task_id -> { id, title, type, status, stage, ... }
+  let availableAlgorithms = {};   // 来自 /health 的各任务类别可用算法（真源：analysis.json）
   const taskTimers = new Map();   // task_id -> timeout handle
-
 
   const $ = s => document.querySelector(s);
   const show = el => el.classList.remove('hidden');
@@ -151,6 +151,11 @@
 
     // 恢复左侧任务列表（页面刷新后仍能看到进行中/历史任务）
     refreshTaskList();
+
+    // 右侧文件面板：默认展开，读取真实目录结构
+    const shellEl = document.querySelector('.app-shell');
+    if (shellEl) shellEl.classList.add('with-files');
+    initFilePanel();
   });
 
   // ---------- 主题 ----------
@@ -226,6 +231,7 @@
     if (hint) hint.textContent = taskType === 'dimensionality_reduction'
       ? 'dim_reduction' : taskType;
     syncNavActive();
+    refreshAlgorithmOptions();
 
     // 提示词：仅当为空或仍是某个默认提示词时替换，避免覆盖用户手写内容
     const cur = $('#prompt').value.trim();
@@ -237,9 +243,10 @@
       if (isDefaultOrEmpty && DEFAULT_PROMPT[taskType]) {
         $('#prompt').value = DEFAULT_PROMPT[taskType];
       }
-      // 用户 ID / 算法 / 参数：按任务类型填默认值，切换过去即可直接运行
+      // 用户 ID / 参数：按任务类型填默认值，切换过去即可直接运行。
+      // 算法下拉框由 refreshAlgorithmOptions() 统一填充（含默认值），
+      // 这里不再单独赋值，否则会覆盖下拉框刚设好的选中项。
       $('#analysisUserIds').value = d.userIds || '';
-      $('#analysisAlgorithm').value = d.algorithm || '';
       $('#analysisParameters').value = d.parameters || '';
       if (taskType === 'classification') {
         $('#analysisMovieId').value = d.movieId || '';
@@ -248,6 +255,31 @@
       // 从分析类型切回清洗：恢复清洗默认提示词
       if (isDefaultOrEmpty) $('#prompt').value = DEFAULT_PROMPT.cleaning;
     }
+  }
+
+  // 按当前任务类别，用后端登记的算法列表填充下拉框。
+  //  Algorithm 名来自 /health.analysis.available_algorithms（与工具注册同源），
+  //  不在这里硬编码。若 health 还没回来，先按内置默认表填充，
+  //  等 health 返回后再用真实登记值覆盖。
+  const FALLBACK_ALGORITHMS = {
+    clustering: ['kmeans', 'dbscan'],
+    classification: ['gnb', 'cart'],
+    dimensionality_reduction: ['pca', 'tsne'],
+    graph_mining: ['louvain', 'lpa']
+  };
+
+  function refreshAlgorithmOptions() {
+    const sel = $('#analysisAlgorithm');
+    if (!sel) return;
+    const taskType = $('#taskType').value || 'cleaning';
+    const list = availableAlgorithms[taskType] || FALLBACK_ALGORITHMS[taskType] || [];
+    const prev = sel.value;
+    sel.innerHTML = '<option value="">按登记算法运行（全部）</option>' +
+      list.map(a => `<option value="${a}">${a}</option>`).join('');
+    // 尽量保留用户之前的选择；若该算法在新类别下不可用，回退到默认。
+    const d = DEFAULT_ANALYSIS[taskType] || {};
+    const want = prev && list.includes(prev) ? prev : (d.algorithm || '');
+    sel.value = want && list.includes(want) ? want : '';
   }
 
   // 展示「当前接入的大模型」。名字完全来自后端 /health 的真实配置，
@@ -283,6 +315,9 @@
       $('#serviceState').textContent = 'Agent 在线';
       $('#serviceState').title = `规则版本 ${h.rule_version || '—'} · Hadoop ${h.hadoop_url || '—'}`;
       if (dot) dot.className = 'dot ok';
+      // 缓存后端登记的可用算法，刷新下拉框（图形化选择，不手写）
+      const aa = (h.analysis && h.analysis.available_algorithms) || null;
+      if (aa) { availableAlgorithms = aa; refreshAlgorithmOptions(); }
       renderLlmState(h);
     } catch (e) {
       $('#serviceState').textContent = 'Agent 离线';
@@ -670,7 +705,166 @@
     if (s) s.scrollTop = s.scrollHeight;
   }
 
+  // ==================== 右侧文件面板 ====================
+
+  let fpRoot = 'raw';        // 当前分组
+  let fpPath = '';           // 当前目录（相对该分组）
+  let fpActive = null;       // 当前预览的文件相对路径
+
+  const FP_FILE_ICO = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';
+  const FP_DIR_ICO = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+
+  function fmtSize(n) {
+    if (!n) return '';
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    return (n / 1024 / 1024).toFixed(1) + ' MB';
+  }
+
+  function initFilePanel() {
+    const panel = $('#filePanel');
+    if (!panel) return;
+    $('#fpClose').addEventListener('click', function () { toggleFilePanel(false); });
+    $('#fpRefresh').addEventListener('click', function () { loadFileTree(fpRoot, fpPath); });
+    const fab = $('#fpOpen');
+    if (fab) fab.addEventListener('click', function () { toggleFilePanel(true); });
+    loadFileTree(fpRoot, '');
+  }
+
+  // 面板开合：收起时主区可用宽度变大，同时留一个浮动按钮恢复
+  function toggleFilePanel(show) {
+    const panel = $('#filePanel');
+    const shell = document.querySelector('.app-shell');
+    const fab = $('#fpOpen');
+    if (!panel) return;
+    panel.classList.toggle('collapsed', !show);
+    if (shell) shell.classList.toggle('with-files', !!show);
+    if (fab) fab.classList.toggle('hidden', !!show);
+  }
+
+  function renderFileGroups(roots) {
+    const box = $('#fpGroups');
+    if (!box) return;
+    box.innerHTML = (roots || []).map(function (r) {
+      return '<button type="button" class="fp-group' + (r.key === fpRoot ? ' active' : '') + '"'
+        + ' data-fp-root="' + escapeHtml(r.key) + '"' + (r.exists ? '' : ' disabled') + '>'
+        + escapeHtml(r.label) + '</button>';
+    }).join('');
+    box.querySelectorAll('[data-fp-root]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        fpRoot = btn.dataset.fpRoot;
+        fpPath = '';
+        fpActive = null;
+        loadFileTree(fpRoot, '');
+      });
+    });
+  }
+
+  function renderCrumb() {
+    const parts = fpPath ? fpPath.split('/') : [];
+    let html = '<div class="fp-crumb"><a data-fp-up="">根</a>';
+    parts.forEach(function (p, i) {
+      const target = parts.slice(0, i + 1).join('/');
+      html += ' <span>/</span> <a data-fp-up="' + escapeHtml(target) + '">'
+        + escapeHtml(p) + '</a>';
+    });
+    return html + '</div>';
+  }
+
+  async function loadFileTree(root, path) {
+    const box = $('#fpTree');
+    if (!box) return;
+    box.innerHTML = '<div class="fp-empty">加载中…</div>';
+    try {
+      const res = await AgentApi.listFiles(root, path);
+      fpRoot = res.root || root;
+      fpPath = res.path || '';
+      renderFileGroups(res.roots);
+      renderTree(res.entries || []);
+    } catch (e) {
+      box.innerHTML = '<div class="fp-empty">读取失败：'
+        + escapeHtml(e.message || '未知错误') + '</div>';
+    }
+  }
+
+  function renderTree(entries) {
+    const box = $('#fpTree');
+    if (!box) return;
+    if (!entries.length) {
+      box.innerHTML = renderCrumb() + '<div class="fp-empty">（空目录）</div>';
+      wireCrumb(box);
+      return;
+    }
+    let html = renderCrumb();
+    html += entries.map(function (e) {
+      const cls = 'fp-row' + (e.path === fpActive ? ' active' : '');
+      return '<button type="button" class="' + cls + '" data-fp-path="' + escapeHtml(e.path) + '"'
+        + ' data-fp-dir="' + (e.is_dir ? '1' : '') + '">'
+        + '<span class="fp-ico">' + (e.is_dir ? FP_DIR_ICO : FP_FILE_ICO) + '</span>'
+        + '<span class="fp-name">' + escapeHtml(e.name) + '</span>'
+        + '<span class="fp-size">' + (e.is_dir ? '' : fmtSize(e.size)) + '</span>'
+        + '</button>';
+    }).join('');
+    box.innerHTML = html;
+
+    box.querySelectorAll('[data-fp-path]').forEach(function (el) {
+      el.addEventListener('click', function () {
+        const p = el.dataset.fpPath;
+        if (el.dataset.fpDir) {
+          loadFileTree(fpRoot, p);
+        } else {
+          fpActive = p;
+          renderTree(entries);
+          previewFile(p);
+        }
+      });
+    });
+    wireCrumb(box);
+  }
+
+  function wireCrumb(box) {
+    box.querySelectorAll('[data-fp-up]').forEach(function (el) {
+      el.addEventListener('click', function () { loadFileTree(fpRoot, el.dataset.fpUp); });
+    });
+  }
+
+  async function previewFile(path) {
+    const body = $('#fpPreview');
+    const nameEl = $('#fpFileName');
+    const metaEl = $('#fpFileMeta');
+    if (!body) return;
+    if (nameEl) nameEl.textContent = path.split('/').pop();
+    if (metaEl) metaEl.textContent = '';
+    body.innerHTML = '<div class="fp-empty">加载中…</div>';
+    try {
+      const res = await AgentApi.readFile(fpRoot, path);
+      if (metaEl) metaEl.textContent = fmtSize(res.size);
+      if (!res.is_text) {
+        body.innerHTML = '<div class="fp-note">'
+          + escapeHtml(res.note || '该格式不支持预览') + '</div>';
+        return;
+      }
+      if (res.content === null || res.content === undefined) {
+        body.innerHTML = '<div class="fp-note">'
+          + escapeHtml(res.note || '超过预览上限，未加载内容') + '</div>';
+        return;
+      }
+      // 只渲染前若干行，避免超大文本把 DOM 撑爆
+      const all = res.content.split('\n');
+      const LIMIT = 400;
+      const shown = all.slice(0, LIMIT).join('\n');
+      const more = all.length > LIMIT
+        ? '<div class="fp-note">已截断显示前 ' + LIMIT + ' 行（共 ' + all.length + ' 行）</div>'
+        : '';
+      body.innerHTML = '<pre>' + escapeHtml(shown) + '</pre>' + more;
+    } catch (e) {
+      body.innerHTML = '<div class="fp-note">预览失败：'
+        + escapeHtml(e.message || '未知错误') + '</div>';
+    }
+  }
+
   // ==================== 并行任务列表 ====================
+
 
   const ACTIVE = new Set(['PENDING', 'RUNNING', 'NOT_READY']);
 
