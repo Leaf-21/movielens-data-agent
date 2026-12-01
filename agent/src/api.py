@@ -196,6 +196,17 @@ class Handler(BaseHTTPRequestHandler):
 
         category = plan['task_type']
 
+        # ---- 1.5) 未接入的类别：建任务前就拒绝 ----
+        # plan_not_implemented 返回 _pending=True（算法已登记但执行器未接）。
+        # 若照常建档，任务会跑进执行器再因缺依赖失败，既浪费时间又留下僵尸任务。
+        if plan.get('_pending'):
+            self._fail(
+                None, models.PARSE_REQUEST, 'ALGORITHM_NOT_READY',
+                '类别 %s 已登记算法 %s，但执行器尚未接入；'
+                '请等待对应成员交付完整工具后再提交。'
+                % (category, ', '.join(plan.get('algorithms') or []) or '（无）'))
+            return
+
         # ---- 2) 图谱前置检查（推荐/图挖掘/链接分析三类都要）----
         if category in nl_router_v3.ANALYSIS_CATEGORIES_V3:
             try:
