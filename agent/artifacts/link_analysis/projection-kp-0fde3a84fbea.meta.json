@@ -1,0 +1,50 @@
+{
+  "artifact": "projection-kp-0fde3a84fbea.json",
+  "dev_fixture": false,
+  "exported_at": "2026-12-01T15:51:05Z",
+  "exported_by": "agent/tools/link_analysis(成员C)",
+  "graph_version": "kgmini-001",
+  "kind": "movie-co-rating",
+  "n_edges": 1,
+  "n_nodes": 6,
+  "note": "任务执行时自动缓存，键为 projection_version",
+  "projection_version": "kp-0fde3a84fbea",
+  "size_bytes": 1929,
+  "source_stats": {
+    "T1": "2000-11-22",
+    "T1_epoch": 974862386,
+    "coverage": {
+      "n_movies_without_train_rating": 3
+    },
+    "entity_counts": {
+      "genre": 2,
+      "movie": 6,
+      "user": 3
+    },
+    "n_rated_edges_used": 7,
+    "relationship_counts": {
+      "has_genre": 6,
+      "rated": 9
+    }
+  },
+  "spec": {
+    "directed": false,
+    "edge_semantics": "two movies co-rated >=4 by the same user in the train window",
+    "edges_from": "knowledge_graph.RATED",
+    "kind": "movie-co-rating",
+    "min_rating": 4,
+    "min_shared_users": 3,
+    "node_type": "Movie",
+    "self_loops": false,
+    "time_window": "timestamp <= T1 (2000-11-22)",
+    "weight": "shared users count",
+    "weighting": "count"
+  },
+  "stats": {
+    "density": 0.06666667,
+    "isolated_count": 4,
+    "n_edges": 1,
+    "n_nodes": 6,
+    "n_rated_edges_used": 7
+  }
+}

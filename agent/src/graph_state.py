@@ -7,14 +7,22 @@
 未通过则返回 GRAPH_NOT_READY 或 VERSION_MISMATCH，**绝不降级为示例数据**。
 
 图谱由成员A 构建。本模块只做"读状态 + 校验"，不构建图谱。
-成员A 的图谱状态登记文件约定为 agent/artifacts/knowledge_graph/status.json，
-若该文件不存在则视为未就绪——这是**如实反映**，不是错误掩盖。
+支持两种登记来源（按顺序）：
 
-登记文件期望结构（与成员A 约定，见 reports/iteration3/接口协作记录.md）：
+  1. agent/artifacts/knowledge_graph/status.json —— 原有约定（analysis.json 的
+     graph.status_file 可覆盖）；status 取值 SUCCESS / BUILDING / FAILED。
+  2. data/graphs/<graph_version>/manifest.json —— 成员A 图谱构建工具实际产出的
+     工件清单；其中 status 取值为 PUBLISHED / BUILDING / FAILED，且没有
+     train_cutoff 字段，训练期截止由 T1_epoch 换算得到。
+
+第 2 种来源是成员A 的真实产物。第 1 种文件由任何一侧写入都兼容，便于过渡期
+同时存在；两者都在时以 status_file 为准，避免同一份图谱出现两种口径。
+
+登记文件期望结构（status.json 口径；manifest.json 会被归一化成同一形状）：
   {
-    "graph_version": "graph-v1",
-    "schema_version": "kg-schema-v1",
-    "status": "SUCCESS",              # SUCCESS / BUILDING / FAILED
+    "graph_version": "20261201_001",
+    "schema_version": "graph-schema-v1",
+    "status": "SUCCESS",              # SUCCESS / PUBLISHED 视为就绪
     "validation": {"passed": true, "checks": [...]},
     "entity_counts": {"user": n, "movie": n, "genre": n},
     "relationship_counts": {"rated": n, "has_genre": n},
@@ -37,6 +45,10 @@ import config                                               # noqa: E402
 from errors import (GRAPH_NOT_READY, VERSION_MISMATCH,      # noqa: E402
                     UPSTREAM_ARTIFACT_MISSING)
 
+STATUS_FILE_DEFAULT = 'agent/artifacts/knowledge_graph/status.json'
+GRAPHS_DIR_DEFAULT = 'data/graphs'
+READY_STATUSES = ('SUCCESS', 'PUBLISHED')
+
 
 class GraphNotReady(Exception):
     """图谱不可用。携带接口规范 §8 的错误对象字段。"""
@@ -57,85 +69,156 @@ def status_path(acfg=None):
     """图谱状态登记文件路径（可在 analysis.json 覆盖）。"""
     acfg = acfg or config.load_analysis()
     rel = ((acfg.get('graph') or {}).get('status_file')
-           or 'agent/artifacts/knowledge_graph/status.json')
+           or STATUS_FILE_DEFAULT)
     return config.resolve_repo_path(rel)
 
 
-def _graphs_dir():
-    """成员A 的图谱产物根目录：data/graphs/<graph_version>/。"""
-    return config.resolve_repo_path('data/graphs')
-
-
-def read_manifest_status(acfg=None):
-    """
-    从成员A 发布的图谱 manifest 读状态并映射成本模块的约定结构。
-
-    为什么读 manifest 而不是另要一个 status.json：
-      manifest.json 是成员A 交付的**唯一真源**（含 graph_version /
-      status / validation / entity_counts / relationship_counts），
-      再维护一份 status.json 等于制造第二个真源，二者必然漂移。
-      这里只做字段映射，不写任何文件。
-
-    返回 (status_dict, path)；找不到可用产物返回 (None, 探测路径)。
-    """
+def graphs_dir(acfg=None):
+    """成员A 图谱产物根目录（data/graphs，可在 analysis.json 覆盖）。"""
     acfg = acfg or config.load_analysis()
-    root = _graphs_dir()
-    want = ((acfg.get('graph') or {}).get('graph_version') or '').strip()
-    if not want or not os.path.isdir(root):
-        return None, root
+    rel = (acfg.get('graph') or {}).get('graphs_dir') or GRAPHS_DIR_DEFAULT
+    return config.resolve_repo_path(rel)
 
-    mpath = os.path.join(root, want, 'manifest.json')
-    if not os.path.isfile(mpath):
-        return None, mpath
+
+def _manifest_path(version, acfg=None):
+    return os.path.join(graphs_dir(acfg), version, 'manifest.json')
+
+
+def has_artifact(version, acfg=None):
+    """该版本在 data/graphs 下是否有可读的 manifest。"""
+    if not version:
+        return False
+    return os.path.isfile(_manifest_path(version, acfg))
+
+
+def latest_registered(acfg=None):
+    """versions.json 登记的图谱最新版本（读不到返回 None）。"""
     try:
-        with open(mpath, 'r', encoding='utf-8') as f:
-            m = json.load(f)
-    except (IOError, OSError, ValueError) as e:
-        return {'__parse_error__': str(e)}, mpath
+        reg = config.load_versions_registry()
+    except Exception:
+        return None
+    return (reg.get('graph_versions') or {}).get('_latest')
 
-    # 成员A 用 PUBLISHED 表示发布成功；本模块判据是 SUCCESS。
-    raw_status = str(m.get('status') or '').upper()
-    status = 'SUCCESS' if raw_status in ('PUBLISHED', 'SUCCESS') else raw_status
 
-    if not isinstance(m, dict):
-        return {'__parse_error__': 'manifest 不是 JSON 对象'}, mpath
-    st = {
-        'graph_version': m.get('graph_version'),
-        'schema_version': m.get('schema_version'),
-        'status': status,
-        'validation': m.get('validation') or {},
-        'entity_counts': m.get('entity_counts') or {},
-        'relationship_counts': m.get('relationship_counts') or {},
-        # 成员A 的 manifest 没有单独的 train_cutoff 字段；
-        # 用 T1（构建时使用的训练截止日期）代替，语义一致。
-        'train_cutoff': m.get('T1') or m.get('train_cutoff'),
-        'built_at': m.get('built_at') or m.get('created_at'),
-        'dataset_version': m.get('dataset_version'),
-        'manifest_path': mpath,
-        '_source': 'manifest',
+def artifact_versions(acfg=None):
+    """data/graphs 下带 manifest.json 的版本。
+
+    顺序：analysis.json 登记的版本 → versions.json 的最新版本 → 其余按
+    manifest 修改时间从新到旧。避免目录名排序把 mini-dev-001 之类排到前面。
+    """
+    root = graphs_dir(acfg)
+    names = []
+    if os.path.isdir(root):
+        for name in os.listdir(root):
+            if os.path.isfile(os.path.join(root, name, 'manifest.json')):
+                names.append(name)
+    prefer = []
+    for v in ((acfg.get('graph') or {}).get('graph_version'),
+              latest_registered(acfg)):
+        if v and v in names and v not in prefer:
+            prefer.append(v)
+    rest = [n for n in names if n not in prefer]
+
+    def _mtime(name):
+        try:
+            return os.path.getmtime(os.path.join(root, name, 'manifest.json'))
+        except OSError:
+            return 0.0
+
+    rest.sort(key=_mtime, reverse=True)
+    return prefer + rest
+
+
+def _from_manifest(manifest, path):
+    """把成员A 的 manifest.json 归一化成 status.json 的形状。"""
+    t1_date = None
+    if manifest.get('T1_epoch') is not None:
+        try:
+            t1_date = config.epoch_to_date(manifest['T1_epoch'])
+        except (TypeError, ValueError, OSError):
+            t1_date = None
+    return {
+        'graph_version': manifest.get('graph_version'),
+        'schema_version': manifest.get('schema_version'),
+        'status': manifest.get('status'),
+        'validation': manifest.get('validation') or {},
+        'entity_counts': manifest.get('entity_counts') or {},
+        'relationship_counts': manifest.get('relationship_counts') or {},
+        'train_cutoff': (manifest.get('train_cutoff') or t1_date
+                         or manifest.get('T1')),
+        'T1_epoch': manifest.get('T1_epoch'),
+        'built_at': manifest.get('build_time') or manifest.get('built_at'),
+        'code_version': manifest.get('code_version'),
+        'artifact_dir': os.path.dirname(path),
+        'coverage': manifest.get('coverage'),
+        'anomaly_count': manifest.get('anomaly_count'),
+        '__source__': 'manifest',
+        '__manifest__': manifest,
     }
-    return st, mpath
+
+
+def _load_json(path):
+    with open(path, 'r', encoding='utf-8') as f:
+        return json.load(f)
 
 
 def read_status(acfg=None):
     """
-    读取图谱状态。文件缺失 -> None（未构建）。
+    读取图谱状态。返回 (doc, path)；找不到任何来源时返回 (None, 首选路径)。
 
-    优先读成员A 发布的 manifest（唯一真源）；如果项目里另外维护了
-    agent/artifacts/knowledge_graph/status.json（早期约定），则优先使用它，
-    便于将来切换而不用改调用方。
-
+    doc 里的 __source__ 标明来源：'status'（约定文件）或 'manifest'（成员A 工件）。
     不抛异常：由 check() 决定如何转成错误对象。
     """
+    acfg = acfg or config.load_analysis()
     p = status_path(acfg)
+    # 显式指定 status_file（开发配置/测试夹具）视为"只认这份状态"：
+    # 文件缺失就报未就绪，不再回落到 data/graphs 的 manifest，
+    # 否则开发配置会被真实图谱"顶替"，测试也会误判。
+    explicit = bool((acfg.get('graph') or {}).get('status_file'))
+
     if os.path.isfile(p):
         try:
-            with open(p, 'r', encoding='utf-8') as f:
-                return json.load(f), p
+            doc = _load_json(p)
         except (IOError, OSError, ValueError) as e:
-            return {'__parse_error__': str(e)}, p
-    # 回退到成员A 的 manifest
-    return read_manifest_status(acfg)
+            return {'__parse_error__': str(e), '__source__': 'status'}, p
+        if isinstance(doc, dict):
+            doc.setdefault('__source__', 'status')
+        return doc, p
+
+    if explicit:
+        return None, p
+
+    for version in artifact_versions(acfg):
+        mp = _manifest_path(version, acfg)
+        try:
+            manifest = _load_json(mp)
+        except (IOError, OSError, ValueError):
+            continue
+        if isinstance(manifest, dict):
+            return _from_manifest(manifest, mp), mp
+    return None, p
+
+
+def _version_conflict(doc_version, acfg):
+    """
+    未显式请求版本时，判定 doc_version 与登记口径是否冲突。
+
+    返回 (want, reason)：
+      - want 为 None 表示无冲突（登记值是占位符或没有可比对的登记）；
+      - want 非空表示应使用该登记版本，调用方据此报 VERSION_MISMATCH。
+    """
+    registered = (acfg.get('graph') or {}).get('graph_version')
+    latest = latest_registered(acfg)
+    if registered and registered != doc_version and has_artifact(registered, acfg):
+        return registered, 'analysis.json 登记了另一份已存在的图谱'
+    if latest and latest != doc_version and has_artifact(latest, acfg):
+        return latest, 'versions.json 登记的最新图谱不是当前读取的版本'
+    if registered and registered == doc_version:
+        return None, None
+    if registered and not has_artifact(registered, acfg):
+        # 登记值是占位符（如 graph-v1），以产物 meta 为准
+        return None, None
+    return None, None
 
 
 def check(requested_version=None, acfg=None):
@@ -143,8 +226,8 @@ def check(requested_version=None, acfg=None):
     图谱前置检查。通过返回状态 dict；不通过抛 GraphNotReady。
 
     检查顺序（任一不通过即停止，不继续降级）：
-      1. 状态文件存在
-      2. 状态为 SUCCESS
+      1. 状态来源存在（status.json 或 data/graphs/<v>/manifest.json）
+      2. 状态为 SUCCESS 或 PUBLISHED
       3. validation.passed 为真
       4. graph_version 与请求/登记一致
       5. 训练截止时间与 rules.json 的 T1 一致（防混用不同时间边界）
@@ -156,9 +239,11 @@ def check(requested_version=None, acfg=None):
     if st is None:
         raise GraphNotReady(
             GRAPH_NOT_READY,
-            '知识图谱尚未构建：未找到状态登记文件 %s。'
-            '推荐 / 图挖掘 / 链接分析必须先完成图谱构建与校验。' % path,
-            {'status_file': path, 'hint': '由成员A 执行图谱构建'})
+            '知识图谱尚未构建：未找到状态登记文件 %s，也未找到 %s/<版本>/manifest.json。'
+            '推荐 / 图挖掘 / 链接分析必须先完成图谱构建与校验。'
+            % (path, graphs_dir(acfg)),
+            {'status_file': path, 'graphs_dir': graphs_dir(acfg),
+             'hint': '由成员A 执行图谱构建（graph_build.py）'})
 
     if isinstance(st, dict) and '__parse_error__' in st:
         raise GraphNotReady(
@@ -166,15 +251,15 @@ def check(requested_version=None, acfg=None):
             '图谱状态登记文件无法解析：%s' % st['__parse_error__'],
             {'status_file': path})
 
-    registered = acfg.get('graph', {}).get('graph_version')
     gv = st.get('graph_version')
-
-    if str(st.get('status')).upper() != 'SUCCESS':
+    status = str(st.get('status')).upper()
+    if status not in READY_STATUSES:
         raise GraphNotReady(
             GRAPH_NOT_READY,
-            '知识图谱状态为 %r（需 SUCCESS 才可执行分析任务）'
+            '知识图谱状态为 %r（需 SUCCESS 或 PUBLISHED 才可执行分析任务）'
             % st.get('status'),
             {'status_file': path, 'status': st.get('status'),
+             'source': st.get('__source__'),
              'validation': st.get('validation')})
 
     val = st.get('validation') or {}
@@ -187,13 +272,29 @@ def check(requested_version=None, acfg=None):
             {'status_file': path, 'failed_checks': failed[:20],
              'n_failed': len(failed)})
 
-    want = (requested_version or registered)
-    if want and gv != want:
-        raise GraphNotReady(
-            VERSION_MISMATCH,
-            '图谱版本不匹配：请求/登记 %r，实际 %r；'
-            '分析任务必须使用同一图谱版本' % (want, gv),
-            {'requested': want, 'actual': gv, 'status_file': path})
+    if requested_version:
+        if gv != requested_version:
+            raise GraphNotReady(
+                VERSION_MISMATCH,
+                '图谱版本不匹配：请求 %r，实际 %r；'
+                '分析任务必须使用同一图谱版本'
+                % (requested_version, gv),
+                {'requested': requested_version, 'actual': gv,
+                 'status_file': path})
+    else:
+        # 显式 status_file 的配置（开发/测试）不与 versions.json 的 _latest 比对：
+        # 那份登记描述的是真实图谱，和夹具不是同一份东西。
+        explicit = bool((acfg.get('graph') or {}).get('status_file'))
+        want, reason = (None, None) if explicit else _version_conflict(gv, acfg)
+        if want:
+            raise GraphNotReady(
+                VERSION_MISMATCH,
+                '图谱版本不匹配：当前读取 %r，但%s为 %r；'
+                '分析任务必须使用同一图谱版本'
+                % (gv, reason, want),
+                {'registered': (acfg.get('graph') or {}).get('graph_version'),
+                 'latest': latest_registered(acfg),
+                 'actual': gv, 'status_file': path})
 
     # 训练截止时间一致性
     try:
@@ -216,7 +317,7 @@ def check(requested_version=None, acfg=None):
             and sum(v for v in rels.values() if isinstance(v, int)) > 0):
         raise GraphNotReady(
             UPSTREAM_ARTIFACT_MISSING,
-            '图谱实体或关系计数为 0，图谱虽标记 SUCCESS 但内容为空，拒绝执行',
+            '图谱实体或关系计数为 0，图谱虽标记就绪但内容为空，拒绝执行',
             {'entity_counts': ents, 'relationship_counts': rels,
              'status_file': path})
 
@@ -224,7 +325,7 @@ def check(requested_version=None, acfg=None):
 
 
 def graph_version(acfg=None):
-    """当前生效的图谱版本（优先状态文件，其次 analysis.json 登记）。"""
+    """当前生效的图谱版本（优先状态来源，其次 analysis.json 登记）。"""
     acfg = acfg or config.load_analysis()
     st, _p = read_status(acfg)
     if st and st.get('graph_version'):

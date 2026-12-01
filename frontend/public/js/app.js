@@ -20,6 +20,9 @@
   const tasks = new Map();        // task_id -> { id, title, type, status, stage, ... }
   let availableAlgorithms = {};   // 来自 /health 的各任务类别可用算法（真源：analysis.json）
   let algorithmParams = {};       // 各算法可调参数定义（范围 + 默认值）
+  // 知识图谱状态（GET /api/graph/status）：null = 尚未取得；
+  // 未就绪时三类分析入口禁用，且不显示任何替代数据。
+  let graphStatus = null;
   const paramValues = {};         // 用户在图形化控件里填的值：algo -> {key: value}
   const taskTimers = new Map();   // task_id -> timeout handle
   // 每个任务各自的对话记录：task_id -> [{who, text, source}]
@@ -49,7 +52,14 @@
     dimensionality_reduction:
       '对用户画像做 PCA 主成分分析，把用户投影到二维坐标并画出散点图，' +
       '说明主成分保留了多少信息。',
-    classification: '预测用户是否会给某部电影打高分，并说明依据。'
+    classification: '预测用户是否会给某部电影打高分，并说明依据。',
+    // 链接分析（迭代三）：只出现链接分析的词，避免被 router 判成跨类别
+    link_analysis:
+      '请用 PageRank 和带重启的随机游走两种链接分析算法，找出与电影 1 在图上结构最相关的电影，' +
+      '给出排名、分数和两种算法的对照。',
+    // 图挖掘（迭代三）：只出现社区划分的词，避免被判成聚类
+    graph_mining:
+      '请对知识图谱做社区划分，用 Louvain 和 LPA 两种算法对照，说明划分结果与模块度差异。'
   };
 
   // 各任务类型可一键运行的默认参数（取自真实可跑通的拟合用户与已登记算法）
@@ -71,6 +81,22 @@
       algorithm: '',
       parameters: '',
       movieId: '1'
+    },
+    // 链接分析：默认"目标电影 1"，两种算法都跑（对照）；参数留空即用登记默认值
+    link_analysis: {
+      userIds: '',
+      algorithm: '',
+      parameters: '',
+      targetMovie: '1',
+      topK: '10'
+    },
+    // 图挖掘：默认两种算法对照，无目标（全图划分）
+    graph_mining: {
+      userIds: '',
+      algorithm: '',
+      parameters: '',
+      targetMovie: '',
+      targetCommunity: ''
     }
   };
 
@@ -79,14 +105,18 @@
     cleaning: '数据清洗与质量评估',
     classification: '评分分类预测',
     clustering: '用户聚类',
-    dimensionality_reduction: '用户画像降维'
+    dimensionality_reduction: '用户画像降维',
+    link_analysis: '链接分析',
+    graph_mining: '图挖掘'
   };
 
   const TASK_SUBS = {
     cleaning: 'Hadoop 执行清洗，并按五维给出清洗前后的质量对比',
     classification: '预测用户是否会给某部电影打高分，并说明依据',
     clustering: '按训练期观影偏好把用户划分成若干群体',
-    dimensionality_reduction: '把 27 维画像压到二维并画出散点图'
+    dimensionality_reduction: '把 27 维画像压到二维并画出散点图',
+    link_analysis: '在图谱投影上比较 PageRank 与带重启随机游走的节点排序与分数',
+    graph_mining: '把图谱投影划分成社区，比较 Louvain 与 LPA 的模块度与退化情况'
   };
 
   // 类目图标（内联 SVG，避免任何外部依赖）
@@ -94,7 +124,9 @@
     cleaning: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/><path d="M10 11v5M14 11v5"/>',
     classification: '<path d="M3 3v18h18"/><path d="m7 14 4-4 4 4 5-6"/>',
     clustering: '<circle cx="7" cy="7" r="2.4"/><circle cx="17" cy="7" r="2.4"/><circle cx="7" cy="17" r="2.4"/><circle cx="17" cy="17" r="2.4"/>',
-    dimensionality_reduction: '<path d="M4 20V4M4 20h16"/><circle cx="9" cy="14" r="1.6"/><circle cx="14" cy="9" r="1.6"/><circle cx="18" cy="15" r="1.6"/>'
+    dimensionality_reduction: '<path d="M4 20V4M4 20h16"/><circle cx="9" cy="14" r="1.6"/><circle cx="14" cy="9" r="1.6"/><circle cx="18" cy="15" r="1.6"/>',
+    link_analysis: '<circle cx="6" cy="6" r="2.2"/><circle cx="18" cy="7" r="2.2"/><circle cx="7" cy="18" r="2.2"/><circle cx="17" cy="17" r="2.2"/><path d="M8.2 6.3 15.8 6.9M7 8.2l.6 7.6M17.4 9.2l-.9 5.6M9.2 17.8 14.8 17.2"/>',
+    graph_mining: '<circle cx="7" cy="7" r="2.2"/><circle cx="16" cy="6" r="2.2"/><circle cx="6" cy="16" r="2.2"/><circle cx="17" cy="17" r="2.2"/><path d="M9 7.4 13.9 6.5M6.6 9 6.2 13.8M8.2 15.4 14.9 16.4M15.6 8.2 16.6 14.8"/>'
   };
 
   // ---------- 初始化 ----------
@@ -107,6 +139,10 @@
 
     $('#submitBtn').addEventListener('click', onPrimaryClick);
     $('#taskType').addEventListener('change', () => updateTaskFields(false));
+    // 链接分析：目标类型切换时只显示对应的一个输入框
+    const linkKind = $('#linkTargetKind');
+    if (linkKind) linkKind.addEventListener('change', updateLinkTargetFields);
+    loadGraphStatus();
     $('#askBtn').addEventListener('click', ask);
     $('#askInput').addEventListener('keydown', e => { if (e.key === 'Enter') ask(); });
 
@@ -266,8 +302,15 @@
     // 避免标题出现"任务"这种无信息占位。
     const taskType = $('#taskType').value || 'cleaning';
     const analysis = taskType !== 'cleaning';
+    const link = taskType === 'link_analysis';
+    const gm = taskType === 'graph_mining';
     $('#analysisFields').classList.toggle('hidden', !analysis);
     $('#cleaningFields').classList.toggle('hidden', analysis);
+    $('#linkFields').classList.toggle('hidden', !link);
+    $('#graphMiningFields').classList.toggle('hidden', !gm);
+    // 链接分析/图挖掘没有"用户画像"输入：隐藏用户 ID 与画像版本，避免误填后被后端忽略
+    $('#userIdsField').classList.toggle('hidden', link || gm);
+    $('#profileVersionField').classList.toggle('hidden', link || gm);
     const movieField = $('#analysisMovieId').closest('label');
     movieField.classList.toggle('hidden', taskType !== 'classification');
 
@@ -300,10 +343,136 @@
       if (taskType === 'classification') {
         $('#analysisMovieId').value = d.movieId || '';
       }
+      if (link) {
+        if (!isInit && d.targetMovie) $('#linkTargetMovie').value = d.targetMovie;
+        if (!isInit && d.topK) $('#linkTopK').value = d.topK;
+        updateLinkTargetFields();
+      }
+      if (gm) {
+        if (!isInit) {
+          $('#gmTargetMovie').value = d.targetMovie || '';
+          $('#gmTargetCommunity').value = d.targetCommunity || '';
+        }
+      }
     } else if (!isInit) {
       // 从分析类型切回清洗：恢复清洗默认提示词
       if (isDefaultOrEmpty) $('#prompt').value = DEFAULT_PROMPT.cleaning;
     }
+  }
+
+  // 链接分析：按"目标类型"只显示一个目标输入（电影/用户/主题三选一）
+  function updateLinkTargetFields() {
+    const kind = ($('#linkTargetKind') || {}).value || 'movie';
+    $('#linkMovieField').classList.toggle('hidden', kind !== 'movie');
+    $('#linkUserField').classList.toggle('hidden', kind !== 'user');
+    $('#linkTopicField').classList.toggle('hidden', kind !== 'topic');
+  }
+
+  // 知识图谱状态：成功/未就绪都如实渲染；未就绪时禁用三类分析入口
+  async function loadGraphStatus() {
+    try {
+      graphStatus = await AgentApi.graphStatus();
+    } catch (err) {
+      graphStatus = { status: 'UNKNOWN', error: err };
+    }
+    if (window.Render && Render.graphStatus) Render.graphStatus(graphStatus);
+    const panel = $('#graphStatusPanel');
+    if (panel) show(panel);
+    syncGraphReadiness();
+  }
+
+  // 未就绪 → 链接分析/图挖掘（及其它迭代三类别）不可提交：入口禁用 + 说明原因。
+  // 不影响清洗/聚类/降维/分类（它们不依赖图谱）。
+  const GRAPH_TASK_TYPES = [
+    ['link_analysis', '链接分析（图谱）'],
+    ['graph_mining', '图挖掘（图谱）']
+  ];
+
+  function syncGraphReadiness() {
+    const ready = graphStatus && graphStatus.status === 'SUCCESS';
+    GRAPH_TASK_TYPES.forEach(([value, label]) => {
+      const option = document.querySelector(`#taskType option[value="${value}"]`);
+      if (!option) return;
+      option.disabled = !ready;
+      option.textContent = ready ? label : label.replace('（图谱）', '（图谱未就绪）');
+    });
+    if (!ready && GRAPH_TASK_TYPES.some(([v]) => v === $('#taskType').value)) {
+      $('#taskType').value = 'cleaning';
+      updateTaskFields(false);
+    }
+    syncPrimaryButton();
+  }
+
+  // 链接分析请求体（字段名与接口规范 §6 一致）
+  function buildLinkPayload(prompt) {
+    const kind = $('#linkTargetKind').value;
+    const payload = {
+      query: prompt,
+      data_version: $('#analysisDataVersion').value.trim()
+    };
+    const rawParameters = ($('#analysisParameters').textContent || '').trim();
+    if (rawParameters && rawParameters !== '{}') {
+      const params = JSON.parse(rawParameters);
+      if (!params || Array.isArray(params) || typeof params !== 'object') {
+        throw new Error('算法参数格式错误');
+      }
+      payload.parameters = params;
+    }
+    const algo = $('#analysisAlgorithm').value.trim();
+    if (algo) payload.algorithm = algo;
+    const gv = $('#linkGraphVersion').value.trim();
+    if (gv) payload.graph_version = gv;
+    const topK = Number($('#linkTopK').value);
+    if (topK) payload.top_k = topK;
+
+    if (kind === 'movie') {
+      const v = $('#linkTargetMovie').value.trim();
+      if (!v) throw new Error('请填写目标电影 ID');
+      payload.target_movie_id = Number(v);
+    } else if (kind === 'user') {
+      const v = $('#linkTargetUser').value.trim();
+      if (!v) throw new Error('请填写目标用户 ID');
+      payload.target_user_id = Number(v);
+    } else {
+      const v = $('#linkTopic').value.trim();
+      if (!v) throw new Error('请填写主题（电影类型），例如 Action');
+      payload.topic = v;
+    }
+    return payload;
+  }
+
+  // 图挖掘请求体（字段名与 router_v3.plan_graph_mining 一致）
+  function buildGraphMiningPayload(prompt) {
+    const payload = {
+      query: prompt,
+      data_version: $('#analysisDataVersion').value.trim()
+    };
+    const rawParameters = ($('#analysisParameters').textContent || '').trim();
+    if (rawParameters && rawParameters !== '{}') {
+      const params = JSON.parse(rawParameters);
+      if (!params || Array.isArray(params) || typeof params !== 'object') {
+        throw new Error('算法参数格式错误');
+      }
+      payload.parameters = params;
+    }
+    const algo = $('#analysisAlgorithm').value.trim();
+    if (algo) payload.algorithm = algo;
+    const gv = $('#gmGraphVersion').value.trim();
+    if (gv) payload.graph_version = gv;
+
+    const movie = $('#gmTargetMovie').value.trim();
+    if (movie) {
+      const id = Number(movie);
+      if (!Number.isInteger(id)) throw new Error('目标电影 ID 必须是整数');
+      payload.target_movie_id = id;
+    }
+    const community = $('#gmTargetCommunity').value.trim();
+    if (community) {
+      const cid = Number(community);
+      if (!Number.isInteger(cid)) throw new Error('目标社区 ID 必须是整数');
+      payload.target_community_id = cid;
+    }
+    return payload;
   }
 
   // 按当前任务类别，用后端登记的算法列表填充下拉框。
@@ -382,7 +551,8 @@
     clustering: ['kmeans', 'dbscan'],
     classification: ['gnb', 'cart'],
     dimensionality_reduction: ['pca', 'tsne'],
-    graph_mining: ['louvain', 'lpa']
+    graph_mining: ['louvain', 'lpa'],
+    link_analysis: ['pagerank', 'random_walk']
   };
 
   function refreshAlgorithmOptions() {
@@ -391,13 +561,19 @@
     const taskType = $('#taskType').value || 'cleaning';
     const list = availableAlgorithms[taskType] || FALLBACK_ALGORITHMS[taskType] || [];
     const prev = sel.value;
-    // 下拉框只列出登记算法，不再提供"全部"选项：用户必须选一个具体算法。
-    sel.innerHTML = list.map(a => `<option value="${a}">${a}</option>`).join('');
+    // 迭代三类别需要"算法对照"（需求第 7 项）：保留一个空值选项 = 不指定算法，
+    // 由后端按登记顺序跑全部算法做对照。其余类别不提供该选项。
+    const allowAll = taskType === 'link_analysis' || taskType === 'graph_mining';
+    sel.innerHTML = (allowAll
+      ? '<option value="">对照：全部登记算法</option>' : '')
+      + list.map(a => `<option value="${a}">${a}</option>`).join('');
     // 尽量保留用户之前的选择；若该算法在新类别下不可用，回退到该类别默认算法，
     // 再退到列表第一项（保证一定有选中值，不会出现空选择）。
     const d = DEFAULT_ANALYSIS[taskType] || {};
-    const want = prev && list.includes(prev) ? prev : (d.algorithm || '');
-    sel.value = want && list.includes(want) ? want : (list[0] || '');
+    const want = prev && (list.includes(prev) || (allowAll && prev === ''))
+      ? prev : (d.algorithm || (allowAll ? '' : ''));
+    sel.value = (want === '' && allowAll) ? ''
+      : (list.includes(want) ? want : (list[0] || ''));
     renderParamFields();   // 算法变了，参数控件跟着变
   }
 
@@ -440,6 +616,8 @@
       const ap = (h.analysis && h.analysis.algorithm_params) || null;
       if (ap) { algorithmParams = ap; renderParamFields(); }
       renderLlmState(h);
+      // 服务在线后刷新图谱状态（图谱未就绪时禁用链接分析入口）
+      loadGraphStatus();
     } catch (e) {
       $('#serviceState').textContent = 'Agent 离线';
       $('#serviceState').title = e.message || '';
@@ -481,6 +659,23 @@
           data_version: $('#dataVersion').value.trim() || 'movielens-1m-v2',
           rule_version: $('#ruleVersion').value.trim() || 'default'
         });
+      } else if (taskType === 'link_analysis') {
+        // 图谱未就绪时不允许提交：给出明确原因，不建"注定失败"的任务
+        if (graphStatus && graphStatus.status !== 'SUCCESS') {
+          const ge = graphStatus.error || {};
+          throw { code: ge.code || 'GRAPH_NOT_READY',
+                  message: '知识图谱未就绪：' + (ge.message || '请先完成图谱构建与校验'),
+                  stage: ge.stage || 'GRAPH_CHECK' };
+        }
+        created = await AgentApi.createAnalysisTask('link-analysis', buildLinkPayload(prompt));
+      } else if (taskType === 'graph_mining') {
+        if (graphStatus && graphStatus.status !== 'SUCCESS') {
+          const ge = graphStatus.error || {};
+          throw { code: ge.code || 'GRAPH_NOT_READY',
+                  message: '知识图谱未就绪：' + (ge.message || '请先完成图谱构建与校验'),
+                  stage: ge.stage || 'GRAPH_CHECK' };
+        }
+        created = await AgentApi.createAnalysisTask('graph-mining', buildGraphMiningPayload(prompt));
       } else {
         const rawIds = $('#analysisUserIds').value.trim();
         const userIds = rawIds ? rawIds.split(/[,\s]+/).filter(Boolean) : [];

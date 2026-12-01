@@ -387,7 +387,10 @@ const Render = (function () {
       }
       $('#analysisResults').innerHTML = entries.map((entry, index) =>
         analysisEntry(entry, index, result.task_type, result)
-      ).join('');
+      ).join('') + (result.task_type === 'link_analysis'
+        ? renderLinkComparison(entries)
+        : (result.task_type === 'graph_mining'
+          ? renderGraphMiningComparison(entries) : ''));
 
       // 结果获取（需求第 8 项）：样例 + 报告 + 图表说明
       $('#analysisSample').innerHTML = analysisSample(result, entries);
@@ -470,6 +473,23 @@ const Render = (function () {
         <div class="meta-item"><div class="k">结果版本</div><div class="v">${esc(display(entry.result_version))}</div></div>
         <div class="meta-item"><div class="k">算法参数</div><div class="v">${esc(display(entry.parameters))}</div></div>
       </div>`;
+    if (taskType === 'link_analysis') {
+      // 链接分析没有"用户画像"输入，不用画像/特征切分横幅：
+      // 训练期口径由图谱来源区（train_only / T1）说明，避免误导成画像版本
+      html += renderLinkAnalysis(entry);
+      html += renderLimitations(entry.limitations);
+      html += '</article>';
+      return html;
+    }
+
+    if (taskType === 'graph_mining') {
+      // 图挖掘输入是图谱/投影，与用户画像无关：不显示画像/特征切分横幅
+      html += renderGraphMining(entry);
+      html += renderLimitations(entry.limitations);
+      html += '</article>';
+      return html;
+    }
+
     html += splitBanner(entry, task || {});
 
     if (taskType === 'dimensionality_reduction') {
@@ -811,6 +831,455 @@ const Render = (function () {
       不同算法的簇号互不相通，不能按编号对齐或比较大小。</p>`;
   }
 
+  // ---------- 链接分析（成员C，依据迭代三接口规范 §6） ----------
+  // 展示原则：
+  //   1. 排名、分数、指标、开销全部原样来自接口，不重算、不补零；
+  //   2. 分数语义由接口的 score_semantics 给出，页面不自行解释成"质量/偏好"；
+  //   3. 两种算法的分数不跨算法比较大小（归一化口径不同），只做排名与指标对照。
+  const LINK_ALGORITHM_CN = {
+    pagerank: 'PageRank（全局结构重要性）',
+    random_walk: 'Random Walk with Restart（目标个性化随机游走）'
+  };
+
+  const LINK_METRIC_CN = [
+    ['n_nodes', '参与计算的电影节点数'],
+    ['n_edges', '投影边数（无向，按对计一次）'],
+    ['coverage', '分数非零节点占比'],
+    ['iterations', '幂迭代次数'],
+    ['converged', '是否收敛'],
+    ['l1_residual', '收敛残差（L1）'],
+    ['top_k_mass', 'Top-k 分数质量占比'],
+    ['score_entropy_normalized', '分数分布归一化熵'],
+    ['spearman_vs_weighted_degree', '与加权度中心性的 Spearman 秩相关']
+  ];
+
+  function linkAlgorithmLabel(name) {
+    return LINK_ALGORITHM_CN[name] || name || '—';
+  }
+
+  // 图谱状态卡：GET /api/graph/status
+  // 未就绪时如实显示失败校验项，并说明"三类入口已禁用"，不显示任何占位数值。
+  function graphStatus(payload) {
+    const box = $('#graphStatusBox');
+    if (!box) return;
+    const p = payload || {};
+    const g = p.graph || {};
+    const ok = p.status === 'SUCCESS';
+    const ents = g.entity_counts || {};
+    const rels = g.relationship_counts || {};
+    const checks = (g.validation && Array.isArray(g.validation.checks))
+      ? g.validation.checks : [];
+    const passed = checks.filter(c => c.passed === true).length;
+    const entityText = [
+      ['电影', ents.movie], ['用户', ents.user], ['类型', ents.genre]
+    ].filter(([, v]) => v !== undefined && v !== null)
+      .map(([k, v]) => `${k} ${intNum(v)}`).join(' / ') || '—';
+    const relText = [
+      ['RATED', rels.rated || rels.has_rated || rels.RATED],
+      ['HAS_GENRE', rels.has_genre || rels.HAS_GENRE]
+    ].filter(([, v]) => v !== undefined && v !== null)
+      .map(([k, v]) => `${k} ${intNum(v)}`).join(' / ') || '—';
+
+    const items = [
+      ['图谱版本', p.graph_version || g.graph_version],
+      ['schema 版本', p.schema_version || g.schema_version],
+      ['登记图谱版本', p.registered_graph_version],
+      ['训练期截止（T1）', g.train_cutoff],
+      ['实体数', entityText],
+      ['关系数', relText],
+      ['校验状态', checks.length ? `${passed}/${checks.length} 项通过` : '—'],
+      ['检查时间', p.checked_at]
+    ].filter(([, v]) => v !== undefined && v !== null && v !== '');
+
+    let html = `<div class="gs-card ${ok ? 'ok' : 'bad'}">
+      <div class="gs-head">
+        <span class="gs-badge ${ok ? 'ok' : 'bad'}">${ok ? '图谱就绪' : '图谱未就绪'}</span>
+        <span class="gs-title">知识图谱状态${g.dev_fixture || p.dev_fixture ? ' · 开发用小图' : ''}</span>
+      </div>`;
+    html += `<div class="meta-grid">${items.map(([k, v]) =>
+      `<div class="meta-item"><div class="k">${esc(k)}</div><div class="v">${esc(display(v))}</div></div>`
+    ).join('')}</div>`;
+
+    if (!ok) {
+      const err = p.error || {};
+      html += `<div class="gs-error">
+        <b>${esc(err.code || 'GRAPH_NOT_READY')}</b>：${esc(err.message || '图谱尚未通过校验')}
+        ${err.stage ? `<span class="sub">（阶段：${esc(err.stage)}）</span>` : ''}
+        <div class="sub" style="margin-top:6px">推荐、图挖掘、链接分析三类入口已禁用；请先完成图谱构建与校验，本页不显示任何替代数据。</div>
+      </div>`;
+    }
+
+    if (checks.length) {
+      html += `<details class="gs-checks"><summary>校验项（${passed}/${checks.length}）</summary><ul>` +
+        checks.map(c => `<li class="${c.passed ? 'pass' : 'fail'}">${esc(c.name || c.check || '检查项')}` +
+          `：${c.passed ? '通过' : '未通过'}${c.detail ? ` <span class="sub">${esc(display(c.detail))}</span>` : ''}</li>`
+        ).join('') + '</ul></details>';
+    }
+    html += '</div>';
+    box.innerHTML = html;
+  }
+
+  // 单条排名行：证据列只放接口给出的关系（共同高分用户数），不回算
+  function linkEvidenceText(r) {
+    const ev = r.evidence || {};
+    if (ev.is_seed === true) return '种子节点';
+    const rels = Array.isArray(ev.relations) ? ev.relations : [];
+    const parts = [];
+    if (ev.adjacent_to_seed === true) parts.push('与种子直接相邻');
+    if (rels.length) {
+      const top = rels.slice(0, 2).map(x =>
+        `${display(x.target)}（${intNum(x.shared_users)} 人）`).join('、');
+      parts.push(`强连接：${top}`);
+    }
+    return parts.length ? parts.join('；') : '无直接连接（间接关联）';
+  }
+
+  function renderLinkRanking(entry) {
+    const rows = entry.ranking || [];
+    if (!rows.length) return '<p class="sub">接口未返回排名结果。</p>';
+    const shown = rows.length;
+    return `<h4>节点排序（Top ${intNum(shown)}）<span class="sub">（分数 = 随机游走停留概率质量；仅反映图结构位置）</span></h4>
+      <div class="table-scroll"><table class="sample-table link-table">
+        <thead><tr><th>排名</th><th>电影 ID</th><th>标题</th><th>类型</th>
+          <th>分数</th><th>结构证据</th></tr></thead>
+        <tbody>${rows.map(r => `<tr>
+          <td class="mono">${esc(intNum(r.rank))}</td>
+          <td class="mono">${esc(display(r.node_id))}</td>
+          <td>${esc(display(r.title))}</td>
+          <td class="sub">${esc((r.genres || []).join(' / ') || '—')}</td>
+          <td class="mono">${esc(fixed(r.score, 6))}</td>
+          <td class="sub">${esc(linkEvidenceText(r))}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+  }
+
+  function renderLinkMetrics(entry) {
+    const m = entry.metrics || {};
+    const items = LINK_METRIC_CN
+      .filter(([k]) => m[k] !== undefined && m[k] !== null)
+      .map(([k, cn]) => [cn, k === 'coverage' || k === 'top_k_mass' || k === 'score_entropy_normalized'
+        ? pct(m[k], 2) : (k === 'converged' ? (m[k] ? '是' : '否') : m[k])]);
+    const usage = entry.resource_usage || {};
+    if (usage.elapsed_ms !== undefined) items.push(['运行时间 (ms)', intNum(usage.elapsed_ms)]);
+    if (usage.peak_memory_kb !== undefined) {
+      items.push(['峰值内存 (KB)', fixed(usage.peak_memory_kb, 1)]);
+    }
+    if (usage.measurement) items.push(['内存测量方法', usage.measurement]);
+    return `<h4>评价指标与资源开销</h4><div class="meta-grid">${items.map(([k, v]) =>
+      `<div class="meta-item"><div class="k">${esc(k)}</div><div class="v">${esc(display(v))}</div></div>`
+    ).join('')}</div>`;
+  }
+
+  // 分数语义：逐字展示接口的 score_semantics，页面不另写"质量/偏好"类措辞
+  function renderLinkSemantics(entry) {
+    if (!entry.score_semantics) return '';
+    return `<div class="semantics-box"><b>分数怎么读：</b>${esc(display(entry.score_semantics))}</div>`;
+  }
+
+  function renderLinkGraphInfo(entry) {
+    const src = entry.graph_source || {};
+    const spec = entry.projection_spec || {};
+    const ps = entry.projection_stats || {};
+    const items = [
+      ['图谱版本', entry.graph_version],
+      ['投影版本', entry.projection_version],
+      ['投影方式', spec.kind || spec.node_type],
+      ['共同评分用户下限', spec.min_shared_users],
+      ['高分阈值', spec.min_rating],
+      ['边权含义', spec.weight],
+      ['边语义', spec.edge_semantics],
+      ['时间窗口', spec.time_window],
+      ['投影节点数', ps.n_nodes || ps.nodes],
+      ['投影边数', ps.n_edges || ps.edges],
+      ['孤立节点数', ps.isolated_count]
+    ].filter(([, v]) => v !== undefined && v !== null && v !== '');
+    let html = `<h4>图谱与投影来源</h4><div class="meta-grid">${items.map(([k, v]) =>
+      `<div class="meta-item"><div class="k">${esc(k)}</div><div class="v">${esc(display(v))}</div></div>`
+    ).join('')}</div>`;
+    if (src.type) {
+      // 只显示来源类型与文件名，不回显服务器绝对路径
+      const base = src.path ? String(src.path).split(/[\\/]/).pop() : '';
+      html += `<p class="sub">数据来源：${esc(src.type)}${base ? ` · ${esc(base)}` : ''}` +
+        `${entry.train_only ? ' · 仅使用训练期（Timestamp ≤ T1）关系' : ''}</p>`;
+    }
+    return html;
+  }
+
+  // 目标：电影 / 用户 / 主题（主题即 Topic-Sensitive 形式）
+  // 兼容两种真实形状：任务级 target={target_movie_id:1}；
+  // 信封级 target={kind:'target_movie_id', seed_ids:[...], n_seeds, description}
+  const LINK_TARGET_KIND_CN = {
+    target_movie_id: '目标电影', movie: '目标电影',
+    target_user_id: '目标用户', user: '目标用户',
+    topic: '主题（电影类型）'
+  };
+
+  function renderLinkTarget(entry) {
+    const t = entry.target;
+    if (!t) {
+      return '<p class="sub">全局分析（无种子）：PageRank 不使用目标，所有节点被同等对待。</p>';
+    }
+    const mid = t.movie_id !== undefined ? t.movie_id : t.target_movie_id;
+    const uid = t.user_id !== undefined ? t.user_id : t.target_user_id;
+    const kind = t.kind || (mid !== undefined ? 'movie'
+      : (uid !== undefined ? 'user' : 'topic'));
+    const items = [
+      ['目标类型', LINK_TARGET_KIND_CN[kind] || kind],
+      ['目标电影', mid],
+      ['目标用户', uid],
+      ['主题（类型）', t.topic],
+      ['种子数量', t.n_seeds !== undefined ? t.n_seeds
+        : (Array.isArray(t.seed_ids) ? t.seed_ids.length : undefined)],
+      ['种子电影', Array.isArray(t.seed_ids) ? t.seed_ids.join(', ') : undefined],
+      ['目标说明', t.description]
+    ].filter(([, v]) => v !== undefined && v !== null && v !== '');
+    return `<h4>分析目标</h4><div class="meta-grid">${items.map(([k, v]) =>
+      `<div class="meta-item"><div class="k">${esc(k)}</div><div class="v">${esc(display(v))}</div></div>`
+    ).join('')}</div>`;
+  }
+
+  // 算法对照：同一张图、同一投影版本下，两种算法的排名与指标差异
+  function renderLinkComparison(entries) {
+    if (entries.length < 2) return '';
+    const top = a => (a.ranking && a.ranking[0]) || {};
+    const topIds = a => new Set((a.ranking || []).slice(0, 5).map(r => r.node_id));
+    const sets = entries.map(topIds);
+    const shared = sets.length >= 2
+      ? [...sets[0]].filter(id => sets.slice(1).every(s => s.has(id))).length : null;
+    const rows = entries.map(e => {
+      const m = e.metrics || {};
+      const u = e.resource_usage || {};
+      return `<tr>
+        <td>${esc(linkAlgorithmLabel(e.algorithm))}</td>
+        <td class="mono">${esc(display(top(e).node_id))} ${esc(display(top(e).title))}</td>
+        <td class="mono">${esc(fixed(top(e).score, 6))}</td>
+        <td class="mono">${esc(intNum(m.iterations))}</td>
+        <td>${m.converged === true ? '是' : (m.converged === false ? '否' : '—')}</td>
+        <td class="mono">${esc(pct(m.coverage, 1))}</td>
+        <td class="mono">${esc(pct(m.top_k_mass, 1))}</td>
+        <td class="mono">${esc(fixed(m.spearman_vs_weighted_degree, 3))}</td>
+        <td class="mono">${esc(intNum(u.elapsed_ms))}</td>
+      </tr>`;
+    }).join('');
+    const gv = entries.map(e => e.graph_version).filter(Boolean);
+    const pv = entries.map(e => e.projection_version).filter(Boolean);
+    const sameGraph = gv.length === entries.length && new Set(gv).size === 1
+      && pv.length === entries.length && new Set(pv).size === 1;
+    // 参数逐项列出：同名参数意义不同（damping 与 restart_prob 互为补数），不能合并成一行
+    const PARAM_ORDER = ['damping', 'restart_prob', 'max_iter', 'tol', 'top_k',
+      'seed_weighting', 'include_seed', 'stability_trials'];
+    const paramRows = entries.map(e => {
+      const p = e.parameters || {};
+      const parts = PARAM_ORDER
+        .filter(k => p[k] !== undefined && p[k] !== null)
+        .map(k => `${k}=${typeof p[k] === 'boolean' ? (p[k] ? 'true' : 'false') : p[k]}`);
+      return `<tr><td>${esc(linkAlgorithmLabel(e.algorithm))}</td>
+        <td class="mono sub">${esc(parts.join(' · ') || '—')}</td></tr>`;
+    }).join('');
+    return `<h4>算法对照（同一图谱 / 同一投影版本）</h4>
+      <div class="table-scroll"><table class="score metric-table">
+        <thead><tr><th>算法</th><th>第 1 名</th><th>第 1 名分数</th><th>迭代次数</th>
+          <th>收敛</th><th>覆盖率</th><th>Top-k 质量</th><th>与度中心性相关</th><th>耗时 (ms)</th></tr></thead>
+        <tbody>${rows}</tbody></table></div>
+      <h4>两种算法的参数<span class="sub">（来自接口 params，未做换算）</span></h4>
+      <div class="table-scroll"><table class="score metric-table">
+        <thead><tr><th>算法</th><th>参数</th></tr></thead><tbody>${paramRows}</tbody></table></div>
+      <p class="sub">两算法使用${sameGraph ? '同一图谱版本与同一投影版本' : '不同版本（异常，见上方错误）'}；` +
+      `Top-5 交集 ${shared === null ? '—' : shared} 个节点${shared !== null ? '（由接口返回的排名计算）' : ''}。` +
+      `两种算法的分数归一化口径不同，<b>不能跨算法比较大小</b>，只能比较各自的排序与指标。</p>`;
+  }
+
+  function renderLinkAnalysis(entry) {
+    let html = renderLinkTarget(entry);
+    html += renderLinkRanking(entry);
+    html += renderLinkMetrics(entry);
+    html += renderLinkSemantics(entry);
+    html += renderLinkGraphInfo(entry);
+    return html;
+  }
+
+  // ---------- 图挖掘（成员B 的信封，成员C 渲染，迭代三 §5） ----------
+  const GM_ALGORITHM_CN = {
+    louvain: 'Louvain（模块度优化）',
+    lpa: 'LPA（标签传播）'
+  };
+
+  function gmAlgorithmLabel(name) {
+    return GM_ALGORITHM_CN[name] || name || '—';
+  }
+
+  function gmGenreTop(community, n) {
+    const dist = (community && community.genre_distribution) || [];
+    return dist.slice(0, n || 3)
+      .map(g => `${g.genre} ${pct(g.share, 1)}`).join('、') || '—';
+  }
+
+  function gmRepTitles(community, n) {
+    const reps = (community && community.representative_movies) || [];
+    return reps.slice(0, n || 3)
+      .map(m => `${esc(m.title || ('电影 ' + m.movie_id))}（#${esc(m.movie_id)}）`)
+      .join('<br>') || '—';
+  }
+
+  function gmTopCommunities(entry, limit) {
+    return (entry.communities || []).slice()
+      .sort((a, b) => (b.size || 0) - (a.size || 0))
+      .slice(0, limit || 8);
+  }
+
+  function renderCommunityTable(entry, limit) {
+    const all = entry.communities || [];
+    const communities = gmTopCommunities(entry, limit || 8);
+    if (!communities.length) return '';
+    const rows = communities.map(c => {
+      const st = c.structure_stats || {};
+      return `<tr>
+        <td>${esc(display(c.community_id))}</td>
+        <td>${esc(intNum(c.size))}</td>
+        <td>${gmGenreTop(c, 3)}</td>
+        <td>${esc(fixed(st.internal_density, 4))}</td>
+        <td>${gmRepTitles(c, 3)}</td>
+      </tr>`;
+    }).join('');
+    return `<h4>规模最大的社区 <span class="sub">（共 ${esc(intNum(all.length))} 个；按成员数降序显示前 ${communities.length} 个）</span></h4>
+      <table class="link-table">
+        <thead><tr><th>社区</th><th>成员数</th><th>主要类型 Top3</th><th>内部密度</th><th>代表电影（社区内加权度最高）</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>`;
+  }
+
+  function renderCommunityReps(entry, topN) {
+    const communities = gmTopCommunities(entry, topN || 3);
+    if (!communities.length) return '';
+    const cards = communities.map(c => {
+      const reps = (c.representative_movies || []).slice(0, 5);
+      if (!reps.length) return '';
+      return `<div class="comm-card">
+        <div class="comm-head"><b>社区 ${esc(display(c.community_id))}</b>
+          <span class="sub">${esc(intNum(c.size))} 部电影 · ${gmGenreTop(c, 2)}</span></div>
+        <ul>${reps.map(m => `<li>${esc(m.title || ('电影 ' + m.movie_id))}
+          <span class="sub">#${esc(m.movie_id)} · 内部加权度 ${esc(fixed(m.internal_weighted_degree, 3))}</span></li>`).join('')}</ul>
+      </div>`;
+    }).join('');
+    if (!cards) return '';
+    return `<h4>代表电影（按社区内加权度）</h4><div class="comm-grid">${cards}</div>`;
+  }
+
+  // 代表性子图：成员B 的图挖掘结果在 communities[i].subgraph 里给出社区内部边
+  // （节点与边都可能被截断，nodes_total / truncated 已由工具标注）。这里用
+  // 确定性的圆周布局画出来：点大小 = 子图内度数，边宽 = 共同用户数。
+  // 只画最大社区，且明确标注这是"截断后的代表性子图"，不冒充完整社区图。
+  function renderCommunitySubgraph(entry, limitNodes) {
+    const c = gmTopCommunities(entry, 1)[0];
+    if (!c) return '';
+    const sg = c.subgraph || {};
+    const all = sg.nodes || [];
+    const ids = all.slice(0, limitNodes || 48);
+    if (ids.length < 2) return '';
+    const pos = {};
+    ids.forEach((id, i) => {
+      const a = (Math.PI * 2 * i) / ids.length - Math.PI / 2;
+      pos[id] = { x: 160 + 108 * Math.cos(a), y: 128 + 100 * Math.sin(a) };
+    });
+    const edges = (sg.edges || []).filter(e => pos[e.source] && pos[e.target]);
+    if (!edges.length) return '';
+    const degree = {};
+    ids.forEach(id => { degree[id] = 0; });
+    edges.forEach(e => { degree[e.source] = (degree[e.source] || 0) + 1; degree[e.target] = (degree[e.target] || 0) + 1; });
+    const maxW = edges.reduce((mx, e) => Math.max(mx, Number(e.weight) || 0), 0) || 1;
+    const maxD = Math.max.apply(null, ids.map(id => degree[id])) || 1;
+    const edgeHtml = edges.map(e => {
+      const a = pos[e.source], b = pos[e.target];
+      const w = (0.25 + 1.75 * ((Number(e.weight) || 0) / maxW)).toFixed(2);
+      return '<line x1="' + a.x.toFixed(1) + '" y1="' + a.y.toFixed(1) +
+        '" x2="' + b.x.toFixed(1) + '" y2="' + b.y.toFixed(1) +
+        '" stroke-width="' + w + '"></line>';
+    }).join('');
+    const nodeHtml = ids.map(id => {
+      const p = pos[id];
+      const r = (2.5 + 4.5 * (degree[id] / maxD)).toFixed(2);
+      const label = '电影 ' + id + ' · 子图内度数 ' + degree[id];
+      return '<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) +
+        '" r="' + r + '"><title>' + esc(label) + '</title></circle>';
+    }).join('');
+    const shownEdges = edges.length;
+    const note = (sg.truncated || all.length > ids.length)
+      ? '节点按接口返回截断：显示 ' + ids.length + ' / ' + esc(intNum(sg.nodes_total || all.length)) +
+        ' 部；边只列社区内部边（' + shownEdges + ' 条）。这不是完整社区图，只用于观察局部连接形态。'
+      : '显示 ' + ids.length + ' 个节点、' + shownEdges + ' 条社区内部边。';
+    return '<h4>代表性子图（最大社区）</h4>' +
+      '<svg class="comm-graph" viewBox="0 0 320 260" role="img" aria-label="最大社区的代表性子图">' +
+      '<g class="edges">' + edgeHtml + '</g><g class="nodes">' + nodeHtml + '</g></svg>' +
+      '<p class="sub">' + note + '</p>';
+  }
+
+  function renderGraphMiningSemantics(entry) {
+    const m = entry.metrics || {};
+    const defs = m.definitions || {};
+    const largest = m.largest_community_share;
+    const warn = (typeof largest === 'number' && largest >= 0.9)
+      ? `<p class="sub"><b>注意：</b>最大社区占 ${pct(largest, 2)}，划分已接近单社区——该结果几乎没有社区结构信息。</p>`
+      : '';
+    const basis = ((entry.communities || [])[0] || {}).summary_basis;
+    return `<div class="semantics-box">
+      <p><b>模块度 Q：</b>${esc(display(defs.modularity))}；本结果 Q = ${esc(fixed(m.modularity, 6))}。</p>
+      <p><b>指标语义：</b>${esc(display(defs.note || '以上仅描述图划分的结构质量，不代表电影质量、流行度或用户偏好'))}。</p>
+      ${basis ? `<p><b>代表电影选取依据：</b>${esc(basis)}。</p>` : ''}
+    </div>${warn}`;
+  }
+
+  function renderGraphMining(entry) {
+    const m = entry.metrics || {};
+    const stats = [
+      ['社区数', intNum(m.n_communities)],
+      ['已归属电影数', intNum(m.n_assigned_movies)],
+      ['最大社区占比', pct(m.largest_community_share, 3)],
+      ['中位社区规模', intNum(m.median_community_size)],
+      ['模块度 Q', fixed(m.modularity, 6)],
+      ['运行时间 (ms)', intNum(entry.elapsed_ms)]
+    ];
+    let html = `<h4>社区结构（图划分）</h4>
+      <div class="meta-grid">${stats.map(([k, v]) =>
+        `<div class="meta-item"><div class="k">${esc(k)}</div><div class="v">${esc(display(v))}</div></div>`
+      ).join('')}</div>
+      <p class="sub">社区是"共同高分共现"网络里连接较密的子群，只描述图结构，不等于影片类型分类，也不代表电影质量或用户偏好。</p>`;
+    html += renderCommunityTable(entry, 8);
+    html += renderCommunityReps(entry, 3);
+    html += renderCommunitySubgraph(entry, 48);
+    html += renderGraphMiningSemantics(entry);
+    return html;
+  }
+
+  function renderGraphMiningComparison(entries) {
+    const list = (entries || []).filter(Boolean);
+    if (list.length < 2) return '';
+    const sameGraph = new Set(list.map(e =>
+      `${e.graph_version}|${e.projection_version}`)).size === 1;
+    const rows = list.map(e => {
+      const m = e.metrics || {};
+      const share = m.largest_community_share;
+      return `<tr>
+        <td>${esc(gmAlgorithmLabel(e.algorithm))}</td>
+        <td>${esc(intNum(m.n_communities))}</td>
+        <td>${esc(pct(share, 2))}</td>
+        <td>${esc(fixed(m.modularity, 6))}</td>
+        <td>${esc(intNum(e.elapsed_ms))}</td>
+        <td>${(typeof share === 'number' && share >= 0.9)
+          ? '<b>退化为单社区</b>：几乎没有划分信息'
+          : '—'}</td>
+      </tr>`;
+    }).join('');
+    return `<article class="analysis-entry"><h3>算法对照</h3>
+      ${sameGraph ? '<p class="sub">两算法使用同一图谱版本与同一投影版本，可比。</p>'
+        : '<p class="sub">两算法的图谱/投影版本不同，不可直接比较。</p>'}
+      <table class="link-table">
+        <thead><tr><th>算法</th><th>社区数</th><th>最大社区占比</th><th>模块度 Q</th><th>耗时 (ms)</th><th>结论提示</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+      <p class="sub">模块度只衡量划分与图结构的吻合程度；社区数多不等于划分更细更有意义，需结合最大社区占比看是否退化。</p>
+    </article>`;
+  }
+
     function renderLimitations(limitations) {
     if (!limitations || !limitations.length) return '';
     return `<h4>结果局限</h4><ul class="lim-list">${limitations.map(item =>
@@ -858,6 +1327,33 @@ const Render = (function () {
           });
         });
       });
+    } else if (result.task_type === 'link_analysis') {
+      entries.forEach(entry => {
+        blocks.push({
+          table: `排名前 10（共 ${(entry.ranking || []).length} 条）· ${linkAlgorithmLabel(entry.algorithm)}`,
+          columns: ['排名', '电影 ID', '标题', '类型', '分数', '结果版本'],
+          rows: (entry.ranking || []).slice(0, 10).map(r => [
+            display(r.rank), display(r.node_id), display(r.title),
+            (r.genres || []).join('/') || '—',
+            fixed(r.score, 8), display(entry.result_version)
+          ])
+        });
+      });
+    } else if (result.task_type === 'graph_mining') {
+      entries.forEach(entry => {
+        gmTopCommunities(entry, 3).forEach(c => {
+          blocks.push({
+            table: `社区 ${display(c.community_id)} 代表电影（前 5 部，共 ${intNum(c.size)} 部）`
+              + ` · ${gmAlgorithmLabel(entry.algorithm)}`,
+            columns: ['电影 ID', '标题', '主要类型', '社区内加权度', '结果版本'],
+            rows: (c.representative_movies || []).slice(0, 5).map(m => [
+              display(m.movie_id), display(m.title),
+              (m.genres || []).join('/') || '—',
+              fixed(m.internal_weighted_degree, 3), display(entry.result_version)
+            ])
+          });
+        });
+      });
     } else if (result.task_type === 'dimensionality_reduction') {
       entries.forEach(entry => {
         blocks.push({
@@ -892,12 +1388,35 @@ const Render = (function () {
       ['分析口径版本', result.analysis_version],
       ['数据版本', result.data_version],
       ['画像版本', result.profile_version],
+      ['图谱版本', result.graph_version],
+      ['投影版本', result.projection_version],
       ['代码版本', result.code_version],
       ['T1', result.T1],
       ['T2', result.T2]
     ].filter(([, v]) => v !== undefined && v !== null && v !== '');
 
     let html = '<h4>版本与追溯信息</h4>' + kvGrid(versionRows);
+
+    // 图谱/投影版本若只在算法信封里出现（任务级缺省），也要如实展示
+    if (result.task_type === 'link_analysis' || result.task_type === 'graph_mining') {
+      const envGv = entries.map(e => e.graph_version).filter(Boolean);
+      const envPv = entries.map(e => e.projection_version).filter(Boolean);
+      const extra = [];
+      if (!result.graph_version && envGv.length) extra.push(['算法信封中的图谱版本', envGv.join(' / ')]);
+      if (!result.projection_version && envPv.length) extra.push(['算法信封中的投影版本', envPv.join(' / ')]);
+      if (extra.length) html += kvGrid(extra);
+      if (result.task_type === 'link_analysis') {
+        const targets = entries.map(e => e.target).filter(Boolean);
+        if (targets.length) {
+          html += '<h4>分析目标</h4>' + kvGrid([
+            ['目标电影', targets[0].movie_id],
+            ['目标用户', targets[0].user_id],
+            ['主题', targets[0].topic],
+            ['种子数量', Array.isArray(targets[0].seed_ids) ? targets[0].seed_ids.length : undefined]
+          ].filter(([, v]) => v !== undefined && v !== null && v !== ''));
+        }
+      }
+    }
 
     html += '<h4>已产出结果列表</h4><div class="table-scroll"><table class="score metric-table">'
       + '<thead><tr><th>算法</th><th>工具</th><th>模型版本</th><th>结果版本</th><th>说明</th></tr></thead><tbody>'
@@ -914,7 +1433,11 @@ const Render = (function () {
     html += `<h4>必要图表</h4><ul class="lim-list"><li>${
       result.task_type === 'dimensionality_reduction'
         ? '二维坐标图：见上方「二维坐标可视化」（含图例、样本范围与轴含义）；主成分载荷表见「主成分载荷」。'
-        : '本类任务的接口结果中不含坐标类图表数据；页面未生成任何示意性图形。'
+        : (result.task_type === 'link_analysis'
+          ? '链接分析不含坐标类图表：上方「节点排序」表给出排名与分数，「算法对照」表给出两算法在同一图谱版本下的指标差异；页面未生成任何示意性图形。'
+          : (result.task_type === 'graph_mining'
+            ? '图挖掘的图表：上方「规模最大的社区」表、「代表电影」与「代表性子图」给出社区结构与局部连接形态（子图节点/边按接口返回截断），「算法对照」表给出两种划分算法在同一图谱版本下的模块度与最大社区占比；页面不含坐标类散点图。'
+            : '本类任务的接口结果中不含坐标类图表数据；页面未生成任何示意性图形。'))
     }</li></ul>`;
 
     if (result._note) html += `<p class="sub warn-line">${esc(result._note)}</p>`;
@@ -925,5 +1448,6 @@ const Render = (function () {
     return html;
   }
 
-  return { status, scores, versions, statistics, problems, report, sample, analysis, DIMS };
+  return { status, scores, versions, statistics, problems, report, sample, analysis,
+           graphStatus, DIMS };
 })();

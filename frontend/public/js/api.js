@@ -76,6 +76,14 @@ const AgentApi = (function () {
                      payload);
     },
 
+    // 知识图谱状态（接口规范 §5，迭代三）
+    // 成功：{status:'SUCCESS', graph_version, graph:{...status.json}, checked_at}
+    // 未就绪：{status:'NOT_READY', graph_version, error:{code,message,stage}}
+    // 两者都是 HTTP 200，前端按 status 分支渲染，不把"未就绪"当成网络错误。
+    graphStatus() {
+      return request('GET', '/api/graph/status');
+    },
+
     // 查询任务状态（接口规范第 6 节）
     getStatus(taskId) {
       return request('GET', '/api/tasks/' + encodeURIComponent(taskId));

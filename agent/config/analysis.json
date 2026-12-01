@@ -10,14 +10,17 @@
     "_comment": "迭代三知识图谱登记段（成员B维护本段中与图挖掘/投影相关的字段；图谱 schema 与构建由成员A负责，此处只登记版本与投影默认参数）",
     "graph_version": "20261201_002",
     "schema_version": "graph-schema-v1",
-    "_graph_version_note": "由成员A 的 graph_build.py 构建并发布（data/graphs/20261201_002/manifest.json，status=PUBLISHED，validation.passed=true，nodes/edges 齐全）。使用 002 而非 001：001 目录下只有 manifest 与 _SUCCESS，nodes.jsonl/edges.jsonl 被 .gitignore 排除后从未随仓库同步，读图会得到空图。graph_state 直接读取该 manifest，不另维护 status.json。",
+    "_graph_version_note": "20261201_002 为成员A 构建并由 versions.json 登记的图谱最新版本（9926 节点 / 704447 边）。之所以不是 001：001 目录下只有 manifest 与 _SUCCESS，nodes.jsonl/edges.jsonl 被 .gitignore 排除后从未随仓库同步，读图会得到空图。图谱重新构建并登记新版本后，本字段须同步更新；投影必须声明来自同一 graph_version",
+    "graphs_dir": "data/graphs",
     "projection": {
       "kind": "movie-co-rating",
       "default_params": {
         "min_shared_users": 3,
         "min_rating": 4
       },
-      "_note": "投影定义细节见 agent/tools/graph_mining/projection.py 的 SPEC；改动 SPEC 会改变 projection_version"
+      "_note": "投影定义细节见 agent/tools/graph_mining/projection.py 的 SPEC；改动 SPEC 会改变 projection_version",
+      "artifacts_dir": "agent/artifacts/link_analysis",
+      "_artifacts_note": "链接分析投影工件缓存目录：命中 projection-kp-<hash>.json 时直接复用；未命中则从 data/graphs/<graph_version> 现算并落盘（键 = 图谱版本 + 投影口径）"
     }
   },
   "profile_version": "profile-v1",
@@ -207,7 +210,7 @@
         "timeout_s": 600
       }
     },
-    "recommendation": {
+"recommendation": {
       "wide_deep": {
         "module": "recommendation.wide_deep_tool",
         "entry": "run",
@@ -270,6 +273,39 @@
           ]
         },
         "timeout_s": 1800
+      }
+    },
+    "link_analysis": {
+      "_note": "成员C：两种链接分析算法，均已在开发图投影上跑通并可独立调用。课程讲义目录（26Fall 001/002/004/007/008）中没有链接分析专章，仅 001 导论主题图出现 PageRank/SimRank，故本段不填具体页码，统一在 algorithm_source 中说明「页码待核对」；选型依据以文献出处与实测结果为准",
+      "pagerank": {
+        "module": "link_analysis.pagerank_tool",
+        "entry": "run",
+        "parameters": {
+          "damping": 0.85,
+          "max_iter": 100,
+          "tol": 1e-08,
+          "top_k": 10,
+          "stability_trials": 0
+        },
+        "algorithm_source": "PageRank：Brin & Page 1998, Computer Networks 30(1-7)；课程 PPT 页码：待核对（26Fall-001 导论 p22 课程主题图出现 PageRank）",
+        "selection_rule": "无权/加权无向图上的全局结构重要性：全局跳转 + 悬挂节点质量均匀再分配，幂迭代到 L1 残差 < tol。反映结构位置，不代表电影质量或用户偏好",
+        "timeout_s": 300
+      },
+      "random_walk": {
+        "module": "link_analysis.random_walk_tool",
+        "entry": "run",
+        "parameters": {
+          "restart_prob": 0.15,
+          "max_iter": 100,
+          "tol": 1e-08,
+          "top_k": 10,
+          "seed_weighting": "uniform",
+          "include_seed": false,
+          "stability_trials": 0
+        },
+        "algorithm_source": "Random Walk with Restart（个性化 PageRank）：Tong, Faloutsos & Pan 2006, ICDM；主题种子形式即 Topic-Sensitive PageRank（Haveliwala 2002, WWW）；课程 PPT 页码：待核对",
+        "selection_rule": "从目标电影/目标用户训练期高分电影/类型主题出发，以 restart_prob 走回种子、其余概率沿边随机游走；同一图同一参数输出确定，种子可选排除。分数 = 停留在该电影的概率质量",
+        "timeout_s": 300
       }
     }
   },
@@ -377,14 +413,59 @@
         1,
         100
       ]
+    },
+    "pagerank": {
+      "damping": [
+        0.01,
+        0.99
+      ],
+      "max_iter": [
+        10,
+        1000
+      ],
+      "tol": [
+        1e-12,
+        0.01
+      ],
+      "top_k": [
+        1,
+        100
+      ],
+      "stability_trials": [
+        0,
+        20
+      ]
+    },
+    "random_walk": {
+      "restart_prob": [
+        0.01,
+        0.99
+      ],
+      "max_iter": [
+        10,
+        1000
+      ],
+      "tol": [
+        1e-12,
+        0.01
+      ],
+      "top_k": [
+        1,
+        100
+      ],
+      "stability_trials": [
+        0,
+        20
+      ]
     }
   },
   "artifacts": {
     "profiles_dir": "agent/artifacts/profiles",
     "clusters_dir": "agent/artifacts/clustering",
-    "recommendation_dir": "agent/artifacts/recommendation",
     "report_dir": "reports/analysis",
-    "graph_mining_dir": "agent/artifacts/graph_mining"
+    "graph_mining_dir": "agent/artifacts/graph_mining",
+    "recommendation_dir": "agent/artifacts/recommendation",
+    "link_analysis_dir": "agent/artifacts/link_analysis"
   },
   "representative_movies": {
     "top_n": 5,
