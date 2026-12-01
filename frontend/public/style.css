@@ -653,12 +653,12 @@ html[data-theme="light"] .icon-moon { display: none; }
 
 .stream > * { max-width: 900px; margin-left: auto; margin-right: auto; }
 
-.stream::-webkit-scrollbar, .sidebar-grow::-webkit-scrollbar, .chat-log::-webkit-scrollbar { width: 9px; }
-.stream::-webkit-scrollbar-thumb, .sidebar-grow::-webkit-scrollbar-thumb, .chat-log::-webkit-scrollbar-thumb {
+.stream::-webkit-scrollbar, .sidebar-grow::-webkit-scrollbar, .chat-thread::-webkit-scrollbar { width: 9px; }
+.stream::-webkit-scrollbar-thumb, .sidebar-grow::-webkit-scrollbar-thumb, .chat-thread::-webkit-scrollbar-thumb {
   background: var(--border);
   border-radius: 99px;
 }
-.stream::-webkit-scrollbar-track, .sidebar-grow::-webkit-scrollbar-track, .chat-log::-webkit-scrollbar-track { background: transparent; }
+.stream::-webkit-scrollbar-track, .sidebar-grow::-webkit-scrollbar-track, .chat-thread::-webkit-scrollbar-track { background: transparent; }
 
 /* 空状态 */
 .empty-state {
@@ -921,30 +921,54 @@ details.unresolved summary { cursor: pointer; color: var(--warn); font-size: 12.
 .report-block li { margin-bottom: 5px; font-size: 13px; }
 .report-block li .topic { color: var(--text); font-weight: 620; }
 
-/* ========== 追问对话 ========== */
-.chat-log {
-  max-height: 340px;
-  overflow-y: auto;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--radius);
-  padding: 13px;
-  background: var(--code-bg);
-  margin-bottom: 10px;
+/* ========== 追问对话（并入主消息流，与结果卡片同级） ========== */
+/* 不再是卡片内嵌滚动区：让对话直接排在页面流里，跟着整页滚动，
+   与「用户上一条消息」的视觉层级一致。 */
+.chat-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 4px 0 10px;
 }
-.msg { margin-bottom: 12px; display: flex; flex-direction: column; }
-.msg .who { font-size: 10.5px; color: var(--muted); margin-bottom: 3px; }
+
+.msg { display: flex; flex-direction: column; }
+.msg .who {
+  font-size: 10.5px;
+  color: var(--muted);
+  margin-bottom: 4px;
+  padding: 0 3px;
+}
 .msg .bubble {
-  padding: 9px 13px;
-  border-radius: 12px;
-  font-size: 13px;
-  max-width: 88%;
+  padding: 10px 14px;
+  border-radius: 14px;
+  font-size: 13.5px;
+  line-height: 1.68;
+  max-width: min(680px, 88%);
   white-space: pre-wrap;
   word-break: break-word;
 }
+/* 用户：右对齐实心气泡，与顶部 #userMsgRow 的样式保持一致 */
 .msg.user { align-items: flex-end; }
-.msg.user .bubble { background: var(--bubble-user); color: var(--bubble-user-text); border-radius: 12px 12px 3px 12px; }
-.msg.agent .bubble { background: var(--panel-2); border: 1px solid var(--border-soft); border-radius: 12px 12px 12px 3px; }
-.msg .src { font-size: 10px; color: var(--muted); margin-top: 3px; }
+.msg.user .bubble {
+  background: var(--bubble-user);
+  color: var(--bubble-user-text);
+  border-radius: 15px 15px 4px 15px;
+}
+/* Agent：左对齐、无头像，靠浅底与左侧细边区分（主流 Agent 界面做法） */
+.msg.agent .bubble {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent-2);
+  border-radius: 4px 14px 14px 14px;
+  color: var(--text-2);
+}
+.msg .src {
+  font-size: 10px;
+  color: var(--muted);
+  margin-top: 4px;
+  padding: 0 3px;
+}
+.msg.user .src { align-self: flex-end; }
 
 .chat-input { display: flex; gap: 8px; margin-top: 10px; }
 .chat-input input {

@@ -708,7 +708,6 @@
     log.innerHTML = '';
     const rows = dialogs.get(taskId) || [];
     rows.forEach(m => appendMsg(m.who, m.text, m.source));
-    log.scrollTop = log.scrollHeight;
   }
 
   function appendMsg(who, text, source, isError) {
@@ -720,7 +719,8 @@
     div.innerHTML = `<div class="who">${whoLabel}</div>
       <div class="bubble"${isError ? ' style="border-color:#7f1d1d"' : ''}>${escapeHtml(text)}</div>${src}`;
     log.appendChild(div);
-    log.scrollTop = log.scrollHeight;
+    // 对话已并入主消息流，滚动的是整页而不是内嵌容器
+    scrollToBottom();
   }
 
   // ---------- 辅助 ----------

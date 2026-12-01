@@ -220,17 +220,16 @@
         </section>
       </div>
 
-      <!-- 5. 追问 -->
-      <section id="chatPanel" class="turn-card hidden">
-        <div class="turn-head"><h2>继续追问 Agent</h2></div>
-        <div id="chatLog" class="chat-log"></div>
+      <!-- 5. 追问：直接并入主消息流，与已有对话同级（不另起卡片） -->
+      <div id="chatPanel" class="hidden">
+        <div id="chatLog" class="chat-thread"></div>
         <div class="chat-suggestions examples">
           <a data-fill="为什么 Complete 提高了？">为什么 Complete 提高</a>
           <a data-fill="删除了多少条数据？">删除/隔离了多少</a>
           <a data-fill="哪些数据被隔离了？">哪些被隔离</a>
           <a data-fill="为什么有些问题没有解决？">为什么有些问题没解决</a>
         </div>
-      </section>
+      </div>
     </main>
 
     <!-- ===== 底部输入坞 ===== -->
