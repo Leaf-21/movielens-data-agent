@@ -1,0 +1,530 @@
+{
+  "graph_version": "mini-dev-001",
+  "schema_version": "graph-schema-v1",
+  "kind": "mini",
+  "status": "PUBLISHED",
+  "dataset_version": "movielens-1m-v2-clean-v1",
+  "rule_version": "rule-v2",
+  "T1": "2000-11-22",
+  "T2": "2000-12-10",
+  "T1_epoch": 974862386,
+  "T2_epoch": 976422054,
+  "iteration2_versions": {
+    "user_profile": "profile-v1",
+    "user_group": null,
+    "classifier_model": null
+  },
+  "iteration2_artifacts_in_graph": false,
+  "iteration2_artifacts_note": "迭代二结果按设计不入图（成员A信息汇总 §6.5 选项 A），仅在推荐服务运行时联查 profile-v1 / 聚类结果。",
+  "user_sample": 300,
+  "sample_seed": 42,
+  "input_files": {
+    "ratings.dat": {
+      "lines": 996113,
+      "sha256": "82be75a4cf84249e2f4747cc720078c410730e2461b916fdf1c1380667bfa0fd"
+    },
+    "movies.dat": {
+      "lines": 3883,
+      "sha256": "7ffe7c6a59340a131b42b2aabaf057bdf6078dec4950b070d549129486d91daa"
+    },
+    "users.dat": {
+      "lines": 6025,
+      "sha256": "9497271cb958f70ceacf7d32dee1f0a019457aaa2484302e6d2083ad50c14b23"
+    }
+  },
+  "n_train_rows_scanned": 700148,
+  "entity_counts": {
+    "user": 6025,
+    "movie": 3883,
+    "genre": 18
+  },
+  "relationship_counts": {
+    "rated": 48124,
+    "has_genre": 6408
+  },
+  "coverage": {
+    "user_coverage_of_users_dat": 0.997517,
+    "movie_with_train_rating_ratio": 0.779037,
+    "movie_with_genre_ratio": 1.0,
+    "genre_movies_without_any_movie": [
+      "Genre:Action",
+      "Genre:Adventure",
+      "Genre:Animation",
+      "Genre:Children's",
+      "Genre:Comedy",
+      "Genre:Crime",
+      "Genre:Documentary",
+      "Genre:Drama",
+      "Genre:Fantasy",
+      "Genre:Film-Noir",
+      "Genre:Horror",
+      "Genre:Musical",
+      "Genre:Mystery",
+      "Genre:Romance",
+      "Genre:Sci-Fi",
+      "Genre:Thriller",
+      "Genre:War",
+      "Genre:Western"
+    ],
+    "interaction_density": 0.00264046,
+    "n_movies_without_train_rating": 858,
+    "n_rated_edges": 48124,
+    "n_has_genre_edges": 6408,
+    "n_genre_nodes": 18,
+    "n_user_nodes": 6025,
+    "n_movie_nodes": 3883,
+    "profile_ok_user_ratio": 0.793859,
+    "users_without_profile_history": 1168
+  },
+  "anomaly_count": 858,
+  "anomalies": {
+    "orphan_users": {
+      "count": 0,
+      "reason": "训练期 ratings 中出现但 users.dat 无此用户（迭代一孤儿引用）。不建 User 节点、不写 RATED 边，避免悬挂边。",
+      "ids": [],
+      "per_user_rating_counts": []
+    },
+    "ratings_of_orphan_users": {
+      "count": 0,
+      "reason": "归属于孤儿用户的训练期评分条数（已隔离，不入图）"
+    },
+    "ratings_of_unknown_movies": {
+      "count": 0,
+      "reason": "训练期 ratings 中的 MovieID 不在 movies.dat（已隔离，不入图）",
+      "ids": []
+    },
+    "movies_without_genres": {
+      "count": 0,
+      "reason": "无类型影片：保留 Movie 节点、不建 HAS_GENRE 边",
+      "ids": []
+    },
+    "movies_without_train_ratings": {
+      "count": 858,
+      "reason": "训练期无任何评分的影片：保留 Movie 节点、RATED 度数为 0",
+      "ids": [
+        27,
+        33,
+        35,
+        37,
+        40,
+        51,
+        53,
+        67,
+        78,
+        84,
+        90,
+        96,
+        108,
+        109,
+        113,
+        114,
+        115,
+        116,
+        119,
+        120,
+        124,
+        127,
+        128,
+        130,
+        133,
+        134,
+        136,
+        137,
+        138,
+        139,
+        142,
+        143,
+        148,
+        167,
+        178,
+        182,
+        184,
+        189,
+        192,
+        197,
+        200,
+        201,
+        209,
+        210,
+        212,
+        219,
+        226,
+        243,
+        245,
+        264,
+        269,
+        271,
+        274,
+        284,
+        285,
+        286,
+        310,
+        311,
+        331,
+        359,
+        375,
+        384,
+        385,
+        395,
+        396,
+        397,
+        398,
+        399,
+        400,
+        401,
+        402,
+        403,
+        404,
+        406,
+        411,
+        418,
+        430,
+        443,
+        469,
+        499,
+        503,
+        525,
+        526,
+        530,
+        545,
+        557,
+        559,
+        560,
+        563,
+        566,
+        572,
+        573,
+        576,
+        577,
+        578,
+        579,
+        582,
+        584,
+        591,
+        598,
+        601,
+        602,
+        604,
+        607,
+        614,
+        618,
+        620,
+        623,
+        624,
+        625,
+        629,
+        630,
+        632,
+        634,
+        636,
+        638,
+        641,
+        642,
+        643,
+        644,
+        649,
+        651,
+        652,
+        654,
+        655,
+        657,
+        658,
+        659,
+        660,
+        664,
+        666,
+        672,
+        675,
+        676,
+        679,
+        682,
+        683,
+        684,
+        687,
+        690,
+        693,
+        696,
+        698,
+        699,
+        701,
+        703,
+        706,
+        712,
+        713,
+        717,
+        721,
+        723,
+        726,
+        727,
+        729,
+        730,
+        738,
+        739,
+        744,
+        749,
+        751,
+        752,
+        754,
+        756,
+        758,
+        763,
+        767,
+        768,
+        769,
+        770,
+        772,
+        773,
+        774,
+        776,
+        777,
+        787,
+        789,
+        790,
+        791,
+        792,
+        793,
+        794,
+        795,
+        796,
+        797,
+        807,
+        811,
+        812,
+        814,
+        815,
+        816,
+        819,
+        820,
+        821,
+        822,
+        823,
+        825,
+        826,
+        827,
+        834
+      ]
+    },
+    "duplicate_pairs": {
+      "count": 0,
+      "reason": "同一 (UserID, MovieID) 在训练期重复出现；清洗快照应已唯一，不为 0 则视为构图阻断",
+      "ids": []
+    },
+    "malformed_ratings_rows": {
+      "count": 0,
+      "reason": "ratings.dat 中字段数 != 4 或非整数字段的行（跳过）"
+    },
+    "malformed_movies_rows": {
+      "count": 0,
+      "reason": "movies.dat 中无法解析的行（跳过）",
+      "samples": []
+    },
+    "malformed_users_rows": {
+      "count": 0,
+      "reason": "users.dat 中无法解析的行（跳过）",
+      "samples": []
+    }
+  },
+  "validation": {
+    "passed": true,
+    "checks": [
+      {
+        "check": "pk_uniqueness",
+        "title": "主键唯一性 / 实体重复 / 关系重复",
+        "passed": true,
+        "summary": "节点 9926，边 54532；重复 node_id=0，重复业务主键=0，重复 edge_id=0",
+        "details": {
+          "duplicate_node_ids": [],
+          "duplicate_business_keys": [],
+          "duplicate_edge_ids": []
+        }
+      },
+      {
+        "check": "rated_endpoints",
+        "title": "RATED 的 User/Movie 两端是否存在",
+        "passed": true,
+        "summary": "RATED 边 48124 条；悬挂 User 端=0，悬挂 Movie 端=0；入图训练期评分 48124 条（与边数应相等）",
+        "details": {
+          "counts": {},
+          "dangling_samples": [],
+          "rated_edges": 48124,
+          "ratable_train_ratings": 48124
+        }
+      },
+      {
+        "check": "has_genre_endpoints",
+        "title": "HAS_GENRE 的 Movie/Genre 两端是否存在",
+        "passed": true,
+        "summary": "HAS_GENRE 边 6408 条；悬挂 Movie 端=0，悬挂 Genre 端=0，越出词表类型=0",
+        "details": {
+          "has_genre_edges": 6408,
+          "missing_movie": 0,
+          "missing_genre": 0,
+          "out_of_vocabulary": []
+        }
+      },
+      {
+        "check": "field_domain",
+        "title": "评分/类型等字段解析与取值是否合法",
+        "passed": true,
+        "summary": "违例计数: 0（全部合法）",
+        "details": {
+          "problems": {},
+          "samples": {},
+          "domain": {
+            "rating": [
+              1,
+              5
+            ],
+            "timestamp": [
+              956703932,
+              1046454590
+            ],
+            "train_cutoff": 974862386,
+            "genres": [
+              "Action",
+              "Adventure",
+              "Animation",
+              "Children's",
+              "Comedy",
+              "Crime",
+              "Documentary",
+              "Drama",
+              "Fantasy",
+              "Film-Noir",
+              "Horror",
+              "Musical",
+              "Mystery",
+              "Romance",
+              "Sci-Fi",
+              "Thriller",
+              "War",
+              "Western"
+            ],
+            "gender": [
+              "F",
+              "M"
+            ],
+            "age": [
+              "1",
+              "18",
+              "25",
+              "35",
+              "45",
+              "50",
+              "56"
+            ],
+            "occupation": [
+              0,
+              20
+            ],
+            "title_year": [
+              1900,
+              2003
+            ]
+          }
+        }
+      },
+      {
+        "check": "provenance",
+        "title": "来源记录/训练截止/数据版本/图谱版本是否齐全",
+        "passed": true,
+        "summary": "缺失或错配计数: 0（全部齐全且一致）",
+        "details": {
+          "problems": {},
+          "expected": {
+            "dataset_version": "movielens-1m-v2-clean-v1",
+            "rule_version": "rule-v2",
+            "train_cutoff": 974862386,
+            "artifact_version": "mini-dev-001"
+          }
+        }
+      },
+      {
+        "check": "derived_provenance",
+        "title": "派生结果是否标记算法来源及版本",
+        "passed": true,
+        "summary": "图中无派生元素（迭代二结果按设计不入图，见 §6.5 选项 A），本条以\"零派生元素\"通过；manifest 另行登记迭代二各产物版本",
+        "details": {
+          "derived_elements": 0,
+          "missing": []
+        }
+      },
+      {
+        "check": "isolation_report",
+        "title": "隔离/异常数据数量及原因是否可查询",
+        "passed": true,
+        "summary": "异常类别 6 项齐全=True；总异常条目 858",
+        "details": {
+          "required": [
+            "orphan_users",
+            "ratings_of_orphan_users",
+            "ratings_of_unknown_movies",
+            "movies_without_genres",
+            "movies_without_train_ratings",
+            "duplicate_pairs"
+          ],
+          "missing": [],
+          "counts": {
+            "orphan_users": 0,
+            "ratings_of_orphan_users": 0,
+            "ratings_of_unknown_movies": 0,
+            "movies_without_genres": 0,
+            "movies_without_train_ratings": 858,
+            "duplicate_pairs": 0
+          }
+        }
+      }
+    ]
+  },
+  "inventory": {
+    "dataset_version": "movielens-1m-v2-clean-v1",
+    "rule_version": "rule-v2",
+    "T1_epoch": 974862386,
+    "T2_epoch": 976422054,
+    "iteration2_versions": {
+      "user_profile": "profile-v1",
+      "user_group": null,
+      "classifier_model": null,
+      "user_group_source": "kmeans_fallback(iter2-analysis-v1/clustering)"
+    },
+    "notes": [
+      {
+        "item": "classifier_model",
+        "status": "MISSING",
+        "message": "agents/config/versions.json 未登记分类模型独立版本号；请求未提供。不阻断构图（图谱不使用分类结果），但会在 manifest 中如实记为 null。"
+      },
+      {
+        "item": "user_group",
+        "status": "MISSING",
+        "message": "推荐算法（Wide & Deep）需要 user_group 侧车；未登记时推荐侧退化为 profile-v1 的聚类指派，并在推荐结果 limitations 中声明。"
+      }
+    ],
+    "blocking": [],
+    "orphan_user_ids": [
+      1259,
+      1434,
+      2106,
+      2853,
+      3355,
+      3905,
+      4454,
+      4538,
+      4913,
+      4973,
+      5100,
+      5510,
+      5904
+    ],
+    "min_train_ratings": 10
+  },
+  "limitations": [
+    "RATED 只包含训练期（Timestamp <= T1）评分；验证期/测试期评分不入图，因此图谱不能用于直接评价模型在验证/测试期上的表现。",
+    "用户人口学属性（gender/age/occupation/zipcode）未经独立核验，只作展示与分群参考。",
+    "HAS_GENRE 来自 movies.dat 静态元数据，与时间切分无关，但以清洗快照版本为准。",
+    "迭代二（画像/聚类/降维）结果不入图，只在 manifest 登记版本号；推荐算法需要的画像与群体信息在运行时联查，属派生数据而非原始事实。",
+    "858 部影片训练期无评分，节点保留、RATED 度数为 0。",
+    "本图为 mini 开发图（确定性抽取 300 名用户），只用于并行开发与接口联调，不得用于最终报告与前端展示。"
+  ],
+  "code_version": "e65c790",
+  "build_time": "2026-12-01T09:27:46Z"
+}

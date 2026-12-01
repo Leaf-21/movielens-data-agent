@@ -1,0 +1,179 @@
+{
+  "schema_version": "graph-schema-v1",
+  "node_types": [
+    "User",
+    "Movie",
+    "Genre"
+  ],
+  "relation_types": [
+    "RATED",
+    "HAS_GENRE"
+  ],
+  "relation_endpoints": {
+    "RATED": [
+      "User",
+      "Movie"
+    ],
+    "HAS_GENRE": [
+      "Movie",
+      "Genre"
+    ]
+  },
+  "field_dictionary": [
+    {
+      "field": "node_id",
+      "scope": "node",
+      "type": "string",
+      "desc": "全局唯一节点标识，格式 <NodeType>:<key>",
+      "required": true
+    },
+    {
+      "field": "node_type",
+      "scope": "node",
+      "type": "enum",
+      "desc": "枚举 ['User', 'Movie', 'Genre']",
+      "required": true
+    },
+    {
+      "field": "key",
+      "scope": "node",
+      "type": "string|int",
+      "desc": "业务主键：User.user_id / Movie.movie_id / Genre.genre_name",
+      "required": true
+    },
+    {
+      "field": "source_dataset_version",
+      "scope": "node,edge",
+      "type": "string",
+      "desc": "输入数据版本（rules.json output_version）",
+      "required": true
+    },
+    {
+      "field": "source_rule_version",
+      "scope": "node,edge",
+      "type": "string",
+      "desc": "清洗规则版本（rules.json rule_version）",
+      "required": true
+    },
+    {
+      "field": "source_record_id",
+      "scope": "node,edge",
+      "type": "string",
+      "desc": "可定位的原始记录键，如 ratings.dat:12345（1-based 行号）",
+      "required": true
+    },
+    {
+      "field": "train_cutoff",
+      "scope": "node,edge",
+      "type": "int",
+      "desc": "训练期截止 epoch（rules.json time.T1_epoch）",
+      "required": true
+    },
+    {
+      "field": "created_by",
+      "scope": "node,edge",
+      "type": "enum",
+      "desc": "来源类型 ['source_data', 'algorithm']；当前图谱全部为 source_data（迭代二结果不入图）",
+      "required": true
+    },
+    {
+      "field": "artifact_version",
+      "scope": "node,edge",
+      "type": "string",
+      "desc": "图谱版本（== graph_version）",
+      "required": true
+    },
+    {
+      "field": "algo_name",
+      "scope": "node,edge",
+      "type": "string",
+      "desc": "仅 created_by=algorithm 时必填",
+      "required": false
+    },
+    {
+      "field": "algo_version",
+      "scope": "node,edge",
+      "type": "string",
+      "desc": "仅 created_by=algorithm 时必填",
+      "required": false
+    },
+    {
+      "field": "algo_params",
+      "scope": "node,edge",
+      "type": "object",
+      "desc": "仅 created_by=algorithm 时必填（参数摘要）",
+      "required": false
+    },
+    {
+      "field": "gender",
+      "scope": "node:User",
+      "type": "string|int|list",
+      "desc": "User 属性",
+      "required": false
+    },
+    {
+      "field": "age",
+      "scope": "node:User",
+      "type": "string|int|list",
+      "desc": "User 属性",
+      "required": false
+    },
+    {
+      "field": "occupation",
+      "scope": "node:User",
+      "type": "string|int|list",
+      "desc": "User 属性",
+      "required": false
+    },
+    {
+      "field": "zipcode",
+      "scope": "node:User",
+      "type": "string|int|list",
+      "desc": "User 属性",
+      "required": false
+    },
+    {
+      "field": "title",
+      "scope": "node:Movie",
+      "type": "string|int|list",
+      "desc": "Movie 属性",
+      "required": false
+    },
+    {
+      "field": "year",
+      "scope": "node:Movie",
+      "type": "string|int|list",
+      "desc": "Movie 属性",
+      "required": false
+    },
+    {
+      "field": "genres",
+      "scope": "node:Movie",
+      "type": "string|int|list",
+      "desc": "Movie 属性",
+      "required": false
+    },
+    {
+      "field": "rating",
+      "scope": "edge:RATED",
+      "type": "int",
+      "desc": "评分值，域 [1,5]",
+      "required": true
+    },
+    {
+      "field": "timestamp",
+      "scope": "edge:RATED",
+      "type": "int",
+      "desc": "评分事件时间（epoch 秒），必须 <= train_cutoff",
+      "required": true
+    }
+  ],
+  "notes": [
+    "关系名统一为 HAS_GENRE；BELONGS_TO 是作业七的旧称，仅作别名记录，不写入图谱。",
+    "Genre 必须是独立节点：Wide & Deep 用它作物品侧稀疏特征，KGAT 用它构造高阶路径。",
+    "Movie.genres 保留为属性（多值列表）以便展示与基于内容的证据构造，与 HAS_GENRE 边双保存。",
+    "RATED 只包含训练期（timestamp <= T1）记录；验证期/测试期评分不建边。",
+    "迭代二（画像/聚类/降维）结果不入图，仅在图谱 manifest 登记版本号并在推荐服务运行时联查。",
+    "人口学属性（gender/age/occupation/zipcode）来自 MovieLens 数据集本身，未经独立核验，仅可作为展示/分群参考，不得当作真实人口统计事实。"
+  ]
+}

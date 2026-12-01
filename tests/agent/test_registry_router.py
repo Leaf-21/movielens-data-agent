@@ -38,6 +38,9 @@ class TestRegistry(unittest.TestCase):
                          ['cart', 'gnb'])
         self.assertEqual(registry.algorithm_names('dimensionality_reduction'),
                          ['pca', 'tsne'])
+        self.assertEqual(registry.algorithm_names('recommendation'),
+                         ['kgat', 'wide_deep'])
+        self.assertEqual(registry.algorithm_names('graph'), [])
 
     def test_tool_naming_convention(self):
         self.assertEqual(registry.tool_name('clustering', 'kmeans'),
@@ -46,14 +49,18 @@ class TestRegistry(unittest.TestCase):
                          ['clustering_dbscan', 'clustering_kmeans',
                           'classification_cart', 'classification_gnb',
                           'dimensionality_reduction_pca',
-                          'dimensionality_reduction_tsne'])
+                          'dimensionality_reduction_tsne',
+                          'recommendation_kgat',
+                          'recommendation_wide_deep'])
 
     def test_require_registered(self):
         entry = registry.require('clustering', 'kmeans')
         self.assertEqual(entry['module'], 'clustering.kmeans_tool')
         self.assertTrue(os.path.exists(registry.module_file(entry)))
         for cat, algo in (('dimensionality_reduction', 'pca'),
-                          ('dimensionality_reduction', 'tsne')):
+                          ('dimensionality_reduction', 'tsne'),
+                          ('recommendation', 'wide_deep'),
+                          ('recommendation', 'kgat')):
             e = registry.require(cat, algo)
             self.assertTrue(os.path.exists(registry.module_file(e)))
 

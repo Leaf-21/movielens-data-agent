@@ -112,6 +112,59 @@
         "selection_rule": "样板参数取 van der Maaten & Hinton (2008) 推荐范围（perplexity 5–50，本数据量取 30）；perplexity 必须满足 3*perplexity < 样本数；固定 random_state=42 保证同机可复现；信息保留以 kNN 一致率（相对参考）报告，不报告解释方差",
         "algorithm_source": "van der Maaten & Hinton, JMLR 2008；课程 PPT 章节/页码尚未核实"
       }
+    },
+    "graph": {
+      "_note": "知识图谱工具使用 agent/tools/knowledge_graph/ 下的独立 CLI，不通过迭代二分析调度器执行。"
+    },
+    "recommendation": {
+      "wide_deep": {
+        "module": "recommendation.wide_deep_tool",
+        "entry": "run",
+        "artifact": "agent/artifacts/recommendation/wide_deep.pt",
+        "algorithm_version": "1.0.0",
+        "algorithm_source": "Wide & Deep for Recommender Systems 课程课件，§3.1–§3.4，PDF p.2–p.4",
+        "parameters": {
+          "embedding_dim": 16,
+          "hidden_dims": [64, 32],
+          "dropout": 0.1,
+          "learning_rate": 0.005,
+          "weight_decay": 0.0001,
+          "batch_size": 1024,
+          "epochs": 2,
+          "seed": 42,
+          "min_train_ratings": 10,
+          "max_evidence": 3
+        },
+        "allowed_parameters": {
+          "min_train_ratings": [1, 100],
+          "max_evidence": [1, 10]
+        },
+        "timeout_s": 1800
+      },
+      "kgat": {
+        "module": "recommendation.kgat_tool",
+        "entry": "run",
+        "artifact": "agent/artifacts/recommendation/kgat.pt",
+        "algorithm_version": "1.0.0",
+        "algorithm_source": "KGAT 课程课件，§2–§3.4，PDF p.2–p.7",
+        "parameters": {
+          "embedding_dim": 32,
+          "dropout": 0.1,
+          "learning_rate": 0.001,
+          "l2": 0.00001,
+          "batch_size": 512,
+          "epochs": 2,
+          "history_size": 16,
+          "seed": 42,
+          "min_train_ratings": 10,
+          "max_evidence": 3
+        },
+        "allowed_parameters": {
+          "min_train_ratings": [1, 100],
+          "max_evidence": [1, 10]
+        },
+        "timeout_s": 1800
+      }
     }
   },
 
@@ -129,6 +182,7 @@
   "artifacts": {
     "profiles_dir": "agent/artifacts/profiles",
     "clusters_dir": "agent/artifacts/clustering",
+    "recommendation_dir": "agent/artifacts/recommendation",
     "report_dir": "reports/analysis"
   },
 

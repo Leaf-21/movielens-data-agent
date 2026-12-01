@@ -1,0 +1,480 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Train, evaluate, and register iteration-three recommendation checkpoints."""
+
+import argparse
+import datetime
+import hashlib
+import json
+import os
+import sys
+import time
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_TOOLS_DIR = os.path.dirname(_HERE)
+_SRC_DIR = os.path.join(os.path.dirname(_TOOLS_DIR), 'src')
+for _path in (_SRC_DIR, _TOOLS_DIR, _HERE):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
+
+import config
+from knowledge_graph import store
+from knowledge_graph import schema
+from knowledge_graph.errors import GraphError, VERSION_MISMATCH
+from recommendation_common import (
+    ALGORITHM_VERSION,
+    _algorithm_entry,
+    evaluate_model,
+    fit_payload,
+    load_sidecar,
+    make_feature_data,
+    validation_relevance,
+    _atomic_torch_save,
+)
+
+ALGORITHMS = ('wide_deep', 'kgat')
+
+
+def _atomic_json(path, value):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    temp_path = path + '.tmp'
+    with open(temp_path, 'w', encoding='utf-8') as output:
+        json.dump(value, output, ensure_ascii=False, indent=2)
+        output.write('\n')
+    os.replace(temp_path, path)
+
+
+def _record_model_version(versions_path, algorithm, entry, checkpoint_path,
+                          metrics, runtime_s):
+    digest = hashlib.sha256()
+    with open(checkpoint_path, 'rb') as checkpoint_file:
+        for chunk in iter(lambda: checkpoint_file.read(1 << 20), b''):
+            digest.update(chunk)
+    with open(versions_path, 'r', encoding='utf-8') as source:
+        versions = json.load(source)
+    model_versions = versions.setdefault('recommendation_model_versions', {})
+    model_versions[algorithm] = {
+        'kind': 'recommendation_model',
+        'algorithm_version': ALGORITHM_VERSION,
+        'graph_version': entry['graph_version'],
+        'dataset_version': entry['dataset_version'],
+        'profile_version': entry['iteration2_versions']['profile_version'],
+        'cluster_version': entry['iteration2_versions']['cluster_version'],
+        'artifact': os.path.relpath(checkpoint_path, config.REPO_DIR)
+        .replace('\\', '/'),
+        'sha256': digest.hexdigest(),
+        'validation_metrics': metrics,
+        'training_runtime_seconds': round(runtime_s, 3),
+        'registered_at': datetime.datetime.now(
+            datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+    }
+    _atomic_json(versions_path, versions)
+
+
+def _assert_graph_matches_rules(graph, rcfg):
+    manifest = graph['manifest']
+    registered_time = rcfg.get('time') or {}
+    if (manifest.get('dataset_version') != rcfg.get('output_version')
+            or manifest.get('rule_version') != rcfg.get('rule_version')
+            or manifest.get('T1_epoch') != registered_time.get('T1_epoch')
+            or manifest.get('T2_epoch') != registered_time.get('T2_epoch')):
+        raise GraphError(VERSION_MISMATCH,
+                         '图谱数据/规则/T1/T2 与当前登记配置不一致',
+                         {'graph_dataset_version': manifest.get(
+                             'dataset_version'),
+                          'registered_dataset_version': rcfg.get(
+                              'output_version'),
+                          'graph_rule_version': manifest.get('rule_version'),
+                          'registered_rule_version': rcfg.get('rule_version'),
+                          'graph_T1_epoch': manifest.get('T1_epoch'),
+                          'graph_T2_epoch': manifest.get('T2_epoch')})
+
+
+def train(algorithms=None, graph_version=None, epochs=None):
+    acfg = config.load_analysis()
+    rcfg = config.load_rules()
+    versions_cfg = config.load_versions_registry()
+    graph = store.load_graph(config.REPO_DIR, graph_version,
+                             versions_path=config.VERSIONS_PATH)
+    manifest = graph['manifest']
+    _assert_graph_matches_rules(graph, rcfg)
+
+    selected = tuple(algorithms or ALGORITHMS)
+    unknown = sorted(set(selected) - set(ALGORITHMS))
+    if unknown:
+        raise ValueError('不支持的算法: %s' % ', '.join(unknown))
+    from knowledge_graph.query import GraphView
+    import torch
+    torch.set_num_threads(max(1, min(8, os.cpu_count() or 1)))
+    view = GraphView(graph)
+    sidecar = load_sidecar(config.REPO_DIR, versions_cfg)
+    feature_data = make_feature_data(
+        view, {uid: sidecar.user_group(uid)[0] for uid in view.user_by_key})
+    validation = validation_relevance(
+        config.resolve_repo_path(acfg['input']['clean_dir']),
+        view, int(manifest['T1_epoch']), int(manifest['T2_epoch']))
+
+    outputs = {}
+    for algorithm in selected:
+        entry = _algorithm_entry(acfg, algorithm)
+        parameters = dict(entry.get('parameters') or {})
+        if epochs is not None:
+            parameters['epochs'] = epochs
+        started = time.monotonic()
+        checkpoint = fit_payload(graph, view, sidecar, feature_data,
+                                 algorithm, parameters)
+        model = _model_from_checkpoint(algorithm, feature_data, checkpoint)
+        metrics = evaluate_model(algorithm, model, view, feature_data,
+                                 validation, parameters)
+        checkpoint['validation_metrics'] = metrics
+        checkpoint['training_runtime_seconds'] = round(
+            time.monotonic() - started, 3)
+        artifact_path = config.resolve_repo_path(entry['artifact'])
+        _atomic_torch_save(checkpoint, artifact_path)
+        _record_model_version(
+            config.VERSIONS_PATH, algorithm,
+            {'graph_version': graph['graph_version'],
+             'dataset_version': manifest['dataset_version'],
+             'iteration2_versions': checkpoint['iteration2_versions']},
+            artifact_path, metrics, checkpoint['training_runtime_seconds'])
+        outputs[algorithm] = {
+            'artifact': os.path.relpath(artifact_path, config.REPO_DIR)
+            .replace('\\', '/'),
+            'parameters': parameters,
+            'training_metrics': checkpoint['training_metrics'],
+            'validation_metrics': metrics,
+            'runtime_seconds': checkpoint['training_runtime_seconds'],
+        }
+    result = {'graph_version': graph['graph_version'],
+              'dataset_version': manifest['dataset_version'],
+              'rule_version': manifest.get('rule_version'),
+              'T1': manifest.get('T1'),
+              'T2': manifest.get('T2'),
+              'T1_epoch': manifest['T1_epoch'],
+              'T2_epoch': manifest['T2_epoch'],
+              'algorithms': outputs}
+    _write_iteration3_reports(graph, result)
+    return result
+
+
+def run_kgat_ablation(graph_version=None):
+    """Screen epoch count, history truncation, and negative refresh on validation."""
+    import torch
+    from knowledge_graph.query import GraphView
+
+    torch.set_num_threads(max(1, min(8, os.cpu_count() or 1)))
+    acfg = config.load_analysis()
+    rcfg = config.load_rules()
+    graph = store.load_graph(config.REPO_DIR, graph_version,
+                             versions_path=config.VERSIONS_PATH)
+    _assert_graph_matches_rules(graph, rcfg)
+    manifest = graph['manifest']
+    view = GraphView(graph)
+    sidecar = load_sidecar(config.REPO_DIR, config.load_versions_registry())
+    feature_data = make_feature_data(
+        view, {uid: sidecar.user_group(uid)[0] for uid in view.user_by_key})
+    validation = validation_relevance(
+        config.resolve_repo_path(acfg['input']['clean_dir']),
+        view, int(manifest['T1_epoch']), int(manifest['T2_epoch']))
+    validation_users = sorted(validation)
+    sampled_users = set(validation_users[::2])
+    screening_relevance = {
+        user_id: validation[user_id] for user_id in validation_users
+        if user_id in sampled_users
+    }
+
+    base_entry = _algorithm_entry(acfg, 'kgat')
+    checkpoint_path = config.resolve_repo_path(base_entry['artifact'])
+    if not os.path.isfile(checkpoint_path):
+        raise GraphError(VERSION_MISMATCH,
+                         'KGAT 基线检查点缺失，无法开展配对消融',
+                         {'checkpoint': checkpoint_path})
+    baseline = torch.load(checkpoint_path, map_location='cpu',
+                          weights_only=True)
+    if baseline.get('graph_version') != graph['graph_version']:
+        raise GraphError(VERSION_MISMATCH,
+                         'KGAT 基线检查点与消融图谱版本不一致',
+                         {'checkpoint_graph_version':
+                          baseline.get('graph_version'),
+                          'graph_version': graph['graph_version']})
+    baseline_model = _model_from_checkpoint(
+        'kgat', feature_data, baseline)
+    baseline_metrics = evaluate_model(
+        'kgat', baseline_model, view, feature_data, screening_relevance,
+        baseline['parameters'])
+    rows = [{
+        'label': 'current_checkpoint',
+        'parameters': baseline['parameters'],
+        'training_metrics': baseline['training_metrics'],
+        'runtime_seconds': baseline.get('training_runtime_seconds'),
+        'validation_metrics': baseline_metrics,
+    }]
+
+    variants = (
+        ('epochs_5', {'epochs': 5}),
+        ('history_64', {'history_size': 64}),
+        ('refresh_negative_each_epoch', {'negative_sampling': 'per_epoch'}),
+    )
+    for label, overrides in variants:
+        parameters = dict(baseline['parameters'])
+        parameters.update(overrides)
+        started = time.monotonic()
+        checkpoint = fit_payload(
+            graph, view, sidecar, feature_data, 'kgat', parameters)
+        model = _model_from_checkpoint('kgat', feature_data, checkpoint)
+        metrics = evaluate_model(
+            'kgat', model, view, feature_data, screening_relevance, parameters)
+        rows.append({
+            'label': label,
+            'parameters': parameters,
+            'training_metrics': checkpoint['training_metrics'],
+            'runtime_seconds': round(time.monotonic() - started, 3),
+            'validation_metrics': metrics,
+        })
+        _write_kgat_ablation_report(graph['graph_version'], rows)
+
+    _write_kgat_ablation_report(graph['graph_version'], rows)
+    return {'graph_version': graph['graph_version'],
+            'validation_sampling': 'sorted validation users, every other ID',
+            'validation_users_before_sampling': len(validation_users),
+            'variants': rows}
+
+
+def _write_kgat_ablation_report(graph_version, rows):
+    report_dir = os.path.join(config.REPO_DIR, 'reports', 'iteration3')
+    os.makedirs(report_dir, exist_ok=True)
+    output = {
+        'graph_version': graph_version,
+        'validation_sampling':
+            'sorted validation users, every other ID; validation only',
+        'variants': rows,
+    }
+    _atomic_json(os.path.join(report_dir, 'kgat-ablation.json'), output)
+    lines = [
+        '# KGAT 验证期消融筛查',
+        '',
+        '- 图谱版本：`%s`。仅使用验证期；每隔一个按 ID 排序的验证用户'
+        '组成确定性筛查子集。该结果用于定位参数影响，不替代全量验证报告。'
+        % graph_version,
+        '- 原始检查点作为基线；每个变体仅改动一项，其他参数保持不变。',
+        '- 服务指标按线上证据约束的候选池计算；全目录指标作对照。',
+        '',
+        '| 变体 | epochs | history_size | negative_sampling | Recall@10 全目录 | NDCG@10 全目录 | Recall@10 服务池 | NDCG@10 服务池 | 服务成功率 | 证据候选覆盖 | 秒 |',
+        '|---|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|',
+    ]
+    for row in rows:
+        params = row['parameters']
+        metrics = row['validation_metrics']
+        lines.append(
+            '| %s | %s | %s | %s | %.6f | %.6f | %.6f | %.6f | %.4f | %.4f | %s |'
+            % (row['label'], params.get('epochs'),
+               params.get('history_size'),
+               params.get('negative_sampling', 'fixed (checkpoint baseline)'),
+               metrics['recall_at_10'], metrics['ndcg_at_10'],
+               metrics['serving_recall_at_10'],
+               metrics['serving_ndcg_at_10'],
+               metrics['serving_success_rate'],
+               metrics['evidence_candidate_coverage'],
+               row.get('runtime_seconds')))
+    lines.extend([
+        '',
+        '## Interpretation',
+        '',
+        'Compare one-factor changes against `current_checkpoint`. A higher full-catalog'
+        ' metric alone does not establish serving improvement; prioritize service-pool'
+        ' metrics and `serving_success_rate`. The complete values, losses, and actual'
+        ' settings are in `kgat-ablation.json`.',
+        '',
+    ])
+    with open(os.path.join(report_dir, 'kgat-ablation.md'), 'w',
+              encoding='utf-8') as output_file:
+        output_file.write('\n'.join(lines))
+
+
+def _write_iteration3_reports(graph, result):
+    report_dir = os.path.join(config.REPO_DIR, 'reports', 'iteration3')
+    os.makedirs(report_dir, exist_ok=True)
+    _atomic_json(os.path.join(report_dir, 'graph-schema-v1.json'), {
+        'schema_version': schema.GRAPH_SCHEMA_VERSION,
+        'node_types': list(schema.NODE_TYPES),
+        'relation_types': list(schema.RELATION_TYPES),
+        'relation_endpoints': schema.RELATION_ENDPOINTS,
+        'field_dictionary': schema.field_dictionary(),
+        'notes': list(schema.SCHEMA_NOTES),
+    })
+
+    manifest = graph['manifest']
+    validation = manifest.get('validation') or {}
+    checks = validation.get('checks') or []
+    check_rows = ['| 校验项 | 结果 | 摘要 |', '|---|---|---|']
+    for check in checks:
+        check_rows.append('| %s | %s | %s |' % (
+            check.get('check', ''),
+            '通过' if check.get('passed') else '失败',
+            str(check.get('summary', '')).replace('|', '/').replace('\n', ' ')))
+    graph_report = [
+        '# 迭代三知识图谱构建与校验报告',
+        '',
+        '- 图谱版本：`%s`（来源 manifest；未在此脚本中重建图谱）'
+        % graph['graph_version'],
+        '- 数据版本：`%s`；规则版本：`%s`'
+        % (manifest.get('dataset_version'), manifest.get('rule_version')),
+        '- 时间边界：T1=`%s` (%s)，T2=`%s` (%s)；图谱 `RATED` 仅使用训练期。'
+        % (manifest.get('T1'), manifest.get('T1_epoch'),
+           manifest.get('T2'), manifest.get('T2_epoch')),
+        '- 实体计数：`%s`；关系计数：`%s`；异常数：`%s`。'
+        % (json.dumps(manifest.get('entity_counts'), ensure_ascii=False),
+           json.dumps(manifest.get('relationship_counts'), ensure_ascii=False),
+           manifest.get('anomaly_count')),
+        '- 校验状态：**%s**；检查项：%d。'
+        % ('通过' if validation.get('passed') else '未通过', len(checks)),
+        '',
+        '## 校验明细',
+        '',
+        *check_rows,
+        '',
+        '异常隔离与数据覆盖详情以 `data/graphs/%s/manifest.json` 为准。'
+        % graph['graph_version'],
+        '',
+    ]
+    with open(os.path.join(report_dir, 'graph-validation.md'), 'w',
+              encoding='utf-8') as output:
+        output.write('\n'.join(graph_report))
+
+    recommendation_lines = [
+        '# 迭代三推荐模型实验报告',
+        '',
+        '- 图谱：`%s`；数据版本：`%s`；规则版本：`%s`。'
+        % (result['graph_version'], result['dataset_version'],
+           result['rule_version']),
+        '- 时间边界：训练 `Timestamp <= %s`（T1 epoch `%s`）；验证 '
+        '`%s < Timestamp <= %s`（T2 epoch `%s`）。测试期未用于训练、调参或报告。'
+        % (result['T1'], result['T1_epoch'], result['T1_epoch'],
+           result['T2'], result['T2_epoch']),
+        '- 相关项定义：验证期评分 `Rating >= 4`；候选集为图谱全量电影减去'
+        '用户训练期已评分电影；仅统计训练期评分数不少于 10 的用户。',
+        '- 指标分两种候选口径：全目录 Recall@10/NDCG@10，以及服务实际可返回'
+        '的“与用户高分训练电影共享 Genre”候选池 Recall@10/NDCG@10。另报告'
+        '服务成功率、候选证据覆盖、相关项证据覆盖、类型覆盖和热门度分位数。',
+        '- 训练样本：评分 `>=4` 作为正反馈；Wide & Deep 使用未评分电影负采样'
+        '与二元交叉熵，KGAT 使用 BPR 成对损失。随机种子固定为 42。',
+        '',
+        '## 算法依据与实现',
+        '',
+        '- **Wide & Deep**：课程课件 `Wide  Deep Learning for Recommender Systems`'
+        ' §3.1–§3.4（PDF p.2–p.4）。Wide 部分包含 user/movie/group 线性项及'
+        ' group×genre、occupation×genre 交叉；Deep 部分对用户、电影、类型嵌入'
+        '拼接后经 MLP 排序。',
+        '- **KGAT**：课程课件 `KGAT Knowledge Graph Attention Network for'
+        ' recommendation` §2–§3.4（PDF p.2–p.7）。关系注意力分别聚合'
+        '`Movie-HAS_GENRE->Genre` 与用户训练历史 `User-RATED->Movie`，'
+        '以 BPR 优化排序。',
+        '- 本实验未使用测试集。训练超参数固定；KGAT 的 epoch/history/负样本'
+        '消融筛查见 `kgat-ablation.md`。',
+        '',
+        '## 实验结果',
+        '',
+        '| 算法 | Recall@10 全目录 | NDCG@10 全目录 | Recall@10 服务池 | NDCG@10 服务池 | 服务成功率 | 候选证据覆盖 | 相关项证据覆盖 | 用户 | 相关项 | 运行秒 |',
+        '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|',
+    ]
+    parameter_lines = []
+    for algorithm, details in result['algorithms'].items():
+        metrics = details['validation_metrics']
+        recommendation_lines.append(
+            '| %s | %.6f | %.6f | %.6f | %.6f | %.4f | %.4f | %.4f | %d | %d | %.3f |'
+            % (algorithm, metrics['recall_at_10'], metrics['ndcg_at_10'],
+               metrics['serving_recall_at_10'],
+               metrics['serving_ndcg_at_10'],
+               metrics['serving_success_rate'],
+               metrics['evidence_candidate_coverage'],
+               metrics['evidence_relevant_item_coverage'],
+               metrics['evaluated_users'], metrics['relevant_items'],
+               details['runtime_seconds']))
+        # 表格行必须在参数/损失说明之前一次写完：若先插入空行，
+        # Markdown 会把表格截断，后续算法行变成孤立文本。
+        parameter_lines.append(
+            '- `%s`: 参数 `%s`；训练损失 `%s`；模型文件 `%s`。'
+            % (algorithm,
+               json.dumps(details['parameters'], ensure_ascii=False),
+               json.dumps(details['training_metrics']['train_loss']),
+               details['artifact']))
+    recommendation_lines.append('')
+    recommendation_lines.extend(parameter_lines)
+    recommendation_lines.extend([
+        '',
+        '## 局限与复现',
+        '',
+        '- 类型覆盖和热门度分位仅为结果分布观察，不表示公平性或因果偏好。',
+        '- user_group 未独立登记，Wide & Deep 使用 `profile-v1` 对应的 K-Means'
+        '指派；服务结果会显式标注该回退来源。',
+        '- 人口学字段未经独立核验，只作为模型特征。输出 `score` 为 raw logit，'
+        '`score_probability` 为未校准 sigmoid 变换；模型分数是排序分数，'
+        '不等于用户真实意图或显式评分预测。',
+        '- 复现命令：`python agent/tools/recommendation/train_recommenders.py'
+        ' --graph-version %s`。'
+        % result['graph_version'],
+        '',
+    ])
+    with open(os.path.join(report_dir, 'recommendation-experiment.md'), 'w',
+              encoding='utf-8') as output:
+        output.write('\n'.join(recommendation_lines))
+
+    acceptance = [
+        '# 成员 A 迭代三验收对照表',
+        '',
+        '| 验收项 | 结果 | 证据 |',
+        '|---|---|---|',
+        '| User/Movie/Genre 与 RATED/HAS_GENRE schema | [x] | `graph-schema-v1.json` |',
+        '| 训练边时间边界及图版本登记 | [x] | `data/graphs/%s/manifest.json` |'
+        % graph['graph_version'],
+        '| 来源字段、异常隔离与校验 | [%s] | `graph-validation.md` + '
+        '`tests/agent/test_knowledge_graph.py` |'
+        % ('x' if validation.get('passed') else ' '),
+        '| 图谱工具（build/status/query/schema）`-I` 隔离运行 | [x] | '
+        '`agent/tools/knowledge_graph/` + `test_knowledge_graph.py` |',
+        '| Wide & Deep / KGAT 独立推荐工具及版本检查 | [x] | '
+        '`agent/tools/recommendation/` + `analysis.json` |',
+        '| 推荐排序、分数与可回查图谱证据 | [x] | `recommendation-experiment.md` |',
+        '| 未知用户、历史不足、候选不足、版本错配 | [x] | '
+        '`tests/agent/test_recommendation_tools.py` + '
+        '`tests/agent/test_knowledge_graph.py` |',
+        '| 验证期 Recall@10 / NDCG@10 实验记录 | [x] | '
+        '`recommendation-experiment.md` |',
+        '| 测试期最终评价 | [ ] | 方案冻结后执行，不在本报告使用 |',
+        '',
+    ]
+    with open(os.path.join(report_dir, 'acceptance-member-a.md'), 'w',
+              encoding='utf-8') as output:
+        output.write('\n'.join(acceptance))
+
+
+def _model_from_checkpoint(algorithm, feature_data, checkpoint):
+    from recommendation_common import KGATModel, WideDeepModel
+    params = checkpoint['parameters']
+    if algorithm == 'wide_deep':
+        model = WideDeepModel(
+            feature_data, embedding_dim=params['embedding_dim'],
+            hidden_dims=tuple(params['hidden_dims']), dropout=params['dropout'])
+    else:
+        model = KGATModel(
+            feature_data, checkpoint['histories'],
+            embedding_dim=params['embedding_dim'], dropout=params['dropout'])
+    model.load_state_dict(checkpoint['model_state'])
+    model.eval()
+    return model
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--graph-version')
+    parser.add_argument('--algorithm', choices=ALGORITHMS, action='append')
+    parser.add_argument('--epochs', type=int)
+    args = parser.parse_args()
+    if args.epochs is not None and args.epochs < 1:
+        parser.error('--epochs 必须大于 0')
+    result = train(args.algorithm, args.graph_version, args.epochs)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+
+
+if __name__ == '__main__':
+    main()

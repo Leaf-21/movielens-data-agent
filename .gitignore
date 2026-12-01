@@ -32,6 +32,18 @@ venv/
 # Agent 运行产物（任务状态/结果快照，不入库）
 agent/runtime/
 
+# 迭代三知识图谱产物：全量图 edges.jsonl 约 277 MB，超出 GitHub 单文件限制，
+# 且可由 graph_build.py 从 hadoop/output/clean/ 确定性重建（manifest 内含
+# 输入文件 sha256 与版本号）。入库 manifest.json（版本溯源证据，约 13 KB），
+# 大文件 nodes/edges 不入库。
+# 复现：python agent/tools/knowledge_graph/graph_build.py --request req.json
+data/graphs/**/edges.jsonl
+data/graphs/**/nodes.jsonl
+
+# 迭代三课程课件与作业材料（体积大、含课程版权材料，不入库）
+docs/迭代三/分工/keJian/
+docs/迭代三/分工/homework*/
+
 # 迭代二模型产物：随仓库提交（当前约 280 KB），便于成员 clone 后直接 predict。
 # 若将来模型体积显著增大，改为外部归档并在 reports/classification/model-registry.json
 # 登记获取方式。

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-迭代二六工具统一注册表（成员B搭框架，成员A/C按同名约定落位）
+迭代二分析工具与迭代三推荐工具统一注册表
 
 单一真源是 agent/config/analysis.json 的 algorithms 段：
   · 某类别下有登记条目（module/entry/parameters）-> 已实现；
@@ -10,7 +10,9 @@
 成员A（分类）/成员C（降维）的工具合入后，只需：
   1. 把模块放到 analysis.json 登记的 module 路径（如 classification.xxx_tool）
   2. 在 algorithms.<类别> 下登记同名条目（module/entry/parameters/...）
-本注册表即自动生效，接口与错误语义不变。
+本注册表即自动生效，接口与错误语义不变。知识图谱 CLI 保持独立类别，
+避免将 graph_build/status 误作迭代二分析算法；推荐算法按同一 module/entry
+约定注册。
 
 工具模块契约（六个工具同构）：
   run(payload: dict, acfg=None, rcfg=None) -> 统一信封 dict；失败抛 AnalysisError。
@@ -21,8 +23,8 @@
   numpy/sklearn 原本不可见，2026-10-21 修复），并统一注入 ML_CLEAN_DIR 指向
   analysis.json 登记的清洗快照（聚类与分类/降维此前默认路径不同，已在 runner 统一）。
   结论：工具的第三方依赖无论装在系统目录还是用户目录都可用。
-命名约定（接口扩展规范 §七）：clustering_<algorithm> / classification_<algorithm> /
-dimensionality_reduction_<algorithm>。
+命名约定：clustering_<algorithm> / classification_<algorithm> /
+dimensionality_reduction_<algorithm> / recommendation_<algorithm>。
 """
 
 import os
@@ -37,12 +39,15 @@ for _p in (_SRC_DIR, _TOOLS_DIR, os.path.join(_TOOLS_DIR, 'clustering')):
 import config  # noqa: E402
 from common import AnalysisError, MODEL_NOT_FOUND  # noqa: E402
 
-CATEGORIES = ('clustering', 'classification', 'dimensionality_reduction')
+CATEGORIES = ('clustering', 'classification', 'dimensionality_reduction',
+              'graph', 'recommendation')
 
 # URL 段 <-> 内部类别名（接口扩展规范 §2.2 路径用连字符）
 CATEGORY_SLUGS = {'clustering': 'clustering',
                   'classification': 'classification',
-                  'dimensionality-reduction': 'dimensionality_reduction'}
+                  'dimensionality-reduction': 'dimensionality_reduction',
+                  'knowledge-graph': 'graph',
+                  'recommendation': 'recommendation'}
 
 
 def _node(category, acfg):
