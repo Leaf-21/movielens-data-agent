@@ -63,8 +63,34 @@
     }
   };
 
+  // 任务类别的展示名（侧栏导航、标题、示例芯片共用同一份）
+  const TASK_LABELS = {
+    cleaning: '数据清洗与质量评估',
+    classification: '评分分类预测',
+    clustering: '用户聚类',
+    dimensionality_reduction: '用户画像降维'
+  };
+
+  const TASK_SUBS = {
+    cleaning: 'Hadoop 执行清洗，并按五维给出清洗前后的质量对比',
+    classification: '预测用户是否会给某部电影打高分，并说明依据',
+    clustering: '按训练期观影偏好把用户划分成若干群体',
+    dimensionality_reduction: '把 27 维画像压到二维并画出散点图'
+  };
+
+  // 类目图标（内联 SVG，避免任何外部依赖）
+  const TASK_ICONS = {
+    cleaning: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/><path d="M10 11v5M14 11v5"/>',
+    classification: '<path d="M3 3v18h18"/><path d="m7 14 4-4 4 4 5-6"/>',
+    clustering: '<circle cx="7" cy="7" r="2.4"/><circle cx="17" cy="7" r="2.4"/><circle cx="7" cy="17" r="2.4"/><circle cx="17" cy="17" r="2.4"/>',
+    dimensionality_reduction: '<path d="M4 20V4M4 20h16"/><circle cx="9" cy="14" r="1.6"/><circle cx="14" cy="9" r="1.6"/><circle cx="18" cy="15" r="1.6"/>'
+  };
+
   // ---------- 初始化 ----------
   document.addEventListener('DOMContentLoaded', () => {
+    initTheme();
+    buildCategoryNav();
+
     // 默认示例提示，用户可直接点"开始执行"
     $('#prompt').value = DEFAULT_PROMPT.cleaning;
 
@@ -73,9 +99,44 @@
     $('#askBtn').addEventListener('click', ask);
     $('#askInput').addEventListener('keydown', e => { if (e.key === 'Enter') ask(); });
 
-    // 示例填充
-    document.querySelectorAll('.examples a[data-fill]').forEach(a => {
-      a.addEventListener('click', () => { $('#prompt').value = a.dataset.fill; });
+    // 输入框：Enter 发送、Shift+Enter 换行；随内容自动增高
+    const ta = $('#prompt');
+    ta.addEventListener('input', () => autoGrow(ta));
+    ta.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        submit();
+      }
+    });
+    autoGrow(ta);
+
+    // 示例填充：填完自动聚焦，省一次点击
+    document.querySelectorAll('[data-fill]').forEach(a => {
+      a.addEventListener('click', () => {
+        ta.value = a.dataset.fill;
+        autoGrow(ta);
+        ta.focus();
+        closeSidebar();
+      });
+    });
+
+    // 空状态里的类别芯片
+    document.querySelectorAll('[data-task]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        $('#taskType').value = btn.dataset.task;
+        updateTaskFields(false);
+        ta.focus();
+      });
+    });
+
+    // 主题 / 侧栏 / 新建任务
+    $('#themeToggle').addEventListener('click', toggleTheme);
+    $('#menuBtn').addEventListener('click', openSidebar);
+    $('#sidebarToggle').addEventListener('click', closeSidebar);
+    $('#sidebarScrim').addEventListener('click', closeSidebar);
+    $('#newTaskBtn').addEventListener('click', resetWorkspace);
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closeSidebar();
     });
 
     // 服务健康检查
@@ -83,13 +144,79 @@
     updateTaskFields(true);
   });
 
+  // ---------- 主题 ----------
+  function initTheme() {
+    let saved = null;
+    try { saved = localStorage.getItem('ml-theme'); } catch (_) { /* 隐私模式 */ }
+    const prefersLight = window.matchMedia
+      && window.matchMedia('(prefers-color-scheme: light)').matches;
+    document.documentElement.setAttribute(
+      'data-theme', saved || (prefersLight ? 'light' : 'dark'));
+  }
+
+  function toggleTheme() {
+    const cur = document.documentElement.getAttribute('data-theme');
+    const next = cur === 'light' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', next);
+    try { localStorage.setItem('ml-theme', next); } catch (_) { /* 忽略 */ }
+  }
+
+  // ---------- 侧栏 ----------
+  function buildCategoryNav() {
+    const nav = $('#categoryNav');
+    if (!nav) return;
+    nav.innerHTML = Object.keys(TASK_LABELS).map(k => `
+      <button type="button" class="nav-item" data-nav="${k}">
+        <span class="nav-ico"><svg viewBox="0 0 24 24" width="15" height="15" fill="none"
+          stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          ${TASK_ICONS[k] || ''}</svg></span>
+        <span class="nav-txt">${TASK_LABELS[k]}</span>
+      </button>`).join('');
+    nav.querySelectorAll('[data-nav]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        $('#taskType').value = btn.dataset.nav;
+        updateTaskFields(false);
+        closeSidebar();
+        $('#prompt').focus();
+      });
+    });
+  }
+
+  function syncNavActive() {
+    const cur = $('#taskType').value;
+    document.querySelectorAll('[data-nav]').forEach(b => {
+      b.classList.toggle('active', b.dataset.nav === cur);
+    });
+  }
+
+  function openSidebar() { $('#sidebar').classList.add('open'); }
+  function closeSidebar() { $('#sidebar').classList.remove('open'); }
+
+  // 输入框自动增高：先归零再按内容撑开，最多到 CSS 的 max-height
+  function autoGrow(el) {
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight, 168) + 'px';
+  }
+
   function updateTaskFields(isInit) {
-    const taskType = $('#taskType').value;
+    // 读取当前类别；若 select 尚未就绪（或被意外清空），回退到清洗，
+    // 避免标题出现"任务"这种无信息占位。
+    const taskType = $('#taskType').value || 'cleaning';
     const analysis = taskType !== 'cleaning';
     $('#analysisFields').classList.toggle('hidden', !analysis);
     $('#cleaningFields').classList.toggle('hidden', analysis);
     const movieField = $('#analysisMovieId').closest('label');
     movieField.classList.toggle('hidden', taskType !== 'classification');
+
+    // 顶栏标题 / 副标题 / 类型徽标 跟随当前类别
+    const title = $('#pageTitle');
+    const sub = $('#pageSub');
+    const hint = $('#taskTypeHint');
+    if (title) title.textContent = TASK_LABELS[taskType] || '任务';
+    if (sub) sub.textContent = TASK_SUBS[taskType] || '';
+    if (hint) hint.textContent = taskType === 'dimensionality_reduction'
+      ? 'dim_reduction' : taskType;
+    syncNavActive();
 
     // 提示词：仅当为空或仍是某个默认提示词时替换，避免覆盖用户手写内容
     const cur = $('#prompt').value.trim();
@@ -118,21 +245,22 @@
   // 未接入时显示"未接入"，不猜、不填默认模型名。
   function renderLlmState(h) {
     const el = $('#llmState');
+    const dot = $('#llmDot');
     if (!el) return;
     const info = (h && h.llm_name) || null;
     const name = info && info.name;
     if (name) {
       const label = info.label && info.label !== info.provider
         ? `${info.label}` : (info.provider || '');
-      el.textContent = label ? `大模型 ${name} · ${label}` : `大模型 ${name}`;
-      el.style.color = 'var(--up)';
+      el.textContent = label ? `${name} · ${label}` : `${name}`;
+      if (dot) dot.className = 'dot dot-llm ok';
       // 标签本身可能已带括号（如 "Ollama（本地）"），这里用破折号避免嵌套
       el.title = `当前接入的大模型：${name}`
         + (label ? ` — 服务商 ${label}` : '')
         + '\n用于理解请求、路由任务类别与解释分析结果。';
     } else {
       el.textContent = '大模型 未接入';
-      el.style.color = 'var(--muted)';
+      if (dot) dot.className = 'dot dot-llm';
       el.title = (h && h.llm && h.llm.reason)
         ? `未接入大模型：${h.llm.reason}\n系统按确定性模板路径运行，功能不受影响。`
         : '未配置大模型，系统按确定性模板路径运行，功能不受影响。';
@@ -140,16 +268,17 @@
   }
 
   async function checkHealth() {
+    const dot = $('#serviceDot');
     try {
       const h = await AgentApi.health();
       $('#serviceState').textContent = 'Agent 在线';
-      $('#serviceState').style.color = 'var(--up)';
       $('#serviceState').title = `规则版本 ${h.rule_version || '—'} · Hadoop ${h.hadoop_url || '—'}`;
+      if (dot) dot.className = 'dot ok';
       renderLlmState(h);
     } catch (e) {
       $('#serviceState').textContent = 'Agent 离线';
-      $('#serviceState').style.color = 'var(--down)';
       $('#serviceState').title = e.message || '';
+      if (dot) dot.className = 'dot bad';
       renderLlmState(null);
     }
   }
@@ -162,12 +291,21 @@
     const taskType = $('#taskType').value;
 
     resetPanels();
-    $('#submitBtn').disabled = true;
-    $('#submitBtn').innerHTML = '<span class="spinner"></span> 执行中';
+
+    // 把用户这句话作为一条消息流进对话区，并收起空状态
+    const userRow = $('#userMsgRow');
+    if (userRow) {
+      $('#userMsgText').textContent = prompt;
+      show(userRow);
+    }
+    hide($('#emptyState'));
+
+    setSubmitting(true);
     hide($('#taskPanel'));
     hide($('#resultPanel'));
     hide($('#analysisResultPanel'));
     show($('#statusPanel'));
+    scrollToBottom();
 
     try {
       let created;
@@ -385,9 +523,20 @@
     show(box);
   }
 
+  // 提交中/完成后恢复按钮：图标与文案都在 DOM 里，只切换显隐，
+  // 不用 innerHTML 重写（重写会把 SVG 图标一起冲掉）。
+  function setSubmitting(busy) {
+    const btn = $('#submitBtn');
+    if (!btn) return;
+    btn.disabled = busy;
+    const label = btn.querySelector('.send-label');
+    const spin = btn.querySelector('.spinner');
+    if (label) label.classList.toggle('hidden', busy);
+    if (spin) spin.classList.toggle('hidden', !busy);
+  }
+
   function finishSubmit() {
-    $('#submitBtn').disabled = false;
-    $('#submitBtn').textContent = '开始执行';
+    setSubmitting(false);
     checkHealth();
   }
 
@@ -396,6 +545,32 @@
     hide($('#errorBox'));
     hide($('#resultNote'));
     hide($('#analysisResultPanel'));
+  }
+
+  // 「新建任务」：清空上一轮结果，回到空状态
+  function resetWorkspace() {
+    stopPolling();
+    currentTaskId = null;
+    resetPanels();
+    hide($('#resultPanel'));
+    hide($('#statusPanel'));
+    hide($('#taskPanel'));
+    hide($('#chatPanel'));
+    hide($('#userMsgRow'));
+    hide($('#understandingBox'));
+    show($('#emptyState'));
+    setSubmitting(false);
+    closeSidebar();
+    const ta = $('#prompt');
+    ta.value = DEFAULT_PROMPT[$('#taskType').value] || '';
+    autoGrow(ta);
+    ta.focus();
+    $('#stream').scrollTop = 0;
+  }
+
+  function scrollToBottom() {
+    const s = $('#stream');
+    if (s) s.scrollTop = s.scrollHeight;
   }
 
   function escapeHtml(s) {
