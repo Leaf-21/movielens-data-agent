@@ -35,9 +35,9 @@
 | `tests/frontend/test_render.mjs` | 14 | 通过 | `node tests/frontend/test_render.mjs` |
 | `tests/frontend/test_render_contract.mjs` | 14 | 通过 | `node tests/frontend/test_render_contract.mjs` |
 | `tests/frontend/test_link_render.mjs` | 13 | 通过 | `node tests/frontend/test_link_render.mjs` |
-| `tests/frontend/test_graph_mining_render.mjs` | 11 | 通过 | `node tests/frontend/test_graph_mining_render.mjs` |
+| `tests/frontend/test_graph_mining_render.mjs` | 13 | 通过 | `node tests/frontend/test_graph_mining_render.mjs` |
 
-合计：**Python 82 用例 + Node 52 用例，全部通过**；`python tests/run_all.py --only frontend` → 52 用例 / 0 失败。
+合计：**Python 82 用例 + Node 54 用例，全部通过**；`python tests/run_all.py --only frontend` → 54 用例 / 0 失败。
 
 ## 4. 覆盖的关键行为
 
@@ -84,7 +84,7 @@
 ## 6. 结论
 
 - 成员C 负责的**链接分析工具、接入链路、图谱状态、链接分析与图挖掘两个结果区**：
-  测试证据完备，82 + 52 用例通过。
+  测试证据完备，82 + 54 用例通过。
 - **不能宣布"迭代三整体测试通过"**：推荐区与三类任务同版本端到端仍空；
   全量 agent 套件受沙箱限制未能复核。
 
