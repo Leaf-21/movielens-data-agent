@@ -274,12 +274,13 @@
     const taskType = $('#taskType').value || 'cleaning';
     const list = availableAlgorithms[taskType] || FALLBACK_ALGORITHMS[taskType] || [];
     const prev = sel.value;
-    sel.innerHTML = '<option value="">按登记算法运行（全部）</option>' +
-      list.map(a => `<option value="${a}">${a}</option>`).join('');
-    // 尽量保留用户之前的选择；若该算法在新类别下不可用，回退到默认。
+    // 下拉框只列出登记算法，不再提供"全部"选项：用户必须选一个具体算法。
+    sel.innerHTML = list.map(a => `<option value="${a}">${a}</option>`).join('');
+    // 尽量保留用户之前的选择；若该算法在新类别下不可用，回退到该类别默认算法，
+    // 再退到列表第一项（保证一定有选中值，不会出现空选择）。
     const d = DEFAULT_ANALYSIS[taskType] || {};
     const want = prev && list.includes(prev) ? prev : (d.algorithm || '');
-    sel.value = want && list.includes(want) ? want : '';
+    sel.value = want && list.includes(want) ? want : (list[0] || '');
   }
 
   // 展示「当前接入的大模型」。名字完全来自后端 /health 的真实配置，
