@@ -28,6 +28,7 @@ from recommendation_common import (
     fit_payload,
     load_sidecar,
     make_feature_data,
+    checkpoint_metadata,
     validation_relevance,
     _atomic_torch_save,
 )
@@ -197,6 +198,13 @@ def run_kgat_ablation(graph_version=None):
                          {'checkpoint_graph_version':
                           baseline.get('graph_version'),
                           'graph_version': graph['graph_version']})
+    current_sidecar_version = checkpoint_metadata(sidecar)
+    if baseline.get('iteration2_versions') != current_sidecar_version:
+        raise GraphError(VERSION_MISMATCH,
+                         'KGAT 基线检查点与画像/聚类侧车版本不一致',
+                         {'checkpoint_versions':
+                          baseline.get('iteration2_versions'),
+                          'current_versions': current_sidecar_version})
     baseline_model = _model_from_checkpoint(
         'kgat', feature_data, baseline)
     baseline_metrics = evaluate_model(
@@ -374,20 +382,22 @@ def _write_iteration3_reports(graph, result):
         '',
         '## 实验结果',
         '',
-        '| 算法 | Recall@10 全目录 | NDCG@10 全目录 | Recall@10 服务池 | NDCG@10 服务池 | 服务成功率 | 候选证据覆盖 | 相关项证据覆盖 | 用户 | 相关项 | 运行秒 |',
-        '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|',
+        '| 算法 | Recall@10 全目录 | NDCG@10 全目录 | Recall@10 服务池 | NDCG@10 服务池 | 服务成功率 | 候选证据覆盖 | 相关项证据覆盖 | 平均候选 logit 标准差 | sigmoid 饱和率 | 用户 | 相关项 | 运行秒 |',
+        '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|',
     ]
     parameter_lines = []
     for algorithm, details in result['algorithms'].items():
         metrics = details['validation_metrics']
         recommendation_lines.append(
-            '| %s | %.6f | %.6f | %.6f | %.6f | %.4f | %.4f | %.4f | %d | %d | %.3f |'
+            '| %s | %.6f | %.6f | %.6f | %.6f | %.4f | %.4f | %.4f | %.4f | %.4f | %d | %d | %.3f |'
             % (algorithm, metrics['recall_at_10'], metrics['ndcg_at_10'],
                metrics['serving_recall_at_10'],
                metrics['serving_ndcg_at_10'],
                metrics['serving_success_rate'],
                metrics['evidence_candidate_coverage'],
                metrics['evidence_relevant_item_coverage'],
+               metrics['mean_candidate_score_std'],
+               metrics['score_probability_saturation_rate'],
                metrics['evaluated_users'], metrics['relevant_items'],
                details['runtime_seconds']))
         # 表格行必须在参数/损失说明之前一次写完：若先插入空行，
@@ -410,6 +420,9 @@ def _write_iteration3_reports(graph, result):
         '- 人口学字段未经独立核验，只作为模型特征。输出 `score` 为 raw logit，'
         '`score_probability` 为未校准 sigmoid 变换；模型分数是排序分数，'
         '不等于用户真实意图或显式评分预测。',
+        '- `score_probability_saturation_rate` 统计完整候选池中 sigmoid 分数'
+        '达到 0.99999 的比例；排序和离线评估均直接使用 raw logit，'
+        '因此概率饱和不会打乱排名。',
         '- 复现命令：`python agent/tools/recommendation/train_recommenders.py'
         ' --graph-version %s`。'
         % result['graph_version'],
@@ -469,10 +482,15 @@ def main():
     parser.add_argument('--graph-version')
     parser.add_argument('--algorithm', choices=ALGORITHMS, action='append')
     parser.add_argument('--epochs', type=int)
+    parser.add_argument('--kgat-ablation', action='store_true',
+                        help='运行不覆盖模型工件的验证期 KGAT 消融筛查')
     args = parser.parse_args()
     if args.epochs is not None and args.epochs < 1:
         parser.error('--epochs 必须大于 0')
-    result = train(args.algorithm, args.graph_version, args.epochs)
+    if args.kgat_ablation and (args.algorithm or args.epochs is not None):
+        parser.error('--kgat-ablation 不能与 --algorithm/--epochs 同用')
+    result = (run_kgat_ablation(args.graph_version) if args.kgat_ablation
+              else train(args.algorithm, args.graph_version, args.epochs))
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 

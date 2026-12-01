@@ -379,5 +379,83 @@ class TestPublicApi(_EnvMixin, unittest.TestCase):
             self.assertIsNone(self.llm.classify_intent('随便'))
 
 
+class TestDisplayName(_EnvMixin, unittest.TestCase):
+    """前端「当前接入的大模型」展示名（/health.llm_name）。
+
+    红线：名字必须来自真实配置；未配置时必须是 None 且 enabled=False，
+    不能用服务商的建议默认模型名冒充"已接入"。
+    """
+
+    def setUp(self):
+        import llm
+        self.llm = llm
+
+    def test_concrete_model_from_env(self):
+        self.patch_env(ML_LLM_PROVIDER='qwen', ML_LLM_API_KEY='k-1234567890',
+                       ML_LLM_MODEL='qwen3.8-flash')
+        d = self.llm.display_name()
+        self.assertTrue(d['enabled'])
+        self.assertEqual(d['name'], 'qwen3.8-flash')
+        self.assertEqual(d['provider'], 'qwen')
+        self.assertEqual(d['label'], '通义千问')
+
+    def test_anthropic_label(self):
+        self.patch_env(ML_LLM_PROVIDER='anthropic',
+                       ANTHROPIC_API_KEY='sk-ant-abcdefghijklmnop')
+        d = self.llm.display_name()
+        self.assertTrue(d['enabled'])
+        self.assertEqual(d['label'], 'Anthropic')
+        self.assertEqual(d['name'], 'claude-opus-5')
+
+    def test_ollama_without_key(self):
+        """本地 Ollama 不要求密钥，也应正常显示。"""
+        self.patch_env(ML_LLM_PROVIDER='ollama', ML_LLM_MODEL='qwen2.5')
+        d = self.llm.display_name()
+        self.assertTrue(d['enabled'])
+        self.assertEqual(d['name'], 'qwen2.5')
+        self.assertEqual(d['label'], 'Ollama（本地）')
+
+    def test_unconfigured_yields_no_name(self):
+        """未配置凭据：不得返回任何模型名（否则前端会显示一个不存在的模型）。"""
+        self.patch_env()
+        d = self.llm.display_name()
+        self.assertFalse(d['enabled'])
+        self.assertIsNone(d['name'])
+        self.assertIsNone(d['provider'])
+
+    def test_dead_when_disabled_by_flag(self):
+        self.patch_env(ML_LLM_PROVIDER='qwen', ML_LLM_API_KEY='k-1234567890',
+                       ML_LLM_MODEL='qwen3.8-flash', ML_LLM_DISABLE='1')
+        d = self.llm.display_name()
+        self.assertFalse(d['enabled'])
+        self.assertIsNone(d['name'])
+        # 但配置本身仍然可查，便于排障
+        self.assertEqual(d['model'], 'qwen3.8-flash')
+
+    def test_unknown_provider_has_no_name(self):
+        self.patch_env(ML_LLM_PROVIDER='not-a-real-provider',
+                       ML_LLM_API_KEY='k-1234567890')
+        d = self.llm.display_name()
+        self.assertFalse(d['enabled'])
+        self.assertIsNone(d['name'])
+
+    def test_custom_gateway_keeps_model_name(self):
+        """自建 OpenAI 兼容网关：填了模型名就如实展示。"""
+        self.patch_env(ML_LLM_PROVIDER='openai', ML_LLM_API_KEY='k-1234567890',
+                       ML_LLM_BASE_URL='https://gw.example.com/v1',
+                       ML_LLM_MODEL='my-model-v1')
+        d = self.llm.display_name()
+        self.assertTrue(d['enabled'])
+        self.assertEqual(d['name'], 'my-model-v1')
+        self.assertEqual(d['label'], 'OpenAI')
+
+    def test_never_leaks_credential(self):
+        secret = 'sk-ant-SUPERSECRETVALUE0123456789'
+        self.patch_env(ML_LLM_PROVIDER='anthropic', ANTHROPIC_API_KEY=secret)
+        d = self.llm.display_name()
+        for v in d.values():
+            self.assertNotIn(secret, str(v))
+
+
 if __name__ == '__main__':
     unittest.main()

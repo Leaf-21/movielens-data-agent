@@ -520,6 +520,8 @@ def evaluate_model(algorithm, model, view, feature_data, relevant,
     ndcg_values = []
     serving_recall_values = []
     serving_ndcg_values = []
+    candidate_score_stds = []
+    serving_score_stds = []
     recommended_genres = set()
     serving_genres = set()
     popularity = {mid: len(view.movie_rated.get(mid, []))
@@ -537,6 +539,10 @@ def evaluate_model(algorithm, model, view, feature_data, relevant,
     total_supported_candidates = 0
     total_relevant_supported = 0
     serving_users = 0
+    score_count = 0
+    saturated_probability_count = 0
+    score_min = None
+    score_max = None
     k = 10
     for user_id in sorted(relevant):
         if (user_id not in view.user_by_key
@@ -558,6 +564,19 @@ def evaluate_model(algorithm, model, view, feature_data, relevant,
         total_relevant_supported += len(positives & supported_set)
         scorer = _score_wide_deep if algorithm == 'wide_deep' else _score_kgat
         scores = np.asarray(scorer(model, feature_data, user_id, candidates))
+        candidate_score_stds.append(float(scores.std()))
+        score_count += int(scores.size)
+        if scores.size:
+            local_min = float(scores.min())
+            local_max = float(scores.max())
+            score_min = local_min if score_min is None else min(score_min, local_min)
+            score_max = local_max if score_max is None else max(score_max, local_max)
+            saturated_probability_count += int(np.count_nonzero(
+                np.where(scores >= 0,
+                         1.0 / (1.0 + np.exp(-np.clip(scores, -80, 80))),
+                         np.exp(np.clip(scores, -80, 80))
+                         / (1.0 + np.exp(np.clip(scores, -80, 80))))
+                >= 0.99999))
         score_by_movie = dict(zip(candidates, scores.tolist()))
         top_movies = _top_movie_ids(candidates, scores, k)
         recall, ndcg = _ranking_metrics(top_movies, positives, len(candidates))
@@ -570,6 +589,8 @@ def evaluate_model(algorithm, model, view, feature_data, relevant,
             evidence_supported += int(movie_id in supported_set)
 
         supported_scores = [score_by_movie[mid] for mid in supported]
+        if supported_scores:
+            serving_score_stds.append(float(np.std(supported_scores)))
         serving_top = _top_movie_ids(supported, supported_scores, k)
         if len(supported) >= k:
             serving_recall, serving_ndcg = _ranking_metrics(
@@ -616,6 +637,14 @@ def evaluate_model(algorithm, model, view, feature_data, relevant,
             len(serving_genres) / float(max(len(view.genre_by_key), 1))),
         'serving_mean_train_popularity_percentile_at_10': (
             serving_popularity_sum / float(max(serving_users * k, 1))),
+        'mean_candidate_score_std': (
+            float(np.mean(candidate_score_stds)) if candidate_score_stds else 0.0),
+        'mean_serving_candidate_score_std': (
+            float(np.mean(serving_score_stds)) if serving_score_stds else 0.0),
+        'raw_score_min': score_min,
+        'raw_score_max': score_max,
+        'score_probability_saturation_rate': (
+            saturated_probability_count / float(max(score_count, 1))),
     }
 
 
@@ -742,6 +771,10 @@ def recommend(payload, algorithm, acfg=None, rcfg=None):
         'user_id': str(user_id),
         'user_group': group,
         'recommendations': recommendations,
+        'score_semantics': {
+            'score': 'raw model logit; used for ranking within this algorithm',
+            'score_probability': 'sigmoid(score), uncalibrated',
+        },
         'limitations': limitations,
     }
     return {

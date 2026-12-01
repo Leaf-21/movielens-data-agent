@@ -30,7 +30,7 @@ _TOOLS = os.path.dirname(_HERE)
 if _TOOLS not in sys.path:
     sys.path.insert(0, _TOOLS)
 
-from common import split as split_mod                              # noqa: E402
+from data_common import split as split_mod                              # noqa: E402
 from classification import common_features, schemas                # noqa: E402
 
 REPO_DIR = split_mod.REPO_DIR

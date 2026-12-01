@@ -40,7 +40,7 @@ _TOOLS_DIR = os.path.dirname(_HERE)
 if _TOOLS_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_DIR)
 
-from common import split as split_mod                       # noqa: E402
+from data_common import split as split_mod                       # noqa: E402
 from classification import predict, schemas                 # noqa: E402
 
 TASK_TYPE = 'classification'

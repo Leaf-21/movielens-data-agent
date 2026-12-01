@@ -227,6 +227,20 @@ class TestAgentApi(unittest.TestCase):
         self.assertEqual(h['service'], 'movielens-agent')
         self.assertFalse(h['llm_enabled'])  # 本环境无 API Key，模板路径
 
+    def test_health_exposes_llm_name(self):
+        """前端据此显示「当前接入的大模型」：字段必须在，且未配置时不给名字。"""
+        _, h = self.get_json('/health')
+        self.assertIn('llm_name', h)
+        info = h['llm_name']
+        self.assertIn('enabled', info)
+        self.assertIn('name', info)
+        self.assertIn('provider', info)
+        self.assertIn('label', info)
+        # 单测环境禁用真实模型（ML_LLM_DISABLE=1，见 _paths.py）：
+        # 此时必须 enabled=False 且没有名字，不能让前端显示一个假的模型名。
+        self.assertFalse(info['enabled'])
+        self.assertIsNone(info['name'])
+
     def test_ask_endpoint(self):
         created = self._create()
         self._wait_terminal(created['task_id'])

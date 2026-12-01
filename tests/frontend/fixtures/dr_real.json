@@ -29,7 +29,7 @@
    "algorithm": "pca",
    "algorithm_name": "Principal Component Analysis (协方差矩阵 + 对称特征分解)",
    "algorithm_tool": "dimensionality_reduction_pca",
-   "algorithm_source": "PCA 标准定义：协方差矩阵前 d 个特征向量；课程 PPT 章节/页码尚未核实",
+   "algorithm_source": "PCA 标准定义：协方差矩阵前 d 个特征向量；课程 PPT 页码：无",
    "model_version": "dr-3de89cb741",
    "result_version": "drres-4071fbbbdc52",
    "parameters": {

@@ -14,8 +14,10 @@ PENDING = 'PENDING'
 RUNNING = 'RUNNING'
 SUCCESS = 'SUCCESS'
 FAILED = 'FAILED'
-STATUSES = (PENDING, RUNNING, SUCCESS, FAILED)
-TERMINAL_STATUSES = (SUCCESS, FAILED)
+#: 迭代三：图谱未就绪（终态，但不是"失败"也不是"成功"，需前端单独展示）
+NOT_READY = 'NOT_READY'
+STATUSES = (PENDING, RUNNING, SUCCESS, FAILED, NOT_READY)
+TERMINAL_STATUSES = (SUCCESS, FAILED, NOT_READY)
 
 # ---------------------------------------------------------------------------
 # 执行阶段（接口规范第 7 节）
@@ -29,8 +31,18 @@ COMPLETED = 'COMPLETED'
 # 迭代二分析任务专用阶段（接口扩展规范 §五 状态机；追加不删改，迭代一取值不动）
 PROFILE_BUILD = 'PROFILE_BUILD'
 CLUSTER_FIT = 'CLUSTER_FIT'
+# 迭代三阶段（接口规范 §5/§6 与任务书 §3.4）
+GRAPH_CHECK = 'GRAPH_CHECK'
+PROJECTION = 'PROJECTION'
+RECOMMENDATION = 'RECOMMENDATION'
+COMMUNITY_DETECTION = 'COMMUNITY_DETECTION'
+LINK_ANALYSIS = 'LINK_ANALYSIS'
+RESULT_PUBLISH = 'RESULT_PUBLISH'
+
 STAGES = (PARSE_REQUEST, BEFORE_SCORE, CLEANING, AFTER_SCORE,
-          GENERATE_REPORT, PROFILE_BUILD, CLUSTER_FIT, COMPLETED)
+          GENERATE_REPORT, PROFILE_BUILD, CLUSTER_FIT, COMPLETED,
+          GRAPH_CHECK, PROJECTION, RECOMMENDATION,
+          COMMUNITY_DETECTION, LINK_ANALYSIS, RESULT_PUBLISH)
 
 # 阶段 -> 面向用户的进度说明（接口规范第 6 节示例的措辞）
 STAGE_MESSAGES = {
@@ -41,11 +53,21 @@ STAGE_MESSAGES = {
     GENERATE_REPORT: '正在汇总结果并生成评估报告',
     PROFILE_BUILD: '正在构建/复用训练期用户画像',
     CLUSTER_FIT: '正在执行聚类拟合与指标计算（可能需要数分钟）',
+    GRAPH_CHECK: '正在检查知识图谱状态与版本一致性',
+    PROJECTION: '正在构建/复用图投影',
+    RECOMMENDATION: '正在执行推荐算法',
+    COMMUNITY_DETECTION: '正在执行社区发现',
+    LINK_ANALYSIS: '正在执行链接分析',
+    RESULT_PUBLISH: '正在汇总结果与证据',
     COMPLETED: '任务执行完成',
 }
 
 # 任务类型（迭代二接口扩展规范 §2.2；缺省值 cleaning 向后兼容迭代一记录）
-TASK_TYPES = ('cleaning', 'classification', 'clustering', 'dimensionality_reduction')
+TASK_TYPES = ('cleaning', 'classification', 'clustering',
+              'dimensionality_reduction',
+              # 迭代三
+              'graph_build', 'recommendation', 'graph_mining',
+              'link_analysis')
 
 # ---------------------------------------------------------------------------
 # 五维字段（接口规范第 12 节）

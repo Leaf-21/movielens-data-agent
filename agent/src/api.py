@@ -26,6 +26,7 @@ HTTP 状态码约定与成员A一致：
 
 import argparse
 import json
+from urllib.parse import parse_qsl
 import os
 import re
 import sys
@@ -46,9 +47,12 @@ import dotenv                # noqa: E402
 dotenv.load()
 
 import config                # noqa: E402
+import files_api             # noqa: E402  文件浏览（只读、白名单）
 import models                # noqa: E402
 import parser as req_parser  # noqa: E402
 import router as nl_router   # noqa: E402
+import router_v3 as nl_router_v3   # noqa: E402  迭代三路由
+import graph_state              # noqa: E402  图谱前置检查
 import registry              # noqa: E402
 import explainer             # noqa: E402
 from errors import (build_error_response, INVALID_REQUEST,  # noqa: E402
@@ -63,7 +67,10 @@ _TASK_ID = r'[A-Za-z0-9_.\-]{1,64}'
 RE_TASK = re.compile(r'^/api/tasks/(%s)$' % _TASK_ID)
 RE_RESULT = re.compile(r'^/api/tasks/(%s)/result$' % _TASK_ID)
 RE_ASK = re.compile(r'^/api/tasks/(%s)/ask$' % _TASK_ID)
+RE_CANCEL = re.compile(r'^/api/tasks/(%s)/cancel$' % _TASK_ID)
 # 迭代二接口扩展规范 §2.2：三类分析任务共用 GET 状态/结果接口
+RE_ANALYSIS_V3 = re.compile(
+    r'^/api/analysis/(graph-mining|link-analysis|recommendation)/tasks$')
 RE_ANALYSIS = re.compile(r'^/api/analysis/(clustering|classification|'
                          r'dimensionality-reduction)/tasks$')
 
@@ -106,16 +113,23 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == '/api/tasks':
                 self._create_task()
+            elif RE_ANALYSIS_V3.match(path):
+                self._create_analysis_task_v3(RE_ANALYSIS_V3.match(path).group(1))
             elif RE_ANALYSIS.match(path):
                 self._create_analysis_task(RE_ANALYSIS.match(path).group(1))
             elif RE_ASK.match(path):
                 self._ask(RE_ASK.match(path).group(1))
+            elif RE_CANCEL.match(path):
+                self._cancel(RE_CANCEL.match(path).group(1))
             else:
                 self._fail(None, models.PARSE_REQUEST, INVALID_REQUEST,
                            '未知接口路径: POST %s' % path,
                            '可用接口: POST /api/tasks, POST /api/analysis/'
                            '{clustering|classification|dimensionality-reduction}/tasks, '
-                           'POST /api/tasks/{task_id}/ask', status=404)
+                           'POST /api/analysis/'
+                           '{graph-mining|link-analysis|recommendation}/tasks, '
+                           'POST /api/tasks/{task_id}/ask',
+                           'POST /api/tasks/{task_id}/cancel', status=404)
         except ValueError as e:  # JSON 解析类错误 -> 400 协议级
             self._fail(None, models.PARSE_REQUEST, INVALID_REQUEST, str(e),
                        status=400)
@@ -156,6 +170,70 @@ class Handler(BaseHTTPRequestHandler):
             'understanding': plan['notes'],
             'algorithms': plan['algorithms'],
             'requested_user_ids': plan['user_ids'],
+        })
+
+    def _create_analysis_task_v3(self, url_category):
+        """
+        迭代三：POST /api/analysis/{graph-mining|link-analysis|recommendation}/tasks
+        （迭代三接口规范 §5/§6 + 任务书 §3.3）。
+
+        与迭代二的关键差异：**建任务前先做图谱前置检查**。
+        图谱未就绪返回 HTTP 200 + FAILED + GRAPH_NOT_READY，
+        task_id 为 null —— 不造僵尸任务，也不降级为示例数据。
+        """
+        req = self._read_body()
+        if not isinstance(req, dict):
+            raise ValueError('请求体必须是 JSON 对象')
+
+        # ---- 1) 路由（含版本与参数校验）----
+        try:
+            plan = nl_router_v3.route(url_category, req)
+        except AnalysisError as e:
+            self._fail(None, models.PARSE_REQUEST, e.code, e.message,
+                       json.dumps(e.details, ensure_ascii=False)
+                       if e.details else None)
+            return
+
+        category = plan['task_type']
+
+        # ---- 2) 图谱前置检查（推荐/图挖掘/链接分析三类都要）----
+        if category in nl_router_v3.ANALYSIS_CATEGORIES_V3:
+            try:
+                gst = graph_state.check(requested_version=plan.get('graph_version'))
+            except graph_state.GraphNotReady as e:
+                # 图谱未就绪是**终态 NOT_READY**，不是系统故障；
+                # 但仍按接口规范以 HTTP200 + FAILED + error 返回，便于前端统一解析。
+                self._fail(None, e.stage, e.code, e.message,
+                           json.dumps(e.details, ensure_ascii=False)
+                           if e.details else None)
+                return
+            plan['graph_status'] = {
+                'graph_version': gst.get('graph_version'),
+                'schema_version': gst.get('schema_version'),
+                'train_cutoff': gst.get('train_cutoff'),
+                'entity_counts': gst.get('entity_counts'),
+                'relationship_counts': gst.get('relationship_counts'),
+            }
+        else:
+            plan['graph_status'] = None
+
+        # ---- 3) 建档并提交 ----
+        store = G['store']
+        task_id = store.new_task_id()
+        prompt = req.get('query') or req.get('prompt') or \
+            '（结构化请求）%s %s' % (url_category, plan.get('algorithms'))
+        store.create(task_id, prompt, plan, task_type=category)
+        G['scheduler'].submit(task_id)
+        self._send_json({
+            'task_id': task_id,
+            'task_type': category,
+            'status': models.PENDING,
+            'message': '迭代三分析任务已创建，等待调度',
+            'understanding': plan.get('notes') or [],
+            'algorithms': plan.get('algorithms') or [],
+            'graph_version': plan.get('graph_version') or
+                             (plan.get('graph_status') or {}).get('graph_version'),
+            'graph_status': plan.get('graph_status'),
         })
 
     def _create_task(self):
@@ -232,9 +310,46 @@ class Handler(BaseHTTPRequestHandler):
             self._fail(task_id, models.PARSE_REQUEST, INVALID_REQUEST,
                        '任务不存在: %s' % task_id)
             return
-        answer, source = explainer.answer(rec, question)
+        # 多轮对话：客户端可带上同一任务此前的问答，
+        # 形如 [{'role':'user'|'assistant','text':...}]。
+        # 服务端只做形状校验与截断，不信任其内容（证据仍来自 result）。
+        history = req.get('history') if isinstance(req, dict) else None
+        if history is not None and not isinstance(history, list):
+            history = None
+        answer, source = explainer.answer(rec, question, history=history)
         self._send_json({'task_id': task_id, 'question': question.strip(),
                          'answer': answer, 'source': source})
+
+    def _cancel(self, task_id):
+        """用户主动终止任务。
+
+        只对 PENDING/RUNNING 有效；终态任务返回明确提示，不改动结果。
+        终止是协作式的：置取消事件 + 杀掉当前子进程，执行体在下一个
+        检查点把状态落为 FAILED/TASK_CANCELLED。
+        """
+        rec = G['store'].get(task_id)
+        if rec is None:
+            self._fail(task_id, models.PARSE_REQUEST, INVALID_REQUEST,
+                       '任务不存在: %s' % task_id)
+            return
+        import models as _m
+        if _m.is_terminal(rec.get('status')):
+            self._send_json({'task_id': task_id, 'status': rec['status'],
+                             'cancelled': False,
+                             'message': '任务已处于终态 %s，无法终止'
+                                        % rec['status']})
+            return
+        # 调度器置事件，执行体（analysis_runner）杀子进程并落账
+        G['scheduler'].cancel(task_id)
+        # 立即把 PENDING 的任务落为 FAILED（它还没进执行体，不会自己落账）
+        if rec.get('status') == models.PENDING:
+            try:
+                G['store'].cancel(task_id, '任务已被用户终止（排队中取消）')
+            except Exception:
+                pass
+        self._send_json({'task_id': task_id, 'status': 'FAILED',
+                         'cancelled': True,
+                         'message': '已请求终止任务，状态将在执行体中落账'})
 
     # ---------------- GET ----------------
 
@@ -250,12 +365,17 @@ class Handler(BaseHTTPRequestHandler):
                 self._result(RE_RESULT.match(path).group(1))
             elif RE_TASK.match(path):
                 self._status(RE_TASK.match(path).group(1))
+            elif path == '/api/files':
+                self._files_list()
+            elif path == '/api/files/read':
+                self._files_read()
             else:
                 self._fail(None, models.PARSE_REQUEST, INVALID_REQUEST,
                            '未知接口路径: GET %s' % path,
                            '可用接口: POST /api/tasks, GET /api/tasks, '
                            'GET /api/tasks/{task_id}, '
-                           'GET /api/tasks/{task_id}/result, GET /health',
+                           'GET /api/tasks/{task_id}/result, GET /health, '
+                           'GET /api/files, GET /api/files/read',
                            status=404)
         except Exception as e:
             self._fail(None, models.PARSE_REQUEST, AGENT_EXECUTION_ERROR,
@@ -310,6 +430,51 @@ class Handler(BaseHTTPRequestHandler):
             'task_id': task_id, 'status': models.SUCCESS,
             '_note': '结果文件缺失（异常状态），请查看任务记录'})
 
+    # ---------------- 文件浏览（右侧「文件」面板） ----------------
+
+    def _query(self):
+        """解析 query string，返回 dict（同名参数取最后一个）。"""
+        q = self.path.split('?', 1)[1] if '?' in self.path else ''
+        out = {}
+        for k, v in parse_qsl(q, keep_blank_values=True):
+            out[k] = v
+        return out
+
+    def _files_list(self):
+        """列目录。GET /api/files?root=raw&path=sub/dir"""
+        qs = self._query()
+        root = qs.get('root') or 'raw'
+        rel = qs.get('path') or ''
+        res = files_api.list_dir(root, rel)
+        if not res.get('ok'):
+            self._fail(None, models.PARSE_REQUEST, INVALID_REQUEST,
+                       res.get('error') or '列目录失败')
+            return
+        self._send_json({
+            'status': models.SUCCESS,
+            'root': res['root'],
+            'label': res['label'],
+            'path': res['path'],
+            'roots': files_api.list_roots(),
+            'entries': res['entries'],
+        })
+
+    def _files_read(self):
+        """读文件预览。GET /api/files/read?root=raw&path=movies.dat"""
+        qs = self._query()
+        root = qs.get('root') or 'raw'
+        rel = qs.get('path') or ''
+        if not rel:
+            self._fail(None, models.PARSE_REQUEST, INVALID_REQUEST,
+                       '缺少 path 参数')
+            return
+        res = files_api.read_file(root, rel)
+        if not res.get('ok'):
+            self._fail(None, models.PARSE_REQUEST, INVALID_REQUEST,
+                       res.get('error') or '读取文件失败')
+            return
+        self._send_json(dict(res, status=models.SUCCESS))
+
     def _health(self):
         cfg = None
         try:
@@ -319,9 +484,37 @@ class Handler(BaseHTTPRequestHandler):
         analysis = {}
         try:
             acfg = config.load_analysis()
+            # 按类别暴露已登记且可独立调用的算法名，供前端算法下拉框
+            # 图形化选择。来源与工具注册同一真源（analysis.json），
+            # 前端不硬编码算法名；新增工具登记后页面自动可选。
+            available_algorithms = {
+                c: registry.algorithm_names(c, acfg)
+                for c in registry.CATEGORIES_V2
+            }
+            # 每个算法的可调参数定义（来源 analysis.json，与后端校验同一真源）。
+            # 只取 allowed_parameters 中登记的项：timeout_s 等运行控制项
+            # 属于算法条目 parameters，但不在用户可提交白名单内，**不下发**。
+            # 前端据此渲染图形化参数控件，避免手写 JSON 与错误示例。
+            allowed = acfg.get('allowed_parameters', {})
+            algorithm_params = {}
+            for category, algos in available_algorithms.items():
+                for algo in algos:
+                    spec = allowed.get(algo, {})
+                    if not spec:
+                        continue
+                    entry = (acfg.get('algorithms', {}).get(category, {})
+                             .get(algo, {}))
+                    defaults = entry.get('parameters', {}) if isinstance(entry, dict) else {}
+                    algorithm_params[algo] = {
+                        key: {'range': rng,
+                              'default': defaults.get(key)}
+                        for key, rng in spec.items()
+                    }
             analysis = {'analysis_version': acfg['analysis_version'],
                         'profile_version': acfg['profile_version'],
-                        'registered_tools': registry.implemented_tools(acfg)}
+                        'registered_tools': registry.implemented_tools(acfg),
+                        'available_algorithms': available_algorithms,
+                        'algorithm_params': algorithm_params}
         except Exception as e:
             analysis = {'error': str(e)}
         self._send_json({
@@ -331,10 +524,19 @@ class Handler(BaseHTTPRequestHandler):
             'hadoop_url': G['tool'].base_url,
             'rule_version': cfg.get('rule_version') if cfg else None,
             'llm_enabled': bool(explainer.llm.enabled()),
+            # 接入的大模型名称，供前端直接展示（模型名 + 服务商）。
+            # 未配置时为 None，前端据此显示"未接入"，绝不臆造一个名字。
+            'llm_name': explainer.llm.display_name(),
             'llm': explainer.llm.diagnose(),
             'analysis': analysis,
             'scheduler': {'queue_size': G['scheduler'].q.qsize(),
-                          'pending': G['store'].pending_ids()},
+                          'pending': G['store'].pending_ids(),
+                          # 并发观测：分析任务走线程池可并行，
+                          # 清洗任务受全局工作目录限制仍串行。
+                          'max_workers': getattr(G['scheduler'], 'max_workers', 1),
+                          'running': (G['scheduler'].running_ids()
+                                      if hasattr(G['scheduler'], 'running_ids')
+                                      else [])},
         })
 
     def log_message(self, fmt, *args):

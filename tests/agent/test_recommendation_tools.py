@@ -228,6 +228,17 @@ class RecommendationToolTests(unittest.TestCase):
         self.assertEqual(metrics['serving_evaluated_users'], 0)
         self.assertEqual(metrics['serving_success_rate'], 0.0)
 
+    def test_kgat_refreshes_multiple_bpr_negatives(self):
+        parameters = dict(self.parameters)
+        parameters.update({'negative_sampling': 'per_epoch',
+                           'negative_ratio': 2})
+        _model, _histories, metrics = rec.train_kgat(
+            self.view, self.feature_data, parameters)
+        self.assertEqual(metrics['n_positive'], 10)
+        self.assertEqual(len(metrics['train_loss']), 1)
+        self.assertTrue(torch.isfinite(torch.tensor(
+            metrics['train_loss'])).all())
+
     def test_checkpoint_graph_version_must_match(self):
         mismatched = dict(self.graph, graph_version='graph-other-v1')
         with self.assertRaises(GraphError) as mismatch:

@@ -15,6 +15,17 @@
   let currentTaskId = null;
   let pollTimer = null;
 
+  // 并行任务：TaskStore 维护前端已知的全部任务及其轮询计时器。
+  // 每个任务各自轮询，互不阻塞；切换查看只换"当前展示的任务"。
+  const tasks = new Map();        // task_id -> { id, title, type, status, stage, ... }
+  let availableAlgorithms = {};   // 来自 /health 的各任务类别可用算法（真源：analysis.json）
+  let algorithmParams = {};       // 各算法可调参数定义（范围 + 默认值）
+  const paramValues = {};         // 用户在图形化控件里填的值：algo -> {key: value}
+  const taskTimers = new Map();   // task_id -> timeout handle
+  // 每个任务各自的对话记录：task_id -> [{who, text, source}]
+  // 切换任务时按这份记录重绘对话区，历史不会丢。
+  const dialogs = new Map();
+
   const $ = s => document.querySelector(s);
   const show = el => el.classList.remove('hidden');
   const hide = el => el.classList.add('hidden');
@@ -63,33 +74,213 @@
     }
   };
 
+  // 任务类别的展示名（侧栏导航、标题、示例芯片共用同一份）
+  const TASK_LABELS = {
+    cleaning: '数据清洗与质量评估',
+    classification: '评分分类预测',
+    clustering: '用户聚类',
+    dimensionality_reduction: '用户画像降维'
+  };
+
+  const TASK_SUBS = {
+    cleaning: 'Hadoop 执行清洗，并按五维给出清洗前后的质量对比',
+    classification: '预测用户是否会给某部电影打高分，并说明依据',
+    clustering: '按训练期观影偏好把用户划分成若干群体',
+    dimensionality_reduction: '把 27 维画像压到二维并画出散点图'
+  };
+
+  // 类目图标（内联 SVG，避免任何外部依赖）
+  const TASK_ICONS = {
+    cleaning: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/><path d="M10 11v5M14 11v5"/>',
+    classification: '<path d="M3 3v18h18"/><path d="m7 14 4-4 4 4 5-6"/>',
+    clustering: '<circle cx="7" cy="7" r="2.4"/><circle cx="17" cy="7" r="2.4"/><circle cx="7" cy="17" r="2.4"/><circle cx="17" cy="17" r="2.4"/>',
+    dimensionality_reduction: '<path d="M4 20V4M4 20h16"/><circle cx="9" cy="14" r="1.6"/><circle cx="14" cy="9" r="1.6"/><circle cx="18" cy="15" r="1.6"/>'
+  };
+
   // ---------- 初始化 ----------
   document.addEventListener('DOMContentLoaded', () => {
+    initTheme();
+    buildCategoryNav();
+
     // 默认示例提示，用户可直接点"开始执行"
     $('#prompt').value = DEFAULT_PROMPT.cleaning;
 
-    $('#submitBtn').addEventListener('click', submit);
+    $('#submitBtn').addEventListener('click', onPrimaryClick);
     $('#taskType').addEventListener('change', () => updateTaskFields(false));
     $('#askBtn').addEventListener('click', ask);
     $('#askInput').addEventListener('keydown', e => { if (e.key === 'Enter') ask(); });
 
-    // 示例填充
-    document.querySelectorAll('.examples a[data-fill]').forEach(a => {
-      a.addEventListener('click', () => { $('#prompt').value = a.dataset.fill; });
+    // 输入框：Enter 发送、Shift+Enter 换行；随内容自动增高
+    const ta = $('#prompt');
+    ta.addEventListener('input', () => autoGrow(ta));
+    ta.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        // 与按钮同一套分派：有已完成任务时 Enter 是续聊，不新建任务
+        onPrimaryClick();
+      }
+    });
+    autoGrow(ta);
+
+    // 示例填充：填完自动聚焦，省一次点击
+    document.querySelectorAll('[data-fill]').forEach(a => {
+      a.addEventListener('click', () => {
+        ta.value = a.dataset.fill;
+        autoGrow(ta);
+        ta.focus();
+        closeSidebar();
+      });
+    });
+
+    // 空状态里的类别芯片
+    document.querySelectorAll('[data-task]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        $('#taskType').value = btn.dataset.task;
+        updateTaskFields(false);
+        ta.focus();
+      });
+    });
+
+    // 主题 / 侧栏 / 新建任务
+    $('#themeToggle').addEventListener('click', toggleTheme);
+    initComposerToggle();
+    $('#paramReset').addEventListener('click', () => {
+      const algo = ($('#analysisAlgorithm') || {}).value || '';
+      delete paramValues[algo];              // 清空用户改动，回到后端默认值
+      renderParamFields();
+    });
+    $('#menuBtn').addEventListener('click', openSidebar);
+    $('#sidebarToggle').addEventListener('click', closeSidebar);
+    $('#sidebarScrim').addEventListener('click', closeSidebar);
+    $('#newTaskBtn').addEventListener('click', resetWorkspace);
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') closeSidebar();
     });
 
     // 服务健康检查
     checkHealth();
     updateTaskFields(true);
+
+    // 恢复左侧任务列表（页面刷新后仍能看到进行中/历史任务）
+    refreshTaskList();
+
+    // 右侧文件面板：默认展开，读取真实目录结构
+    const shellEl = document.querySelector('.app-shell');
+    if (shellEl) shellEl.classList.add('with-files');
+    initFilePanel();
   });
 
+  // ---------- 输入区折叠 ----------
+  //
+  // 只收起"选项面板"（任务类型/字段/参数/解析提示），输入框本身
+  // 始终可见 —— 收起后仍能直接打字发送，符合"减少干扰但不减功能"。
+  // 状态记在 localStorage，刷新后保持用户的偏好。
+  const COMPOSER_KEY = 'ml-composer-collapsed';
+
+  function initComposerToggle() {
+    const btn = $('#composerToggle');
+    if (!btn) return;
+    let collapsed = false;
+    try { collapsed = localStorage.getItem(COMPOSER_KEY) === '1'; } catch (_) {}
+    applyComposerCollapsed(collapsed);
+    btn.addEventListener('click', () => {
+      const now = !$('.composer').classList.contains('collapsed');
+      applyComposerCollapsed(now);
+      try { localStorage.setItem(COMPOSER_KEY, now ? '1' : '0'); } catch (_) {}
+      // 收起后把焦点还给输入框，省一次点击
+      if (now) $('#prompt').focus();
+    });
+  }
+
+  function applyComposerCollapsed(collapsed) {
+    const box = $('.composer');
+    const btn = $('#composerToggle');
+    if (box) box.classList.toggle('collapsed', !!collapsed);
+    if (btn) {
+      btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      btn.title = collapsed ? '展开选项面板' : '收起选项面板';
+      btn.setAttribute('aria-label', btn.title);
+      const up = btn.querySelector('.icon-collapse');
+      const down = btn.querySelector('.icon-expand');
+      if (up) up.classList.toggle('hidden', !!collapsed);
+      if (down) down.classList.toggle('hidden', !collapsed);
+    }
+  }
+
+  // ---------- 主题 ----------
+  function initTheme() {
+    let saved = null;
+    try { saved = localStorage.getItem('ml-theme'); } catch (_) { /* 隐私模式 */ }
+    const prefersLight = window.matchMedia
+      && window.matchMedia('(prefers-color-scheme: light)').matches;
+    document.documentElement.setAttribute(
+      'data-theme', saved || (prefersLight ? 'light' : 'dark'));
+  }
+
+  function toggleTheme() {
+    const cur = document.documentElement.getAttribute('data-theme');
+    const next = cur === 'light' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', next);
+    try { localStorage.setItem('ml-theme', next); } catch (_) { /* 忽略 */ }
+  }
+
+  // ---------- 侧栏 ----------
+  function buildCategoryNav() {
+    const nav = $('#categoryNav');
+    if (!nav) return;
+    nav.innerHTML = Object.keys(TASK_LABELS).map(k => `
+      <button type="button" class="nav-item" data-nav="${k}">
+        <span class="nav-ico"><svg viewBox="0 0 24 24" width="15" height="15" fill="none"
+          stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+          ${TASK_ICONS[k] || ''}</svg></span>
+        <span class="nav-txt">${TASK_LABELS[k]}</span>
+      </button>`).join('');
+    nav.querySelectorAll('[data-nav]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        $('#taskType').value = btn.dataset.nav;
+        updateTaskFields(false);
+        closeSidebar();
+        $('#prompt').focus();
+      });
+    });
+  }
+
+  function syncNavActive() {
+    const cur = $('#taskType').value;
+    document.querySelectorAll('[data-nav]').forEach(b => {
+      b.classList.toggle('active', b.dataset.nav === cur);
+    });
+  }
+
+  function openSidebar() { $('#sidebar').classList.add('open'); }
+  function closeSidebar() { $('#sidebar').classList.remove('open'); }
+
+  // 输入框自动增高：先归零再按内容撑开，最多到 CSS 的 max-height
+  function autoGrow(el) {
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight, 168) + 'px';
+  }
+
   function updateTaskFields(isInit) {
-    const taskType = $('#taskType').value;
+    // 读取当前类别；若 select 尚未就绪（或被意外清空），回退到清洗，
+    // 避免标题出现"任务"这种无信息占位。
+    const taskType = $('#taskType').value || 'cleaning';
     const analysis = taskType !== 'cleaning';
     $('#analysisFields').classList.toggle('hidden', !analysis);
     $('#cleaningFields').classList.toggle('hidden', analysis);
     const movieField = $('#analysisMovieId').closest('label');
     movieField.classList.toggle('hidden', taskType !== 'classification');
+
+    // 顶栏标题 / 副标题 / 类型徽标 跟随当前类别
+    const title = $('#pageTitle');
+    const sub = $('#pageSub');
+    const hint = $('#taskTypeHint');
+    if (title) title.textContent = TASK_LABELS[taskType] || '任务';
+    if (sub) sub.textContent = TASK_SUBS[taskType] || '';
+    if (hint) hint.textContent = taskType === 'dimensionality_reduction'
+      ? 'dim_reduction' : taskType;
+    syncNavActive();
+    refreshAlgorithmOptions();
 
     // 提示词：仅当为空或仍是某个默认提示词时替换，避免覆盖用户手写内容
     const cur = $('#prompt').value.trim();
@@ -101,10 +292,11 @@
       if (isDefaultOrEmpty && DEFAULT_PROMPT[taskType]) {
         $('#prompt').value = DEFAULT_PROMPT[taskType];
       }
-      // 用户 ID / 算法 / 参数：按任务类型填默认值，切换过去即可直接运行
+      // 用户 ID / 参数：按任务类型填默认值，切换过去即可直接运行。
+      // 算法下拉框由 refreshAlgorithmOptions() 统一填充（含默认值），
+      // 这里不再单独赋值，否则会覆盖下拉框刚设好的选中项。
       $('#analysisUserIds').value = d.userIds || '';
-      $('#analysisAlgorithm').value = d.algorithm || '';
-      $('#analysisParameters').value = d.parameters || '';
+      renderParamFields();
       if (taskType === 'classification') {
         $('#analysisMovieId').value = d.movieId || '';
       }
@@ -114,16 +306,145 @@
     }
   }
 
+  // 按当前任务类别，用后端登记的算法列表填充下拉框。
+  //  Algorithm 名来自 /health.analysis.available_algorithms（与工具注册同源），
+  //  不在这里硬编码。若 health 还没回来，先按内置默认表填充，
+  //  等 health 返回后再用真实登记值覆盖。
+
+  // 按当前算法渲染图形化参数控件。
+  // 参数定义来自 /health.analysis.algorithm_params（与后端校验同源），
+  // 每个参数按其 [min,max] 范围生成 number 输入 + 文字说明，
+  // 并在下方同步显示将要提交的 JSON，做到"所见即所提交"。
+  function renderParamFields() {
+    const box = $('#paramFields');
+    const jsonEl = $('#analysisParameters');
+    if (!box) return;
+    const algo = ($('#analysisAlgorithm') || {}).value || '';
+    const spec = algorithmParams[algo] || {};
+    const keys = Object.keys(spec);
+
+    if (!keys.length) {
+      box.innerHTML = '<div class="param-empty">该算法无可调参数，使用默认配置即可。</div>';
+      if (jsonEl) jsonEl.textContent = '{}';
+      return;
+    }
+
+    // 初始化/修正该算法的用户值：默认取后端给的 default，再夹到范围内
+    if (!paramValues[algo]) paramValues[algo] = {};
+    const vals = paramValues[algo];
+    for (const k of keys) {
+      const { range, default: def } = spec[k];
+      if (vals[k] === undefined) vals[k] = def !== null && def !== undefined ? def : range[0];
+    }
+
+    box.innerHTML = keys.map(k => {
+      const { range, default: def } = spec[k];
+      const [min, max] = range;
+      const isInt = Number.isInteger(min) && Number.isInteger(max) &&
+                    (def === null || def === undefined || Number.isInteger(def));
+      const step = isInt ? '1' : 'any';
+      const hint = def !== null && def !== undefined
+        ? ('默认 ' + def + ' · 范围 ' + min + ' ~ ' + max)
+        : ('范围 ' + min + ' ~ ' + max);
+      return '<label class="param-field">' +
+        '<span class="param-name">' + escapeHtml(k) + '</span>' +
+        '<input type="number" data-param="' + escapeHtml(k) + '" ' +
+          'min="' + min + '" max="' + max + '" step="' + step + '" ' +
+          'value="' + escapeHtml(String(vals[k])) + '">' +
+        '<span class="param-hint">' + escapeHtml(hint) + '</span>' +
+        '</label>';
+    }).join('');
+
+    box.querySelectorAll('input[data-param]').forEach(inp => {
+      inp.addEventListener('input', () => {
+        vals[inp.dataset.param] = inp.value === '' ? null : Number(inp.value);
+        syncParamJson();
+      });
+    });
+    syncParamJson();
+  }
+
+  // 把当前参数序列化到只读 JSON 预览（提交时直接读取它）
+  function syncParamJson() {
+    const jsonEl = $('#analysisParameters');
+    if (!jsonEl) return;
+    const algo = ($('#analysisAlgorithm') || {}).value || '';
+    const spec = algorithmParams[algo] || {};
+    const vals = paramValues[algo] || {};
+    const out = {};
+    for (const k of Object.keys(spec)) {
+      if (vals[k] !== null && vals[k] !== undefined) out[k] = vals[k];
+    }
+    jsonEl.textContent = JSON.stringify(out);
+  }
+
+  const FALLBACK_ALGORITHMS = {
+    clustering: ['kmeans', 'dbscan'],
+    classification: ['gnb', 'cart'],
+    dimensionality_reduction: ['pca', 'tsne'],
+    graph_mining: ['louvain', 'lpa']
+  };
+
+  function refreshAlgorithmOptions() {
+    const sel = $('#analysisAlgorithm');
+    if (!sel) return;
+    const taskType = $('#taskType').value || 'cleaning';
+    const list = availableAlgorithms[taskType] || FALLBACK_ALGORITHMS[taskType] || [];
+    const prev = sel.value;
+    // 下拉框只列出登记算法，不再提供"全部"选项：用户必须选一个具体算法。
+    sel.innerHTML = list.map(a => `<option value="${a}">${a}</option>`).join('');
+    // 尽量保留用户之前的选择；若该算法在新类别下不可用，回退到该类别默认算法，
+    // 再退到列表第一项（保证一定有选中值，不会出现空选择）。
+    const d = DEFAULT_ANALYSIS[taskType] || {};
+    const want = prev && list.includes(prev) ? prev : (d.algorithm || '');
+    sel.value = want && list.includes(want) ? want : (list[0] || '');
+    renderParamFields();   // 算法变了，参数控件跟着变
+  }
+
+  // 展示「当前接入的大模型」。名字完全来自后端 /health 的真实配置，
+  // 未接入时显示"未接入"，不猜、不填默认模型名。
+  function renderLlmState(h) {
+    const el = $('#llmState');
+    const dot = $('#llmDot');
+    if (!el) return;
+    const info = (h && h.llm_name) || null;
+    const name = info && info.name;
+    if (name) {
+      const label = info.label && info.label !== info.provider
+        ? `${info.label}` : (info.provider || '');
+      el.textContent = label ? `${name} · ${label}` : `${name}`;
+      if (dot) dot.className = 'dot dot-llm ok';
+      // 标签本身可能已带括号（如 "Ollama（本地）"），这里用破折号避免嵌套
+      el.title = `当前接入的大模型：${name}`
+        + (label ? ` — 服务商 ${label}` : '')
+        + '\n用于理解请求、路由任务类别与解释分析结果。';
+    } else {
+      el.textContent = '大模型 未接入';
+      if (dot) dot.className = 'dot dot-llm';
+      el.title = (h && h.llm && h.llm.reason)
+        ? `未接入大模型：${h.llm.reason}\n系统按确定性模板路径运行，功能不受影响。`
+        : '未配置大模型，系统按确定性模板路径运行，功能不受影响。';
+    }
+  }
+
   async function checkHealth() {
+    const dot = $('#serviceDot');
     try {
       const h = await AgentApi.health();
       $('#serviceState').textContent = 'Agent 在线';
-      $('#serviceState').style.color = 'var(--up)';
       $('#serviceState').title = `规则版本 ${h.rule_version || '—'} · Hadoop ${h.hadoop_url || '—'}`;
+      if (dot) dot.className = 'dot ok';
+      // 缓存后端登记的可用算法，刷新下拉框（图形化选择，不手写）
+      const aa = (h.analysis && h.analysis.available_algorithms) || null;
+      if (aa) { availableAlgorithms = aa; refreshAlgorithmOptions(); }
+      const ap = (h.analysis && h.analysis.algorithm_params) || null;
+      if (ap) { algorithmParams = ap; renderParamFields(); }
+      renderLlmState(h);
     } catch (e) {
       $('#serviceState').textContent = 'Agent 离线';
-      $('#serviceState').style.color = 'var(--down)';
       $('#serviceState').title = e.message || '';
+      if (dot) dot.className = 'dot bad';
+      renderLlmState(null);
     }
   }
 
@@ -135,12 +456,22 @@
     const taskType = $('#taskType').value;
 
     resetPanels();
-    $('#submitBtn').disabled = true;
-    $('#submitBtn').innerHTML = '<span class="spinner"></span> 执行中';
+
+    // 把用户这句话作为一条消息流进对话区，并收起空状态
+    const userRow = $('#userMsgRow');
+    if (userRow) {
+      $('#userMsgText').textContent = prompt;
+      show(userRow);
+    }
+    hide($('#emptyState'));
+
+    // 按钮状态由"当前任务是否在运行"驱动（isBusy），不在提交瞬间切换，
+    // 否则多任务并行时按钮会立刻变回"开始执行"。
     hide($('#taskPanel'));
     hide($('#resultPanel'));
     hide($('#analysisResultPanel'));
     show($('#statusPanel'));
+    scrollToBottom();
 
     try {
       let created;
@@ -153,12 +484,13 @@
       } else {
         const rawIds = $('#analysisUserIds').value.trim();
         const userIds = rawIds ? rawIds.split(/[,\s]+/).filter(Boolean) : [];
+        // 参数来自图形化控件（只读 JSON 预览），不再让用户手写 JSON。
         let parameters = {};
-        const rawParameters = $('#analysisParameters').value.trim();
+        const rawParameters = ($('#analysisParameters').textContent || '').trim();
         if (rawParameters) {
           parameters = JSON.parse(rawParameters);
           if (!parameters || Array.isArray(parameters) || typeof parameters !== 'object') {
-            throw new Error('算法参数必须是 JSON 对象');
+            throw new Error('算法参数格式错误');
           }
         }
         const payload = {
@@ -177,7 +509,19 @@
             ? 'dimensionality-reduction' : taskType,
           payload);
       }
+      // 新任务立即登记到左侧列表，并成为当前查看对象
       currentTaskId = created.task_id;
+      // 新任务从空对话开始（每个任务的对话相互独立）
+      dialogs.set(created.task_id, []);
+      renderDialog(created.task_id);
+      upsertTask({
+        id: created.task_id,
+        title: prompt,
+        type: taskType,
+        status: created.status || 'PENDING',
+        stage: created.stage || null,
+        created_at: new Date().toISOString()
+      });
       show($('#taskPanel'));
       Render.status({ task_id: created.task_id, status: created.status, message: created.message });
 
@@ -206,60 +550,97 @@
         hide(uBox);
       }
 
-      startPolling(currentTaskId);
+      // 提交成功后按钮进入"终止任务"态（当前任务在跑），
+      // 同时用户仍可输入并提交新任务（并行）。
+      syncPrimaryButton();
+      pollTask(currentTaskId);
     } catch (err) {
       showError(err);
       finishSubmit();
     }
   }
 
-  // ---------- 轮询 ----------
-  function startPolling(taskId) {
-    stopPolling();
+  // ---------- 轮询（每个任务一条独立轮询） ----------
+  //
+  // 关键点：轮询是**按任务**的，不是全局一条。多个任务并行时各自推进，
+  // 任一任务完成只更新它自己，不会打断其它任务的状态刷新。
+  // background=true 表示它当前不在主区显示，只更新左侧列表。
+  function pollTask(taskId, opts) {
+    const background = !!(opts && opts.background);
+    if (taskTimers.has(taskId)) clearTimeout(taskTimers.get(taskId));
     let ticks = 0;
-    const MAX_TICKS = 600; // 1200s 上限，防止无限轮询
+    const MAX_TICKS = 900; // 单任务上限 ~15 分钟
 
     const tick = async () => {
       ticks++;
       try {
         const st = await AgentApi.getStatus(taskId);
-        Render.status(st);
+        upsertTask({
+          id: taskId,
+          status: st.status,
+          stage: st.stage,
+          type: st.task_type,
+          error_code: (st.error && st.error.code) || null
+        });
+
+        // 只有"当前正在看这个任务"时才更新主区
+        if (!background && taskId === currentTaskId) {
+          Render.status(st);
+        }
 
         if (st.status === 'SUCCESS') {
-          stopPolling();
-          await loadResult(taskId);
-          finishSubmit();
+          taskTimers.delete(taskId);
+          if (!background && taskId === currentTaskId) {
+            await loadResult(taskId);
+            finishSubmit();
+          }
           return;
         }
         if (st.status === 'FAILED') {
-          stopPolling();
-          showError(st.error || { code: 'FAILED', message: st.message, stage: st.stage });
-          // 失败也可能有部分结果，如实尝试展示
-          try {
-            const r = await AgentApi.getResult(taskId);
-            if (r.partial_result) renderPartial(r.partial_result);
-          } catch (_) { /* 忽略 */ }
-          finishSubmit();
+          taskTimers.delete(taskId);
+          if (!background && taskId === currentTaskId) {
+            showError(st.error || { code: 'FAILED', message: st.message, stage: st.stage });
+            try {
+              const r = await AgentApi.getResult(taskId);
+              if (r.partial_result) renderPartial(r.partial_result);
+            } catch (_) { /* 忽略 */ }
+            finishSubmit();
+          }
           return;
         }
         if (ticks >= MAX_TICKS) {
-          stopPolling();
-          showError({ code: 'TIMEOUT', message: '前端等待超时，任务仍在后台执行', stage: st.stage });
-          finishSubmit();
+          taskTimers.delete(taskId);
+          if (!background && taskId === currentTaskId) {
+            showError({ code: 'TIMEOUT', message: '前端等待超时，任务仍在后台执行',
+                        stage: st.stage });
+            finishSubmit();
+          }
           return;
         }
-        pollTimer = setTimeout(tick, 1000);
+        taskTimers.set(taskId, setTimeout(tick, 1200));
       } catch (err) {
-        stopPolling();
-        showError(err);
-        finishSubmit();
+        taskTimers.delete(taskId);
+        if (!background && taskId === currentTaskId) {
+          showError(err);
+          finishSubmit();
+        }
       }
     };
     tick();
   }
 
+  // 停止某个任务的轮询
+  function stopTaskPolling(taskId) {
+    if (taskTimers.has(taskId)) {
+      clearTimeout(taskTimers.get(taskId));
+      taskTimers.delete(taskId);
+    }
+  }
+
+  // 兼容旧调用：停止全部轮询
   function stopPolling() {
-    if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+    taskTimers.forEach(h => clearTimeout(h));
+    taskTimers.clear();
   }
 
   // ---------- 加载并渲染结果 ----------
@@ -315,24 +696,56 @@
     }
   }
 
-  // ---------- 追问 ----------
+  // ---------- 追问（独立输入行，保留给旧入口） ----------
+  // 主输入框已能直接续聊，这里仍保留以便从结果区快速提问。
   async function ask() {
     const q = $('#askInput').value.trim();
     if (!q) return;
     if (!currentTaskId) { alert('请先创建并完成任务'); return; }
 
     appendMsg('user', q, null);
+    pushDialog(currentTaskId, 'user', q, null);
     $('#askInput').value = '';
     $('#askBtn').disabled = true;
 
     try {
-      const resp = await AgentApi.ask(currentTaskId, q);
+      const resp = await AgentApi.ask(currentTaskId, q,
+                                      historyFor(currentTaskId));
       appendMsg('agent', resp.answer, resp.source);
+      pushDialog(currentTaskId, 'agent', resp.answer, resp.source);
     } catch (err) {
       appendMsg('agent', '追问失败：' + (err.message || '未知错误'), null, true);
     } finally {
       $('#askBtn').disabled = false;
+      syncPrimaryButton();
     }
+  }
+
+  // 记录一条对话到该任务名下（用于切换任务时恢复历史）
+  function pushDialog(taskId, who, text, source) {
+    if (!taskId) return;
+    if (!dialogs.has(taskId)) dialogs.set(taskId, []);
+    dialogs.get(taskId).push({ who, text, source: source || null });
+  }
+
+  // 取出该任务此前的问答，转成后端要的 {role, text} 形状。
+  // 只保留最近若干条，避免把整段对话都塞进请求。
+  const HISTORY_LIMIT = 8;
+  function historyFor(taskId) {
+    const rows = dialogs.get(taskId) || [];
+    return rows.slice(-HISTORY_LIMIT).map(m => ({
+      role: m.who === 'user' ? 'user' : 'assistant',
+      text: m.text
+    }));
+  }
+
+  // 按任务重绘整个对话区
+  function renderDialog(taskId) {
+    const log = $('#chatLog');
+    if (!log) return;
+    log.innerHTML = '';
+    const rows = dialogs.get(taskId) || [];
+    rows.forEach(m => appendMsg(m.who, m.text, m.source));
   }
 
   function appendMsg(who, text, source, isError) {
@@ -344,7 +757,8 @@
     div.innerHTML = `<div class="who">${whoLabel}</div>
       <div class="bubble"${isError ? ' style="border-color:#7f1d1d"' : ''}>${escapeHtml(text)}</div>${src}`;
     log.appendChild(div);
-    log.scrollTop = log.scrollHeight;
+    // 对话已并入主消息流，滚动的是整页而不是内嵌容器
+    scrollToBottom();
   }
 
   // ---------- 辅助 ----------
@@ -358,17 +772,517 @@
     show(box);
   }
 
+  // 按钮双态：
+  //   · 空闲 -> "开始执行"（提交新任务）
+  //   · 有任务在跑 -> "终止任务"（点击终止当前查看的任务）
+  // 注意：按钮**不禁用**，否则无法点击终止。图标与文案只切显隐。
+  function setSubmitting(busy) {
+    const btn = $('#submitBtn');
+    if (!btn) return;
+    const label = btn.querySelector('.send-label');
+    const spin = btn.querySelector('.spinner');
+    const send = btn.querySelector('.icon-send');
+    const stop = btn.querySelector('.icon-stop');
+
+    // 按钮三态：终止 / 继续对话 / 开始执行
+    const canTalk = !busy && canContinue();
+    btn.classList.toggle('stop-mode', busy);
+    btn.classList.toggle('chat-mode', canTalk);
+    btn.disabled = false;                       // 关键：保持可点击
+    const text = busy ? '终止任务' : (canTalk ? '继续对话' : '开始执行');
+    btn.setAttribute('aria-label', text);
+    if (label) label.textContent = text;
+    if (send) send.classList.toggle('hidden', busy);
+    if (stop) stop.classList.toggle('hidden', !busy);
+    // 终止态不显示转圈（转圈表示"正在提交"，会与"可点击终止"矛盾）
+    if (spin) spin.classList.add('hidden');
+  }
+
   function finishSubmit() {
-    $('#submitBtn').disabled = false;
-    $('#submitBtn').textContent = '开始执行';
+    syncPrimaryButton();
     checkHealth();
   }
 
+  // 按钮点击总入口：按当前状态决定「终止 / 继续对话 / 新建任务」
+  //
+  // 三态：
+  //   任务在跑          -> 终止
+  //   有已完成任务      -> 继续对话（同一任务多轮问答，不新建任务）
+  //   没有可对话任务    -> 新建任务
+  function onPrimaryClick() {
+    if (isBusy()) { terminateCurrent(); return; }
+    if (canContinue()) { continueConversation(); return; }
+    submit();
+  }
+
+  // 当前查看的任务是否已经可以对话（终态才可问答）
+  function canContinue() {
+    const t = currentTaskId ? tasks.get(currentTaskId) : null;
+    if (!t) return false;
+    return t.status === 'SUCCESS' || t.status === 'FAILED';
+  }
+
+  // 同一任务内继续对话：走 /ask，绝不新建任务
+  async function continueConversation() {
+    const ta = $('#prompt');
+    const q = ta.value.trim();
+    if (!q) return;
+    const id = currentTaskId;
+    if (!id) return;
+
+    appendMsg('user', q, null);
+    pushDialog(id, 'user', q, null);
+    ta.value = '';
+    autoGrow(ta);
+    setSubmitting(true);
+    try {
+      // 带上该任务此前几轮问答，让"那第二个呢？"这类指代能接上
+      const resp = await AgentApi.ask(id, q, historyFor(id));
+      appendMsg('agent', resp.answer, resp.source);
+      pushDialog(id, 'agent', resp.answer, resp.source);
+    } catch (err) {
+      const msg = '追问失败：' + (err.message || '未知错误');
+      appendMsg('agent', msg, null, true);
+      pushDialog(id, 'agent', msg, null);
+    } finally {
+      setSubmitting(false);
+      syncPrimaryButton();
+    }
+  }
+
+  function isBusy() {
+    return !!(currentTaskId && ACTIVE.has((tasks.get(currentTaskId) || {}).status));
+  }
+
+  // 终止当前查看的任务
+  async function terminateCurrent() {
+    const id = currentTaskId;
+    if (!id) return;
+    const btn = $('#submitBtn');
+    if (btn) btn.disabled = true;                // 防重复点击
+    try {
+      await AgentApi.cancel(id);
+      upsertTask({ id, status: 'FAILED', stage: null,
+                   error_code: 'TASK_CANCELLED' });
+      stopTaskPolling(id);
+      showError({ code: 'TASK_CANCELLED',
+                  message: '任务已被你终止', stage: null });
+    } catch (e) {
+      showError(e);
+    } finally {
+      if (btn) btn.disabled = false;
+      syncPrimaryButton();
+    }
+  }
+
   function resetPanels() {
+    // 注意：这里清的是 DOM，不是对话记录。
+    // 各任务的对话历史保存在 dialogs 里，切换任务时由 renderDialog 重绘。
     $('#chatLog').innerHTML = '';
     hide($('#errorBox'));
     hide($('#resultNote'));
     hide($('#analysisResultPanel'));
+  }
+
+  // 「新建任务」：清空上一轮结果，回到空状态
+  function resetWorkspace() {
+    stopPolling();
+    currentTaskId = null;
+    resetPanels();
+    hide($('#resultPanel'));
+    hide($('#statusPanel'));
+    hide($('#taskPanel'));
+    hide($('#chatPanel'));
+    hide($('#userMsgRow'));
+    hide($('#understandingBox'));
+    show($('#emptyState'));
+    setSubmitting(false);
+    closeSidebar();
+    const ta = $('#prompt');
+    ta.value = DEFAULT_PROMPT[$('#taskType').value] || '';
+    autoGrow(ta);
+    ta.focus();
+    $('#stream').scrollTop = 0;
+  }
+
+  function scrollToBottom() {
+    const s = $('#stream');
+    if (s) s.scrollTop = s.scrollHeight;
+  }
+
+  // ==================== 右侧文件面板 ====================
+
+  let fpRoot = 'raw';        // 当前分组
+  let fpPath = '';           // 当前目录（相对该分组）
+  let fpActive = null;       // 当前预览的文件相对路径
+
+  const FP_FILE_ICO = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';
+  const FP_DIR_ICO = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+
+  function fmtSize(n) {
+    if (!n) return '';
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+    return (n / 1024 / 1024).toFixed(1) + ' MB';
+  }
+
+  function initFilePanel() {
+    const panel = $('#filePanel');
+    if (!panel) return;
+    $('#fpClose').addEventListener('click', function () { toggleFilePanel(false); });
+    $('#fpRefresh').addEventListener('click', function () { loadFileTree(fpRoot, fpPath); });
+    const fab = $('#fpOpen');
+    if (fab) fab.addEventListener('click', function () { toggleFilePanel(true); });
+    loadFileTree(fpRoot, '');
+  }
+
+  // 面板开合：收起时主区可用宽度变大，同时留一个浮动按钮恢复
+  function toggleFilePanel(show) {
+    const panel = $('#filePanel');
+    const shell = document.querySelector('.app-shell');
+    const fab = $('#fpOpen');
+    if (!panel) return;
+    panel.classList.toggle('collapsed', !show);
+    if (shell) shell.classList.toggle('with-files', !!show);
+    if (fab) fab.classList.toggle('hidden', !!show);
+  }
+
+  function renderFileGroups(roots) {
+    const box = $('#fpGroups');
+    if (!box) return;
+    box.innerHTML = (roots || []).map(function (r) {
+      return '<button type="button" class="fp-group' + (r.key === fpRoot ? ' active' : '') + '"'
+        + ' data-fp-root="' + escapeHtml(r.key) + '"' + (r.exists ? '' : ' disabled') + '>'
+        + escapeHtml(r.label) + '</button>';
+    }).join('');
+    box.querySelectorAll('[data-fp-root]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        fpRoot = btn.dataset.fpRoot;
+        fpPath = '';
+        fpActive = null;
+        loadFileTree(fpRoot, '');
+      });
+    });
+  }
+
+  function renderCrumb() {
+    const parts = fpPath ? fpPath.split('/') : [];
+    let html = '<div class="fp-crumb"><a data-fp-up="">根</a>';
+    parts.forEach(function (p, i) {
+      const target = parts.slice(0, i + 1).join('/');
+      html += ' <span>/</span> <a data-fp-up="' + escapeHtml(target) + '">'
+        + escapeHtml(p) + '</a>';
+    });
+    return html + '</div>';
+  }
+
+  async function loadFileTree(root, path) {
+    const box = $('#fpTree');
+    if (!box) return;
+    box.innerHTML = '<div class="fp-empty">加载中…</div>';
+    try {
+      const res = await AgentApi.listFiles(root, path);
+      fpRoot = res.root || root;
+      fpPath = res.path || '';
+      renderFileGroups(res.roots);
+      renderTree(res.entries || []);
+    } catch (e) {
+      box.innerHTML = '<div class="fp-empty">读取失败：'
+        + escapeHtml(e.message || '未知错误') + '</div>';
+    }
+  }
+
+  function renderTree(entries) {
+    const box = $('#fpTree');
+    if (!box) return;
+    if (!entries.length) {
+      box.innerHTML = renderCrumb() + '<div class="fp-empty">（空目录）</div>';
+      wireCrumb(box);
+      return;
+    }
+    let html = renderCrumb();
+    html += entries.map(function (e) {
+      const cls = 'fp-row' + (e.path === fpActive ? ' active' : '');
+      return '<button type="button" class="' + cls + '" data-fp-path="' + escapeHtml(e.path) + '"'
+        + ' data-fp-dir="' + (e.is_dir ? '1' : '') + '">'
+        + '<span class="fp-ico">' + (e.is_dir ? FP_DIR_ICO : FP_FILE_ICO) + '</span>'
+        + '<span class="fp-name">' + escapeHtml(e.name) + '</span>'
+        + '<span class="fp-size">' + (e.is_dir ? '' : fmtSize(e.size)) + '</span>'
+        + '</button>';
+    }).join('');
+    box.innerHTML = html;
+
+    box.querySelectorAll('[data-fp-path]').forEach(function (el) {
+      el.addEventListener('click', function () {
+        const p = el.dataset.fpPath;
+        if (el.dataset.fpDir) {
+          loadFileTree(fpRoot, p);
+        } else {
+          fpActive = p;
+          renderTree(entries);
+          previewFile(p);
+        }
+      });
+    });
+    wireCrumb(box);
+  }
+
+  function wireCrumb(box) {
+    box.querySelectorAll('[data-fp-up]').forEach(function (el) {
+      el.addEventListener('click', function () { loadFileTree(fpRoot, el.dataset.fpUp); });
+    });
+  }
+
+  async function previewFile(path) {
+    const body = $('#fpPreview');
+    const nameEl = $('#fpFileName');
+    const metaEl = $('#fpFileMeta');
+    if (!body) return;
+    if (nameEl) nameEl.textContent = path.split('/').pop();
+    if (metaEl) metaEl.textContent = '';
+    body.innerHTML = '<div class="fp-empty">加载中…</div>';
+    try {
+      const res = await AgentApi.readFile(fpRoot, path);
+      if (metaEl) metaEl.textContent = fmtSize(res.size);
+      if (!res.is_text) {
+        body.innerHTML = '<div class="fp-note">'
+          + escapeHtml(res.note || '该格式不支持预览') + '</div>';
+        return;
+      }
+      if (res.content === null || res.content === undefined) {
+        body.innerHTML = '<div class="fp-note">'
+          + escapeHtml(res.note || '超过预览上限，未加载内容') + '</div>';
+        return;
+      }
+      // 只渲染前若干行，避免超大文本把 DOM 撑爆
+      const all = res.content.split('\n');
+      const LIMIT = 400;
+      const shown = all.slice(0, LIMIT).join('\n');
+      const more = all.length > LIMIT
+        ? '<div class="fp-note">已截断显示前 ' + LIMIT + ' 行（共 ' + all.length + ' 行）</div>'
+        : '';
+      body.innerHTML = '<pre>' + escapeHtml(shown) + '</pre>' + more;
+    } catch (e) {
+      body.innerHTML = '<div class="fp-note">预览失败：'
+        + escapeHtml(e.message || '未知错误') + '</div>';
+    }
+  }
+
+  // ==================== 并行任务列表 ====================
+
+
+  const ACTIVE = new Set(['PENDING', 'RUNNING', 'NOT_READY']);
+
+  // 阶段名 -> 中文（与后端 models.STAGE_MESSAGES 同源语义，仅用于列表紧凑显示）
+  const STAGE_CN = {
+    PARSE_REQUEST: '解析需求',
+    BEFORE_SCORE: '清洗前评分',
+    CLEANING: '清洗中',
+    AFTER_SCORE: '清洗后评分',
+    GENERATE_REPORT: '生成报告',
+    COMPLETED: '已完成',
+    GRAPH_CHECK: '图谱检查',
+    PROJECTION: '构建投影',
+    COMMUNITY_DETECTION: '社区发现',
+    LINK_ANALYSIS: '链接分析',
+    RESULT_PUBLISH: '发布结果',
+    PROFILE_BUILD: '构建画像',
+    CLUSTER_FIT: '聚类拟合',
+    FEATURE_BUILD: '特征构建',
+    TRAIN: '训练模型',
+    PREDICT: '预测',
+    DR_FIT: '降维拟合'
+  };
+
+  function stageText(stage) {
+    if (!stage) return '等待中';
+    return STAGE_CN[stage] || stage;
+  }
+
+  // 把一条任务记录写进内存表并触发一次列表重绘
+  function upsertTask(rec) {
+    const id = rec.task_id || rec.id;
+    if (!id) return;
+    const prev = tasks.get(id) || {};
+    tasks.set(id, Object.assign({}, prev, rec, { id }));
+    renderTaskList();
+    updateTaskCount();
+    syncPrimaryButton();
+  }
+
+  // 按钮态跟随"当前查看的任务是否在运行"
+  function syncPrimaryButton() {
+    setSubmitting(isBusy());
+    updateComposerHint();
+  }
+
+  // 输入框占位提示随状态变化，明确"这句话会新建任务还是续聊"
+  function updateComposerHint() {
+    const ta = $('#prompt');
+    if (!ta) return;
+    if (isBusy()) {
+      ta.placeholder = '任务执行中… 可继续提交其它任务，或点右侧终止';
+    } else if (canContinue()) {
+      ta.placeholder = '继续就这个任务提问…（Enter 发送，Shift+Enter 换行）';
+    } else {
+      ta.placeholder = '描述你的需求…（Enter 发送，Shift+Enter 换行）';
+    }
+  }
+
+  function updateTaskCount() {
+    const el = $('#taskCount');
+    if (!el) return;
+    const all = tasks.size;
+    const busy = [...tasks.values()].filter(t => ACTIVE.has(t.status)).length;
+    el.textContent = busy ? (busy + ' / ' + all) : String(all);
+    el.classList.toggle('busy', busy > 0);
+    el.title = busy
+      ? (busy + ' 个进行中，共 ' + all + ' 个任务')
+      : ('共 ' + all + ' 个任务');
+  }
+
+  function renderTaskList() {
+    const box = $('#taskList');
+    const empty = $('#taskEmpty');
+    if (!box) return;
+
+    const list = [...tasks.values()];
+    if (!list.length) {
+      box.innerHTML = '';
+      if (empty) show(empty);
+      return;
+    }
+    if (empty) hide(empty);
+
+    // 进行中置顶，其余按创建时间倒序
+    const running = list.filter(t => ACTIVE.has(t.status));
+    const finished = list.filter(t => !ACTIVE.has(t.status))
+                         .sort((a, b) => String(b.created_at || '')
+                           .localeCompare(String(a.created_at || '')));
+
+    let html = '';
+    if (running.length) {
+      html += '<div class="task-group-label">进行中</div>';
+      html += running.map(taskItemHtml).join('');
+    }
+    if (finished.length) {
+      html += '<div class="task-group-label">最近完成</div>';
+      html += finished.slice(0, 12).map(taskItemHtml).join('');
+    }
+    box.innerHTML = html;
+
+    box.querySelectorAll('[data-task-id]').forEach(el => {
+      el.addEventListener('click', () => switchToTask(el.dataset.taskId));
+    });
+  }
+
+  function taskItemHtml(t) {
+    const active = t.id === currentTaskId;
+    const isRunning = ACTIVE.has(t.status);
+    const cls = 'task-item'
+      + (active ? ' active' : '')
+      + (isRunning ? ' is-running' : '')
+      + (t.status === 'FAILED' ? ' is-failed' : '');
+    const title = escapeHtml(t.title || t.prompt || t.id);
+    const stage = t.status === 'FAILED'
+      ? ('失败' + (t.error_code ? ' · ' + t.error_code : ''))
+      : stageText(t.stage);
+    return `<button type="button" class="${cls}" data-task-id="${escapeHtml(t.id)}">
+      <span class="task-top">
+        <span class="task-dot ${escapeHtml(t.status || 'PENDING')}"></span>
+        <span class="task-title">${title}</span>
+      </span>
+      <span class="task-meta">
+        <span class="task-stage">${escapeHtml(stage)}</span>
+      </span>
+    </button>`;
+  }
+
+  // 从服务端拉一次全量列表（页面刷新后恢复左侧任务区）
+  async function refreshTaskList() {
+    try {
+      const res = await AgentApi.listTasks();
+      const rows = (res && res.tasks) || [];
+      rows.forEach(r => {
+        tasks.set(r.task_id, Object.assign({}, tasks.get(r.task_id) || {}, {
+          id: r.task_id,
+          title: r.prompt || r.task_id,
+          type: r.task_type,
+          status: r.status,
+          stage: r.stage,
+          error_code: r.error_code,
+          created_at: r.created_at
+        }));
+      });
+      renderTaskList();
+      updateTaskCount();
+      // 仍在进行的任务，恢复它们的独立轮询
+      rows.forEach(r => {
+        if (ACTIVE.has(r.status) && !taskTimers.has(r.task_id)) {
+          pollTask(r.task_id, { background: r.task_id !== currentTaskId });
+        }
+      });
+    } catch (e) { /* 服务未就绪时静默，健康检查会报告 */ }
+  }
+
+  // 切换左侧任务：只换当前查看的对象，不影响其它任务继续运行
+  async function switchToTask(taskId) {
+    if (!taskId) return;
+    currentTaskId = taskId;
+    renderTaskList();
+    syncPrimaryButton();   // 切换到运行中的任务 -> 按钮变"终止任务"
+    closeSidebar();
+
+    const t = tasks.get(taskId) || {};
+    showTurnForTask(t);
+
+    // 恢复该任务的对话历史（切回来不会丢）
+    renderDialog(taskId);
+    if ((dialogs.get(taskId) || []).length) show($('#chatPanel'));
+
+    // 已完成的任务直接拉结果渲染；进行中的继续轮询
+    if (t.status === 'SUCCESS') {
+      try {
+        const result = await AgentApi.getResult(taskId);
+        if (result.status === 'SUCCESS') {
+          renderFull(result);
+          show($('#chatPanel'));
+        } else {
+          showError({ code: 'NO_RESULT', message: result.message || '结果不可得',
+                      stage: result.stage });
+        }
+      } catch (err) { showError(err); }
+    } else if (t.status === 'FAILED') {
+      try {
+        const st = await AgentApi.getStatus(taskId);
+        showError(st.error || { code: 'FAILED', message: st.message, stage: st.stage });
+      } catch (err) { showError(err); }
+    } else {
+      pollTask(taskId);
+    }
+  }
+
+  // 把某任务的输入与面板状态呈现在主区
+  function showTurnForTask(t) {
+    hide($('#emptyState'));
+    hide($('#resultPanel'));
+    hide($('#analysisResultPanel'));
+    hide($('#chatPanel'));
+    hide($('#errorBox'));
+
+    const row = $('#userMsgRow');
+    if (row && (t.title || t.prompt)) {
+      $('#userMsgText').textContent = t.title || t.prompt;
+      show(row);
+    }
+    show($('#statusPanel'));
+    Render.status({
+      task_id: t.id,
+      status: t.status || 'PENDING',
+      stage: t.stage,
+      message: t.status === 'RUNNING'
+        ? ('正在' + stageText(t.stage)) : (t.status === 'PENDING' ? '排队中' : '')
+    });
   }
 
   function escapeHtml(s) {

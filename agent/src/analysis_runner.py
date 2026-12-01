@@ -24,6 +24,7 @@ import re
 import site as _site
 import subprocess
 import sys
+import threading
 import time
 import traceback
 
@@ -43,6 +44,62 @@ from common import AnalysisError   # noqa: E402
 RUNTIME_ANALYSIS_DIR = os.path.join(config.AGENT_DIR, 'runtime', 'analysis')
 
 # ---------------------------------------------------------------------------
+# 用户主动终止（协作式取消）
+# ---------------------------------------------------------------------------
+# 分析工具以子进程运行，t-SNE 等可能跑几分钟。stop 需要真正杀掉子进程，
+# 否则"终止"只是前端假象。这里维护一个按 task_id 索引的取消表：
+#   _cancel_events: task_id -> Event（置位表示用户请求终止）
+#   _active_procs:  task_id -> 正在运行的 Popen 集合
+# 执行体在阶段边界检查 is_cancelled()，子进程被杀后不重试、直接落账。
+class TaskCancelled(Exception):
+    """用户终止任务时由执行体抛出，走专门的失败落账。"""
+    pass
+
+
+_cancel_lock = threading.Lock()
+_cancel_events = {}   # task_id -> threading.Event
+_active_procs = {}    # task_id -> set(Popen)
+
+
+def cancel_task(task_id):
+    """请求终止：置位 + 杀掉该任务当前所有子进程。返回是否登记成功。"""
+    with _cancel_lock:
+        ev = _cancel_events.setdefault(task_id, threading.Event())
+        ev.set()
+        procs = list(_active_procs.get(task_id, ()))
+    for p in procs:
+        try:
+            if p.poll() is None:
+                p.terminate()          # SIGTERM；子进程被杀后 returncode < 0
+        except Exception:
+            pass
+    return True
+
+
+def is_cancelled(task_id):
+    with _cancel_lock:
+        ev = _cancel_events.get(task_id)
+        return bool(ev and ev.is_set())
+
+
+def clear_cancel(task_id):
+    with _cancel_lock:
+        _cancel_events.pop(task_id, None)
+        _active_procs.pop(task_id, None)
+
+
+def _register_proc(task_id, proc):
+    with _cancel_lock:
+        _active_procs.setdefault(task_id, set()).add(proc)
+
+
+def _unregister_proc(task_id, proc):
+    with _cancel_lock:
+        s = _active_procs.get(task_id)
+        if s is not None:
+            s.discard(proc)
+
+# ---------------------------------------------------------------------------
 # 工具子进程：`-I` 隔离 + 第三方依赖可见性（2026-10-21 修复的两处环境缺陷）
 # ---------------------------------------------------------------------------
 # 缺陷一（依赖不可见）：工具按接口规范以 `python3 -I` 启动（隔离模式保证 WSL
@@ -57,7 +114,7 @@ RUNTIME_ANALYSIS_DIR = os.path.join(config.AGENT_DIR, 'runtime', 'analysis')
 #   各工具自己显式入径（文件头注释），这里保持原有隔离语义不变。
 #   其它目录可用 ML_TOOL_EXTRA_PATH（os.pathsep 分隔）追加。
 # 缺陷二（快照路径不一致）：聚类工具读 analysis.json 的 input.clean_dir
-#   （= hadoop/output/clean），而分类/降维走 agent/tools/common/split.py 的
+#   （= hadoop/output/clean），而分类/降维走 agent/tools/data_common/split.py 的
 #   clean_dir()，默认是 data/<清洗版本>/。两处默认值不同，"三类任务读同一份
 #   清洗快照"这条口径在默认配置下并不成立，分类/降维直接 DATA_UNAVAILABLE。
 #   处置：子进程环境里以 analysis.json 的登记值为准注入 ML_CLEAN_DIR
@@ -188,16 +245,44 @@ def _run_tool_subprocess(entry, algo, task_id, payload, log_lines,
         # 每次尝试前清掉旧输出，避免把残留/半截文件误当本轮结果
         if os.path.exists(out_path):
             os.remove(out_path)
+        # 用 Popen 而非 run：可在等待期间轮询取消请求并杀掉子进程。
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True,
+                                env=child_env)
+        _register_proc(task_id, proc)
+        # 分段 communicate：每 0.2s 检查一次，取消/超时能及时打断长任务，
+        # 而不是死等 t-SNE 跑完 495s。
+        deadline = time.time() + timeout
+        timed_out = False
         try:
-            proc = subprocess.run(cmd, capture_output=True, text=True,
-                                  timeout=timeout, env=child_env)
-        except subprocess.TimeoutExpired:
-            last = ('超时(%.0fs)' % timeout, -1, '')
+            while True:
+                if is_cancelled(task_id):
+                    # cancel_task() 已 terminate 子进程；这里兜底再 kill
+                    if proc.poll() is None:
+                        proc.kill()
+                    stdout, stderr = proc.communicate()
+                    raise TaskCancelled()
+                if proc.poll() is not None:
+                    stdout, stderr = proc.communicate()
+                    break
+                if time.time() >= deadline:
+                    proc.kill()
+                    stdout, stderr = proc.communicate()
+                    timed_out = True
+                    break
+                time.sleep(0.2)
+        finally:
+            _unregister_proc(task_id, proc)
+        if timed_out:
+            last = ('超时(%.0fs)' % timeout, -1, stderr)
             log_lines.append('%s 第%d次尝试超时' % (algo, attempt))
             continue
+        # 子进程被取消杀掉（returncode < 0）时立即中止，不重试、不落假结果
+        if is_cancelled(task_id):
+            raise TaskCancelled()
         wall = int((time.time() - t0) * 1000)
-        stdout = (proc.stdout or '').strip()
-        stderr = (proc.stderr or '').strip()
+        stdout = (stdout or '').strip()
+        stderr = (stderr or '').strip()
         if proc.returncode == 0 and os.path.exists(out_path):
             try:
                 with open(out_path, 'r', encoding='utf-8') as f:
@@ -294,6 +379,12 @@ def tool_payload(category, plan, algo):
     return payload
 
 
+def _check_cancel(task_id):
+    """阶段边界检查：被取消则抛 TaskCancelled。"""
+    if is_cancelled(task_id):
+        raise TaskCancelled()
+
+
 def run_task(store, task_id, results_dir):
     """
     执行一个分析任务（由调度线程按 task_type 分发进来）。
@@ -311,20 +402,25 @@ def run_task(store, task_id, results_dir):
     log_lines = []
     t_start = time.time()
     try:
+        _check_cancel(task_id)
         store.update(task_id, status=models.RUNNING, stage=stage,
                      message=models.STAGE_MESSAGES[stage])
 
         # ---- 画像 ----
+        _check_cancel(task_id)
         _profile_stage(store, task_id)
 
         # ---- 逐算法拟合 ----
+        _check_cancel(task_id)
         store.update(task_id, stage=models.CLUSTER_FIT,
                      message=models.STAGE_MESSAGES[models.CLUSTER_FIT])
         for algo in plan['algorithms']:
+            _check_cancel(task_id)
             entry = registry.require(category, algo, acfg)
             payload = tool_payload(category, plan, algo)
             results.append(_run_tool_subprocess(entry, algo, task_id, payload,
                                                 log_lines, category=category))
+        _check_cancel(task_id)
 
         # ---- 装配任务级结果（规范 §4.2：Agent 透传，不改写算法数值）----
         stage = models.GENERATE_REPORT
@@ -357,6 +453,28 @@ def run_task(store, task_id, results_dir):
                          category, '、'.join(r['algorithm_tool'] for r in results)),
                      set_result=True, result=result,
                      set_error=True, error=None)
+    except TaskCancelled:
+        # 用户主动终止：如实落 FAILED/TASK_CANCELLED，保留已完成算法的部分结果。
+        # 不用 _fail（它会写"任务失败（环节…）"），这里措辞明确是"用户终止"。
+        partial = None
+        if results:
+            partial = {
+                'task_id': task_id, 'status': models.FAILED,
+                'task_type': rec['plan']['task_type'],
+                'results': results,
+                '_note': '任务被用户终止：仅保留终止前已完成的算法结果。',
+                'execution': {'total_wall_ms': int((time.time() - t_start) * 1000),
+                              'log': log_lines},
+            }
+            _write_result_file(results_dir, task_id, partial)
+        try:
+            store.update(task_id, status=models.FAILED, stage=stage,
+                         message='任务已被用户终止', set_error=True,
+                         error={'code': 'TASK_CANCELLED',
+                                'message': '任务已被用户终止', 'stage': stage},
+                         set_result=True, result=partial)
+        except (KeyError, RuntimeError):
+            pass
     except AnalysisError as e:
         _fail(store, task_id, stage, {'code': e.code, 'message': e.message,
                                       'stage': stage,
@@ -368,6 +486,8 @@ def run_task(store, task_id, results_dir):
             'code': 'INTERNAL_ERROR', 'message': '分析任务内部错误: %s' % e,
             'stage': stage, 'detail': traceback.format_exc()[-2000:]},
             results, results_dir, t_start, log_lines, rec)
+    finally:
+        clear_cancel(task_id)
 
 
 def _fail(store, task_id, stage, err, results, results_dir, t_start, log_lines, rec):

@@ -266,7 +266,7 @@ def _analysis_evidence(record):
     }
 
 
-def answer(record, question):
+def answer(record, question, history=None):
     """
     返回 (answer_text, source)。
 
@@ -307,7 +307,8 @@ def answer(record, question):
     if not llm.enabled():
         return UNAVAILABLE_TEXT, 'unavailable'
     evidence = _analysis_evidence(record) if is_analysis else build_evidence(record)
-    text = llm.answer_question(q, evidence, max_tokens=1024)
+    # 多轮：把同一任务的既有问答带上，让"那第二个呢？"这类指代能接上
+    text = llm.answer_question(q, evidence, max_tokens=1024, history=history)
     if not text:
         return LLM_FAILED_TEXT, 'unavailable'
     return text, 'llm'

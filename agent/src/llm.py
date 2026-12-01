@@ -216,6 +216,48 @@ def diagnose():
     return out
 
 
+#: 服务商的中文展示名，用于前端「当前接入的大模型」一栏。
+#: 未登记的服务商回退为原始标识，不做臆造。
+PROVIDER_LABELS = {
+    'anthropic': 'Anthropic',
+    'openai': 'OpenAI',
+    'deepseek': 'DeepSeek',
+    'qwen': '通义千问',
+    'moonshot': 'Moonshot',
+    'zhipu': '智谱 GLM',
+    'ollama': 'Ollama（本地）',
+}
+
+
+def display_name():
+    """
+    前端展示用的「当前接入的大模型」名称。
+
+    返回 dict：
+      enabled   —— 是否真的可用（配了凭据且未被 ML_LLM_DISABLE 关闭）
+      name      —— 展示名，形如 "qwen3-max"(模型名)；不可用时为 None
+      model     —— 模型标识本身（未配置为 None）
+      provider  —— 服务商标识（未配置为 None）
+      label     —— 服务商中文名，便于前端直接拼「模型 · 服务商」
+
+    红线：不配置就返回 None 并令 enabled=False，绝不用默认模型名冒充为
+    "已接入"——否则前端会显示一个本地根本不存在的模型。这与
+    diagnose() 的口径一致（它是权威来源，本函数只是给前端的窄接口）。
+    """
+    cfg = resolve()
+    if not cfg or 'error' in cfg:
+        return {'enabled': False, 'name': None, 'model': None,
+                'provider': None, 'label': None}
+    enabled = not disabled_by_flag()
+    provider = cfg['provider']
+    model = cfg['model']
+    return {'enabled': enabled,
+            'name': model if enabled else None,
+            'model': model,
+            'provider': provider,
+            'label': PROVIDER_LABELS.get(provider, provider)}
+
+
 def _system(name):
     with open(os.path.join(PROMPT_DIR, name), 'r', encoding='utf-8') as f:
         return f.read()
@@ -358,6 +400,42 @@ def classify_category(text, attempts=2):
     return None
 
 
+#: 迭代三路由类别白名单
+ROUTE_CATEGORIES_V3 = ('graph_build', 'recommendation',
+                       'graph_mining', 'link_analysis')
+
+
+def classify_v3_category(text, attempts=2):
+    """
+    迭代三意图路由：判断这句话涉及哪些迭代三类别。
+    返回 {'categories': [...], 'confidence': str} 或 None（判断不了）。
+
+    None 时调用方应跳过意图一致性检查、按 URL 权威类别继续，
+    **不得**用关键词规则猜一个类别顶替。
+    """
+    if not enabled():
+        return None
+    system_text = _system('system_route_v3.txt')
+    for _ in range(max(1, attempts)):
+        raw = _call(system_text, text or '', max_tokens=200)
+        if not raw:
+            continue
+        start, end = raw.find('{'), raw.rfind('}')
+        if start < 0 or end <= start:
+            continue
+        try:
+            obj = json.loads(raw[start:end + 1])
+        except ValueError:
+            continue
+        cats = obj.get('categories')
+        if not isinstance(cats, list):
+            continue
+        clean = [c for c in cats if c in ROUTE_CATEGORIES_V3]
+        return {'categories': clean,
+                'confidence': obj.get('confidence') or 'low'}
+    return None
+
+
 def classify_intent(prompt):
     """
     兜底意图分类：判断用户是"完整流程"还是"仅评估"。
@@ -381,16 +459,50 @@ def classify_intent(prompt):
     return {'do_clean': bool(obj['do_clean'])}
 
 
-def answer_question(question, evidence, max_tokens=1024):
+#: 多轮对话保留的历史轮数。太多会冲淡"证据优先"的约束，也拉长响应。
+MAX_HISTORY_TURNS = 6
+
+
+def answer_question(question, evidence, max_tokens=1024, history=None):
     """
     基于结果证据生成回答。
     evidence 只含已经真实执行产生的数字；返回 None 表示调用失败。
+
+    history：同一任务的既有问答，形如 [{'role': 'user'|'assistant',
+    'text': str}]。只取最近 MAX_HISTORY_TURNS 轮，让追问能接着上文
+    （"那第二个呢？"这类指代才有意义），但**证据约束不变** ——
+    历史里出现过的数字同样必须来自 evidence，不得由历史自行推导新数字。
 
     max_tokens 默认 1024：系统提示已要求回答 <=300 字，给太大反而会让
     模型长篇发挥、显著拉长响应时间。
     """
     if not enabled():
         return None
-    user = '【任务结果 JSON（真实执行产物，唯一数字来源）】\n%s\n\n【用户问题】\n%s' % (
-        json.dumps(evidence, ensure_ascii=False, indent=2, sort_keys=True), question)
-    return _call(_system('system_explain.txt'), user, max_tokens=max_tokens)
+    parts = ['【任务结果 JSON（真实执行产物，唯一数字来源）】\n%s'
+             % json.dumps(evidence, ensure_ascii=False, indent=2,
+                          sort_keys=True)]
+    turns = _trim_history(history)
+    if turns:
+        lines = []
+        for m in turns:
+            who = '用户' if m.get('role') == 'user' else '助手'
+            text = str(m.get('text') or '').strip()
+            if text:
+                lines.append('%s：%s' % (who, text))
+        if lines:
+            parts.append('【此前的对话（仅供理解指代，其中的数字同样以此处'
+                         '上方 JSON 为准，不得据此推演新数字）】\n' + '\n'.join(lines))
+    parts.append('【用户问题】\n%s' % question)
+    return _call(_system('system_explain.txt'), '\n\n'.join(parts),
+                 max_tokens=max_tokens)
+
+
+def _trim_history(history):
+    """只保留最近 MAX_HISTORY_TURNS 条，并丢弃空消息。"""
+    if not history:
+        return []
+    items = [m for m in history
+             if isinstance(m, dict) and str(m.get('text') or '').strip()]
+    if len(items) > MAX_HISTORY_TURNS:
+        items = items[-MAX_HISTORY_TURNS:]
+    return items

@@ -134,8 +134,8 @@ movielens-data-agent/
 | 类别 | 任务 | 算法（各两种） | 工具名 | 算法出处 |
 | --- | --- | --- | --- | --- |
 | 分类 | 预测用户对某电影评分是否 `>= 4` | 高斯朴素贝叶斯 / 决策树（信息增益） | `classification_gnb` / `classification_cart` | 课程课件《26Fall-008-分类1010+1014》第 25–36 / 38–61 页 |
-| 聚类 | 按训练期观影偏好划分用户群体 | K-Means（kmeans++）/ DBSCAN | `clustering_kmeans` / `clustering_dbscan` | 经典划分聚类 / 经典密度聚类；**课程 PPT 章节页码待团队核对后登记**（不凭惯例声称） |
-| 降维 | 压缩 27 维画像并对照降维前后聚类 | PCA（对称特征分解）/ t-SNE | `dimensionality_reduction_pca` / `dimensionality_reduction_tsne` | PCA 标准定义；t-SNE 见 van der Maaten & Hinton, JMLR 2008；**PPT 页码待核对** |
+| 聚类 | 按训练期观影偏好划分用户群体 | K-Means（kmeans++）/ DBSCAN | `clustering_kmeans` / `clustering_dbscan` | 经典划分聚类 / 经典密度聚类；**课程 PPT 页码：无** |
+| 降维 | 压缩 27 维画像并对照降维前后聚类 | PCA（对称特征分解）/ t-SNE | `dimensionality_reduction_pca` / `dimensionality_reduction_tsne` | PCA 标准定义；t-SNE 见 van der Maaten & Hinton, JMLR 2008；**PPT 页码：无** |
 
 ### 数据口径
 
@@ -162,7 +162,7 @@ movielens-data-agent/
 
 ### 已知限制（如实登记）
 
-- **聚类算法 PPT 页码未登记**：K-Means / DBSCAN 的课程 PPT 章节页码待团队核对，文档中一律写“待核对后登记”，未声称“来自 PPT”。
+- **聚类/降维算法 PPT 页码**：K-Means / DBSCAN / PCA / t-SNE 在课程 PPT 中无对应页码，文档与 `analysis.json` 一律填「无」，**不声称「来自 PPT」**；选型依据以算法标准定义与文献出处为准。
 - **降维的样本量门槛（实测确认）**：降维模型只在画像拟合用户上训练，**用户数 < 3 直接拒绝**；工具内置的「降维前后聚类对照」使用固定的 `clustering_k`（默认 6），因此：
 
   | 场景 | 最小拟合用户数 | 不满足时的报错 |
@@ -238,6 +238,22 @@ python3 frontend/src/serve.py --port 8000 --agent-url http://127.0.0.1:8090 &
 > `JAVA_HOME` / `HADOOP_HOME` 写在 `~/.bashrc` 中，**只对交互式 shell 生效**。用脚本或非交互方式启动 8080 时必须显式 `export`，否则清洗任务会报 `HADOOP_EXECUTION_ERROR: 找不到 Hadoop Streaming JAR`。
 
 WSL 一键脚本（成员C提供）：`scripts_setup/install_hadoop.sh` → `sync_to_wsl.sh` → `start_all_wsl.sh`，停止用 `stop_all_wsl.sh`；注意脚本内路径按执行机环境可能需微调。演示口令与预期输出口径见 `docs/迭代一/交付文档/演示脚本.md`。
+
+### 多任务并行
+
+页面左下角是**任务列表**，可以连续提交多个任务、各自独立运行，点击任一任务即可切换查看其结果。
+
+后端按「是否需要独占工作目录」分两条通道（详见 `agent/src/scheduler.py` 头部说明）：
+
+| 通道 | 任务类型 | 执行方式 | 原因 |
+|---|---|---|---|
+| 串行 | `cleaning` 清洗类 | 单线程 FIFO，严格排队 | 清洗产物写入**全局共享**的 `work_dir/clean` 与 `CLEAN_DATA_DIR`，并行会互相覆盖 |
+| 并发 | 聚类 / 分类 / 降维 / 图挖掘 | 线程池，默认 4 并发 | 每个任务的工作目录按 `task_id` 隔离，工具在 `python3 -I` 子进程内各自读写自己的文件 |
+
+并发度可在构造调度器时调整（`max_workers`），当前状态见 `GET /health` 的 `scheduler.max_workers` 与 `scheduler.running`。
+
+> **实测**（同一秒创建三个任务）：PCA 28s、聚类 79s、t-SNE 495s，三条同时推进且结果互不污染。
+> 注意 t-SNE 比 PCA 慢一个数量级，这是算法本身的开销差异，不是并发问题。
 
 ### 大模型增强层（可选，多服务商）
 

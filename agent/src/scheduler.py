@@ -3,11 +3,26 @@
 """
 任务调度器（Agent"任务调度"交付物）
 
-模型：单工作线程 + FIFO 队列（串行调度）。
-  迭代一为单用户联调场景；成员A的每个阶段本身要提交/模拟多个
-  Hadoop 作业，并行执行只会互相抢资源并把 work_dir 写乱，
-  因此串行是最稳的调度策略。多 worker 可在后续迭代平滑扩展
-  （接口不变，只改本文件）。
+模型：**两条通道**，按任务是否需要清洗工作目录分流。
+
+  1) 清洗类（cleaning）—— 单工作线程 + FIFO，严格串行。
+     成员A的清洗阶段会把产物写进 **全局共享** 的
+     `work_dir/clean` 与 `CLEAN_DATA_DIR`（见 hadoop/src/driver.py）。
+     两个清洗任务并行必然互相覆盖工作目录，结果不可信，
+     因此这类任务**必须串行**，这不是保守，是当前产物布局的硬约束。
+
+  2) 分析类（clustering / classification / dimensionality_reduction /
+     graph_mining …）—— **并发线程池**。
+     每个分析任务的工作目录按 task_id 隔离
+     （`agent/runtime/analysis/<task_id>/`，见 analysis_runner._task_workdir），
+     工具本体在 `python3 -I` 子进程里跑、各自读写自己的 request/result 文件，
+     彼此不共享可变状态，因此可以真正并行。
+
+调度器仍是一个 Thread，但它只做分发：清洗任务丢给串行 worker，
+分析任务交给池里的空闲线程。对外接口（submit / stop）保持不变。
+
+之所以要支持并发：图谱/聚类这类分析动辄十几秒到几分钟，串行排队会让
+"同时提交多个任务"变成纯等待，前端显示的在跑任务与实际不符。
 
 每次阶段跳转都写 store（落盘），前端轮询即可拿到实时进度：
   PENDING -> RUNNING(PARSE_REQUEST) -> BEFORE_SCORE -> [CLEANING
@@ -19,6 +34,7 @@
   绝不生成占位数值。
 """
 
+import concurrent.futures
 import os
 import queue
 import sys
@@ -44,22 +60,137 @@ import explainer                     # noqa: E402
 import analysis_runner               # noqa: E402
 
 
-class PipelineScheduler(threading.Thread):
-    """FIFO 串行执行器。API 层 submit 后立即可返回（异步任务语义）。"""
+#: 需要独占全局工作目录的任务类型（必须串行）
+SERIAL_TASK_TYPES = ('cleaning',)
 
-    def __init__(self, store, tool, results_dir=None, name='agent-scheduler'):
+#: 分析任务并发上限。取 4 是基于实测：单任务多为 CPU/IO 混合，
+#: 再高只会让子进程互相抢核而拖慢整体，且用户也难以同时盯住更多任务。
+DEFAULT_MAX_WORKERS = 4
+
+
+class PipelineScheduler(threading.Thread):
+    """
+    双通道调度器：
+      · `cleaning` 走 `_serial_q`，由本线程自己按 FIFO 逐个执行；
+      · 其余分析任务走线程池，可真正并行。
+
+    对外接口（submit / stop / q / _task_type）保持兼容，
+    现有调用方与测试无需改动。
+    """
+
+    def __init__(self, store, tool, results_dir=None, name='agent-scheduler',
+                 max_workers=DEFAULT_MAX_WORKERS):
         super(PipelineScheduler, self).__init__(name=name, daemon=True)
         self.store = store
         self.tool = tool
+        #: 兼容既有语义：`q` 只统计"尚未开始执行的清洗任务"。
+        #: 分析任务一旦提交即进入线程池，不再排队等待。
         self.q = queue.Queue()
         self.results_dir = results_dir or config.RESULTS_DIR
         os.makedirs(self.results_dir, exist_ok=True)
         self._stop = threading.Event()
+        self._max_workers = max(1, int(max_workers))
+        self._pool = None
+        self._pool_lock = threading.Lock()
+        #: 正在执行中的任务（供 /health 等观测）
+        self._running = set()
+        self._running_lock = threading.Lock()
+        #: task_id -> threading.Event，用户终止任务时置位，
+        #: 执行体在阶段边界/子进程启动前检查并协作式退出。
+        self._cancel_events = {}
+        self._cancel_lock = threading.Lock()
 
     # ------------------------------------------------------------------
 
+    def _ensure_pool(self):
+        with self._pool_lock:
+            if self._pool is None:
+                self._pool = concurrent.futures.ThreadPoolExecutor(
+                    max_workers=self._max_workers,
+                    thread_name_prefix='agent-analysis')
+            return self._pool
+
+    @property
+    def max_workers(self):
+        return self._max_workers
+
+    def running_ids(self):
+        with self._running_lock:
+            return sorted(self._running)
+
+    def is_cancelled(self, task_id):
+        """执行体轮询这个方法，判断是否被用户终止。"""
+        with self._cancel_lock:
+            ev = self._cancel_events.get(task_id)
+            return bool(ev and ev.is_set())
+
+    def cancel(self, task_id):
+        """
+        请求终止任务。返回是否成功登记取消请求。
+
+        统一走 analysis_runner.cancel_task()：它同时
+          1) 置取消事件（执行体在阶段边界检查后退出并落账）；
+          2) 杀掉该任务当前运行的子进程（t-SNE 等长任务立即中断）。
+        这里保留一份 event 供 is_cancelled/旧调用兼容，但真正的
+        取消状态以 analysis_runner 那套为准。终态任务不登记。
+        """
+        rec = self.store.get(task_id)
+        if rec is None:
+            return False
+        import models as _m
+        if _m.is_terminal(rec.get('status')):
+            return False
+        # 兼容：本地 event 也置上（有些测试/调用方可能查它）
+        with self._cancel_lock:
+            ev = self._cancel_events.setdefault(task_id, threading.Event())
+            ev.set()
+        # 真正的取消：统一到执行体
+        return analysis_runner.cancel_task(task_id)
+
+    def clear_cancel(self, task_id):
+        with self._cancel_lock:
+            self._cancel_events.pop(task_id, None)
+
     def submit(self, task_id):
-        self.q.put(task_id)
+        """提交任务：清洗进串行队列，其余直接进并发池。"""
+        if self._task_type(task_id) in SERIAL_TASK_TYPES:
+            self.q.put(task_id)
+        else:
+            self._submit_analysis(task_id)
+
+    def _submit_analysis(self, task_id):
+        pool = self._ensure_pool()
+        with self._running_lock:
+            self._running.add(task_id)
+        try:
+            pool.submit(self._run_analysis, task_id)
+        except RuntimeError:
+            # 池已关闭（服务正在退出）：把任务标为失败，但不静默丢弃
+            with self._running_lock:
+                self._running.discard(task_id)
+            self._mark_unstarted(task_id, '服务正在关闭，任务未执行')
+
+    def _run_analysis(self, task_id):
+        try:
+            analysis_runner.run_task(self.store, task_id, self.results_dir)
+        except Exception:
+            traceback.print_exc()
+        finally:
+            # 若执行体异常退出未清理取消标记，这里兜底
+            analysis_runner.clear_cancel(task_id)
+            self.clear_cancel(task_id)
+            with self._running_lock:
+                self._running.discard(task_id)
+
+    def _mark_unstarted(self, task_id, reason):
+        try:
+            self.store.update(task_id, status=models.FAILED,
+                              message=reason, set_error=True,
+                              error={'code': 'AGENT_EXECUTION_ERROR',
+                                     'message': reason,
+                                     'stage': models.PARSE_REQUEST})
+        except (KeyError, RuntimeError):
+            pass
 
     def stop(self):
         self._stop.set()
@@ -67,20 +198,19 @@ class PipelineScheduler(threading.Thread):
             self.q.put_nowait(None)
         except Exception:
             pass
+        with self._pool_lock:
+            if self._pool is not None:
+                # 已在跑的分析任务允许跑完，新任务不再接收
+                self._pool.shutdown(wait=False)
 
     def run(self):
+        """本线程只负责串行执行清洗类任务，其余已在 submit 时派发。"""
         while not self._stop.is_set():
             task_id = self.q.get()
             if task_id is None:
                 break
             try:
-                if self._task_type(task_id) == 'cleaning':
-                    self._execute(task_id)
-                else:
-                    # 迭代二分析任务（clustering/classification/...）：
-                    # 同一条 FIFO 队列、同一套状态机，仅执行体不同。
-                    analysis_runner.run_task(self.store, task_id,
-                                             self.results_dir)
+                self._execute(task_id)
             except Exception:  # 调度器自身绝不允许因单任务异常而退出
                 traceback.print_exc()
             finally:

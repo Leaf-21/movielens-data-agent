@@ -87,14 +87,38 @@ const AgentApi = (function () {
     },
 
     // 结果追问（接口规范第 6.2 节）
-    ask(taskId, question) {
+    // 追问。history 传同一任务此前的问答，用于多轮上下文理解；
+    // 不传则等价于单轮提问（服务端会按形状校验后截断）。
+    ask(taskId, question, history) {
+      const body = { question };
+      if (Array.isArray(history) && history.length) body.history = history;
       return request('POST', '/api/tasks/' + encodeURIComponent(taskId) + '/ask',
-                     { question });
+                     body);
+    },
+
+    // 用户主动终止任务
+    cancel(taskId) {
+      return request('POST', '/api/tasks/' + encodeURIComponent(taskId) + '/cancel',
+                     {});
     },
 
     // 辅助：任务列表
     listTasks() {
       return request('GET', '/api/tasks');
+    },
+
+    // ===== 文件浏览（右侧「文件」面板） =====
+    // root 是后端登记的分组键（raw/clean/artifacts/reports），
+    // path 是相对该分组的路径；后端会做白名单与越界校验。
+    listFiles(root, path) {
+      const qs = new URLSearchParams({ root: root || 'raw' });
+      if (path) qs.set('path', path);
+      return request('GET', '/api/files?' + qs.toString());
+    },
+
+    readFile(root, path) {
+      const qs = new URLSearchParams({ root: root || 'raw', path: path || '' });
+      return request('GET', '/api/files/read?' + qs.toString());
     }
   };
 })();

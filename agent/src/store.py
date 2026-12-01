@@ -177,15 +177,52 @@ class TaskStore(object):
             self._persist(rec)
             return dict(rec)
 
+    def cancel(self, task_id, reason='任务已被用户终止'):
+        """
+        用户主动终止任务。
+
+        状态语义：终止属于"未成功完成"，落为 FAILED 并带
+        code=TASK_CANCELLED（与接口规范第 2.2 节"失败必须带登记码"一致）。
+        只有 PENDING/RUNNING 可取消；终态任务返回 False，不改动记录。
+        返回是否真的取消了。
+        """
+        with self._lock:
+            rec = self._tasks.get(task_id)
+            if rec is None:
+                return False
+            if is_terminal(rec['status']):
+                return False
+            rec['status'] = FAILED
+            rec['stage'] = rec.get('stage')
+            rec['message'] = reason
+            rec['error'] = {'code': 'TASK_CANCELLED', 'message': reason,
+                            'stage': rec.get('stage')}
+            rec['updated_at'] = self._now().strftime('%Y-%m-%dT%H:%M:%SZ')
+            self._persist(rec)
+            return True
+
     def list_summary(self):
-        """供 GET /api/tasks 使用的轻量列表（不含 result 大对象）。"""
+        """
+        供 GET /api/tasks 使用的轻量列表（不含 result 大对象）。
+
+        `prompt` 只截取前 120 字符作为标题，避免把整段需求塞进列表；
+        前端左侧栏用它显示"这个任务在干什么"。`error_code` 便于列表里
+        直接标出失败原因，无需再逐个拉详情。
+        """
         with self._lock:
             out = []
             for rec in sorted(self._tasks.values(),
                               key=lambda r: r['created_at']):
-                out.append({k: rec.get(k) for k in
-                            ('task_id', 'task_type', 'status', 'stage', 'message',
-                             'created_at', 'updated_at')})
+                prompt = rec.get('prompt') or ''
+                if len(prompt) > 120:
+                    prompt = prompt[:120] + '…'
+                err = rec.get('error') or {}
+                row = {k: rec.get(k) for k in
+                       ('task_id', 'task_type', 'status', 'stage', 'message',
+                        'created_at', 'updated_at')}
+                row['prompt'] = prompt
+                row['error_code'] = err.get('code') if isinstance(err, dict) else None
+                out.append(row)
             return out
 
     def pending_ids(self):
