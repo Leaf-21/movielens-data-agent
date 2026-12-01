@@ -310,7 +310,13 @@ class Handler(BaseHTTPRequestHandler):
             self._fail(task_id, models.PARSE_REQUEST, INVALID_REQUEST,
                        '任务不存在: %s' % task_id)
             return
-        answer, source = explainer.answer(rec, question)
+        # 多轮对话：客户端可带上同一任务此前的问答，
+        # 形如 [{'role':'user'|'assistant','text':...}]。
+        # 服务端只做形状校验与截断，不信任其内容（证据仍来自 result）。
+        history = req.get('history') if isinstance(req, dict) else None
+        if history is not None and not isinstance(history, list):
+            history = None
+        answer, source = explainer.answer(rec, question, history=history)
         self._send_json({'task_id': task_id, 'question': question.strip(),
                          'answer': answer, 'source': source})
 
@@ -485,10 +491,30 @@ class Handler(BaseHTTPRequestHandler):
                 c: registry.algorithm_names(c, acfg)
                 for c in registry.CATEGORIES_V2
             }
+            # 每个算法的可调参数定义（来源 analysis.json，与后端校验同一真源）。
+            # 只取 allowed_parameters 中登记的项：timeout_s 等运行控制项
+            # 属于算法条目 parameters，但不在用户可提交白名单内，**不下发**。
+            # 前端据此渲染图形化参数控件，避免手写 JSON 与错误示例。
+            allowed = acfg.get('allowed_parameters', {})
+            algorithm_params = {}
+            for category, algos in available_algorithms.items():
+                for algo in algos:
+                    spec = allowed.get(algo, {})
+                    if not spec:
+                        continue
+                    entry = (acfg.get('algorithms', {}).get(category, {})
+                             .get(algo, {}))
+                    defaults = entry.get('parameters', {}) if isinstance(entry, dict) else {}
+                    algorithm_params[algo] = {
+                        key: {'range': rng,
+                              'default': defaults.get(key)}
+                        for key, rng in spec.items()
+                    }
             analysis = {'analysis_version': acfg['analysis_version'],
                         'profile_version': acfg['profile_version'],
                         'registered_tools': registry.implemented_tools(acfg),
-                        'available_algorithms': available_algorithms}
+                        'available_algorithms': available_algorithms,
+                        'algorithm_params': algorithm_params}
         except Exception as e:
             analysis = {'error': str(e)}
         self._send_json({

@@ -19,7 +19,12 @@
   // 每个任务各自轮询，互不阻塞；切换查看只换"当前展示的任务"。
   const tasks = new Map();        // task_id -> { id, title, type, status, stage, ... }
   let availableAlgorithms = {};   // 来自 /health 的各任务类别可用算法（真源：analysis.json）
+  let algorithmParams = {};       // 各算法可调参数定义（范围 + 默认值）
+  const paramValues = {};         // 用户在图形化控件里填的值：algo -> {key: value}
   const taskTimers = new Map();   // task_id -> timeout handle
+  // 每个任务各自的对话记录：task_id -> [{who, text, source}]
+  // 切换任务时按这份记录重绘对话区，历史不会丢。
+  const dialogs = new Map();
 
   const $ = s => document.querySelector(s);
   const show = el => el.classList.remove('hidden');
@@ -111,7 +116,8 @@
     ta.addEventListener('keydown', e => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
         e.preventDefault();
-        submit();
+        // 与按钮同一套分派：有已完成任务时 Enter 是续聊，不新建任务
+        onPrimaryClick();
       }
     });
     autoGrow(ta);
@@ -137,6 +143,11 @@
 
     // 主题 / 侧栏 / 新建任务
     $('#themeToggle').addEventListener('click', toggleTheme);
+    $('#paramReset').addEventListener('click', () => {
+      const algo = ($('#analysisAlgorithm') || {}).value || '';
+      delete paramValues[algo];              // 清空用户改动，回到后端默认值
+      renderParamFields();
+    });
     $('#menuBtn').addEventListener('click', openSidebar);
     $('#sidebarToggle').addEventListener('click', closeSidebar);
     $('#sidebarScrim').addEventListener('click', closeSidebar);
@@ -247,7 +258,7 @@
       // 算法下拉框由 refreshAlgorithmOptions() 统一填充（含默认值），
       // 这里不再单独赋值，否则会覆盖下拉框刚设好的选中项。
       $('#analysisUserIds').value = d.userIds || '';
-      $('#analysisParameters').value = d.parameters || '';
+      renderParamFields();
       if (taskType === 'classification') {
         $('#analysisMovieId').value = d.movieId || '';
       }
@@ -261,6 +272,74 @@
   //  Algorithm 名来自 /health.analysis.available_algorithms（与工具注册同源），
   //  不在这里硬编码。若 health 还没回来，先按内置默认表填充，
   //  等 health 返回后再用真实登记值覆盖。
+
+  // 按当前算法渲染图形化参数控件。
+  // 参数定义来自 /health.analysis.algorithm_params（与后端校验同源），
+  // 每个参数按其 [min,max] 范围生成 number 输入 + 文字说明，
+  // 并在下方同步显示将要提交的 JSON，做到"所见即所提交"。
+  function renderParamFields() {
+    const box = $('#paramFields');
+    const jsonEl = $('#analysisParameters');
+    if (!box) return;
+    const algo = ($('#analysisAlgorithm') || {}).value || '';
+    const spec = algorithmParams[algo] || {};
+    const keys = Object.keys(spec);
+
+    if (!keys.length) {
+      box.innerHTML = '<div class="param-empty">该算法无可调参数，使用默认配置即可。</div>';
+      if (jsonEl) jsonEl.textContent = '{}';
+      return;
+    }
+
+    // 初始化/修正该算法的用户值：默认取后端给的 default，再夹到范围内
+    if (!paramValues[algo]) paramValues[algo] = {};
+    const vals = paramValues[algo];
+    for (const k of keys) {
+      const { range, default: def } = spec[k];
+      if (vals[k] === undefined) vals[k] = def !== null && def !== undefined ? def : range[0];
+    }
+
+    box.innerHTML = keys.map(k => {
+      const { range, default: def } = spec[k];
+      const [min, max] = range;
+      const isInt = Number.isInteger(min) && Number.isInteger(max) &&
+                    (def === null || def === undefined || Number.isInteger(def));
+      const step = isInt ? '1' : 'any';
+      const hint = def !== null && def !== undefined
+        ? ('默认 ' + def + ' · 范围 ' + min + ' ~ ' + max)
+        : ('范围 ' + min + ' ~ ' + max);
+      return '<label class="param-field">' +
+        '<span class="param-name">' + escapeHtml(k) + '</span>' +
+        '<input type="number" data-param="' + escapeHtml(k) + '" ' +
+          'min="' + min + '" max="' + max + '" step="' + step + '" ' +
+          'value="' + escapeHtml(String(vals[k])) + '">' +
+        '<span class="param-hint">' + escapeHtml(hint) + '</span>' +
+        '</label>';
+    }).join('');
+
+    box.querySelectorAll('input[data-param]').forEach(inp => {
+      inp.addEventListener('input', () => {
+        vals[inp.dataset.param] = inp.value === '' ? null : Number(inp.value);
+        syncParamJson();
+      });
+    });
+    syncParamJson();
+  }
+
+  // 把当前参数序列化到只读 JSON 预览（提交时直接读取它）
+  function syncParamJson() {
+    const jsonEl = $('#analysisParameters');
+    if (!jsonEl) return;
+    const algo = ($('#analysisAlgorithm') || {}).value || '';
+    const spec = algorithmParams[algo] || {};
+    const vals = paramValues[algo] || {};
+    const out = {};
+    for (const k of Object.keys(spec)) {
+      if (vals[k] !== null && vals[k] !== undefined) out[k] = vals[k];
+    }
+    jsonEl.textContent = JSON.stringify(out);
+  }
+
   const FALLBACK_ALGORITHMS = {
     clustering: ['kmeans', 'dbscan'],
     classification: ['gnb', 'cart'],
@@ -281,6 +360,7 @@
     const d = DEFAULT_ANALYSIS[taskType] || {};
     const want = prev && list.includes(prev) ? prev : (d.algorithm || '');
     sel.value = want && list.includes(want) ? want : (list[0] || '');
+    renderParamFields();   // 算法变了，参数控件跟着变
   }
 
   // 展示「当前接入的大模型」。名字完全来自后端 /health 的真实配置，
@@ -319,6 +399,8 @@
       // 缓存后端登记的可用算法，刷新下拉框（图形化选择，不手写）
       const aa = (h.analysis && h.analysis.available_algorithms) || null;
       if (aa) { availableAlgorithms = aa; refreshAlgorithmOptions(); }
+      const ap = (h.analysis && h.analysis.algorithm_params) || null;
+      if (ap) { algorithmParams = ap; renderParamFields(); }
       renderLlmState(h);
     } catch (e) {
       $('#serviceState').textContent = 'Agent 离线';
@@ -364,12 +446,13 @@
       } else {
         const rawIds = $('#analysisUserIds').value.trim();
         const userIds = rawIds ? rawIds.split(/[,\s]+/).filter(Boolean) : [];
+        // 参数来自图形化控件（只读 JSON 预览），不再让用户手写 JSON。
         let parameters = {};
-        const rawParameters = $('#analysisParameters').value.trim();
+        const rawParameters = ($('#analysisParameters').textContent || '').trim();
         if (rawParameters) {
           parameters = JSON.parse(rawParameters);
           if (!parameters || Array.isArray(parameters) || typeof parameters !== 'object') {
-            throw new Error('算法参数必须是 JSON 对象');
+            throw new Error('算法参数格式错误');
           }
         }
         const payload = {
@@ -390,6 +473,9 @@
       }
       // 新任务立即登记到左侧列表，并成为当前查看对象
       currentTaskId = created.task_id;
+      // 新任务从空对话开始（每个任务的对话相互独立）
+      dialogs.set(created.task_id, []);
+      renderDialog(created.task_id);
       upsertTask({
         id: created.task_id,
         title: prompt,
@@ -572,24 +658,57 @@
     }
   }
 
-  // ---------- 追问 ----------
+  // ---------- 追问（独立输入行，保留给旧入口） ----------
+  // 主输入框已能直接续聊，这里仍保留以便从结果区快速提问。
   async function ask() {
     const q = $('#askInput').value.trim();
     if (!q) return;
     if (!currentTaskId) { alert('请先创建并完成任务'); return; }
 
     appendMsg('user', q, null);
+    pushDialog(currentTaskId, 'user', q, null);
     $('#askInput').value = '';
     $('#askBtn').disabled = true;
 
     try {
-      const resp = await AgentApi.ask(currentTaskId, q);
+      const resp = await AgentApi.ask(currentTaskId, q,
+                                      historyFor(currentTaskId));
       appendMsg('agent', resp.answer, resp.source);
+      pushDialog(currentTaskId, 'agent', resp.answer, resp.source);
     } catch (err) {
       appendMsg('agent', '追问失败：' + (err.message || '未知错误'), null, true);
     } finally {
       $('#askBtn').disabled = false;
+      syncPrimaryButton();
     }
+  }
+
+  // 记录一条对话到该任务名下（用于切换任务时恢复历史）
+  function pushDialog(taskId, who, text, source) {
+    if (!taskId) return;
+    if (!dialogs.has(taskId)) dialogs.set(taskId, []);
+    dialogs.get(taskId).push({ who, text, source: source || null });
+  }
+
+  // 取出该任务此前的问答，转成后端要的 {role, text} 形状。
+  // 只保留最近若干条，避免把整段对话都塞进请求。
+  const HISTORY_LIMIT = 8;
+  function historyFor(taskId) {
+    const rows = dialogs.get(taskId) || [];
+    return rows.slice(-HISTORY_LIMIT).map(m => ({
+      role: m.who === 'user' ? 'user' : 'assistant',
+      text: m.text
+    }));
+  }
+
+  // 按任务重绘整个对话区
+  function renderDialog(taskId) {
+    const log = $('#chatLog');
+    if (!log) return;
+    log.innerHTML = '';
+    const rows = dialogs.get(taskId) || [];
+    rows.forEach(m => appendMsg(m.who, m.text, m.source));
+    log.scrollTop = log.scrollHeight;
   }
 
   function appendMsg(who, text, source, isError) {
@@ -627,10 +746,14 @@
     const send = btn.querySelector('.icon-send');
     const stop = btn.querySelector('.icon-stop');
 
+    // 按钮三态：终止 / 继续对话 / 开始执行
+    const canTalk = !busy && canContinue();
     btn.classList.toggle('stop-mode', busy);
+    btn.classList.toggle('chat-mode', canTalk);
     btn.disabled = false;                       // 关键：保持可点击
-    btn.setAttribute('aria-label', busy ? '终止任务' : '开始执行');
-    if (label) label.textContent = busy ? '终止任务' : '开始执行';
+    const text = busy ? '终止任务' : (canTalk ? '继续对话' : '开始执行');
+    btn.setAttribute('aria-label', text);
+    if (label) label.textContent = text;
     if (send) send.classList.toggle('hidden', busy);
     if (stop) stop.classList.toggle('hidden', !busy);
     // 终止态不显示转圈（转圈表示"正在提交"，会与"可点击终止"矛盾）
@@ -642,10 +765,51 @@
     checkHealth();
   }
 
-  // 按钮点击总入口：按当前状态决定提交还是终止
+  // 按钮点击总入口：按当前状态决定「终止 / 继续对话 / 新建任务」
+  //
+  // 三态：
+  //   任务在跑          -> 终止
+  //   有已完成任务      -> 继续对话（同一任务多轮问答，不新建任务）
+  //   没有可对话任务    -> 新建任务
   function onPrimaryClick() {
     if (isBusy()) { terminateCurrent(); return; }
+    if (canContinue()) { continueConversation(); return; }
     submit();
+  }
+
+  // 当前查看的任务是否已经可以对话（终态才可问答）
+  function canContinue() {
+    const t = currentTaskId ? tasks.get(currentTaskId) : null;
+    if (!t) return false;
+    return t.status === 'SUCCESS' || t.status === 'FAILED';
+  }
+
+  // 同一任务内继续对话：走 /ask，绝不新建任务
+  async function continueConversation() {
+    const ta = $('#prompt');
+    const q = ta.value.trim();
+    if (!q) return;
+    const id = currentTaskId;
+    if (!id) return;
+
+    appendMsg('user', q, null);
+    pushDialog(id, 'user', q, null);
+    ta.value = '';
+    autoGrow(ta);
+    setSubmitting(true);
+    try {
+      // 带上该任务此前几轮问答，让"那第二个呢？"这类指代能接上
+      const resp = await AgentApi.ask(id, q, historyFor(id));
+      appendMsg('agent', resp.answer, resp.source);
+      pushDialog(id, 'agent', resp.answer, resp.source);
+    } catch (err) {
+      const msg = '追问失败：' + (err.message || '未知错误');
+      appendMsg('agent', msg, null, true);
+      pushDialog(id, 'agent', msg, null);
+    } finally {
+      setSubmitting(false);
+      syncPrimaryButton();
+    }
   }
 
   function isBusy() {
@@ -674,6 +838,8 @@
   }
 
   function resetPanels() {
+    // 注意：这里清的是 DOM，不是对话记录。
+    // 各任务的对话历史保存在 dialogs 里，切换任务时由 renderDialog 重绘。
     $('#chatLog').innerHTML = '';
     hide($('#errorBox'));
     hide($('#resultNote'));
@@ -909,6 +1075,20 @@
   // 按钮态跟随"当前查看的任务是否在运行"
   function syncPrimaryButton() {
     setSubmitting(isBusy());
+    updateComposerHint();
+  }
+
+  // 输入框占位提示随状态变化，明确"这句话会新建任务还是续聊"
+  function updateComposerHint() {
+    const ta = $('#prompt');
+    if (!ta) return;
+    if (isBusy()) {
+      ta.placeholder = '任务执行中… 可继续提交其它任务，或点右侧终止';
+    } else if (canContinue()) {
+      ta.placeholder = '继续就这个任务提问…（Enter 发送，Shift+Enter 换行）';
+    } else {
+      ta.placeholder = '描述你的需求…（Enter 发送，Shift+Enter 换行）';
+    }
   }
 
   function updateTaskCount() {
@@ -1017,6 +1197,10 @@
 
     const t = tasks.get(taskId) || {};
     showTurnForTask(t);
+
+    // 恢复该任务的对话历史（切回来不会丢）
+    renderDialog(taskId);
+    if ((dialogs.get(taskId) || []).length) show($('#chatPanel'));
 
     // 已完成的任务直接拉结果渲染；进行中的继续轮询
     if (t.status === 'SUCCESS') {

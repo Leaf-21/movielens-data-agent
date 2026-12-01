@@ -459,16 +459,50 @@ def classify_intent(prompt):
     return {'do_clean': bool(obj['do_clean'])}
 
 
-def answer_question(question, evidence, max_tokens=1024):
+#: 多轮对话保留的历史轮数。太多会冲淡"证据优先"的约束，也拉长响应。
+MAX_HISTORY_TURNS = 6
+
+
+def answer_question(question, evidence, max_tokens=1024, history=None):
     """
     基于结果证据生成回答。
     evidence 只含已经真实执行产生的数字；返回 None 表示调用失败。
+
+    history：同一任务的既有问答，形如 [{'role': 'user'|'assistant',
+    'text': str}]。只取最近 MAX_HISTORY_TURNS 轮，让追问能接着上文
+    （"那第二个呢？"这类指代才有意义），但**证据约束不变** ——
+    历史里出现过的数字同样必须来自 evidence，不得由历史自行推导新数字。
 
     max_tokens 默认 1024：系统提示已要求回答 <=300 字，给太大反而会让
     模型长篇发挥、显著拉长响应时间。
     """
     if not enabled():
         return None
-    user = '【任务结果 JSON（真实执行产物，唯一数字来源）】\n%s\n\n【用户问题】\n%s' % (
-        json.dumps(evidence, ensure_ascii=False, indent=2, sort_keys=True), question)
-    return _call(_system('system_explain.txt'), user, max_tokens=max_tokens)
+    parts = ['【任务结果 JSON（真实执行产物，唯一数字来源）】\n%s'
+             % json.dumps(evidence, ensure_ascii=False, indent=2,
+                          sort_keys=True)]
+    turns = _trim_history(history)
+    if turns:
+        lines = []
+        for m in turns:
+            who = '用户' if m.get('role') == 'user' else '助手'
+            text = str(m.get('text') or '').strip()
+            if text:
+                lines.append('%s：%s' % (who, text))
+        if lines:
+            parts.append('【此前的对话（仅供理解指代，其中的数字同样以此处'
+                         '上方 JSON 为准，不得据此推演新数字）】\n' + '\n'.join(lines))
+    parts.append('【用户问题】\n%s' % question)
+    return _call(_system('system_explain.txt'), '\n\n'.join(parts),
+                 max_tokens=max_tokens)
+
+
+def _trim_history(history):
+    """只保留最近 MAX_HISTORY_TURNS 条，并丢弃空消息。"""
+    if not history:
+        return []
+    items = [m for m in history
+             if isinstance(m, dict) and str(m.get('text') or '').strip()]
+    if len(items) > MAX_HISTORY_TURNS:
+        items = items[-MAX_HISTORY_TURNS:]
+    return items

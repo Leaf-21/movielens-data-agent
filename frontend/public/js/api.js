@@ -87,9 +87,13 @@ const AgentApi = (function () {
     },
 
     // 结果追问（接口规范第 6.2 节）
-    ask(taskId, question) {
+    // 追问。history 传同一任务此前的问答，用于多轮上下文理解；
+    // 不传则等价于单轮提问（服务端会按形状校验后截断）。
+    ask(taskId, question, history) {
+      const body = { question };
+      if (Array.isArray(history) && history.length) body.history = history;
       return request('POST', '/api/tasks/' + encodeURIComponent(taskId) + '/ask',
-                     { question });
+                     body);
     },
 
     // 用户主动终止任务
