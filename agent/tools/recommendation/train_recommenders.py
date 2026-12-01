@@ -267,14 +267,14 @@ def _write_kgat_ablation_report(graph_version, rows):
         '- 原始检查点作为基线；每个变体仅改动一项，其他参数保持不变。',
         '- 服务指标按线上证据约束的候选池计算；全目录指标作对照。',
         '',
-        '| 变体 | epochs | history_size | negative_sampling | Recall@10 全目录 | NDCG@10 全目录 | Recall@10 服务池 | NDCG@10 服务池 | 服务成功率 | 证据候选覆盖 | 秒 |',
-        '|---|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|',
+        '| 变体 | epochs | history_size | negative_sampling | Recall@10 全目录 | NDCG@10 全目录 | Recall@10 服务池（成功用户） | NDCG@10 服务池（成功用户） | 服务成功率 | 证据候选覆盖 | 平均候选 logit 标准差 | sigmoid 饱和率 | 用户 | 相关项 | 秒 |',
+        '|---|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|',
     ]
     for row in rows:
         params = row['parameters']
         metrics = row['validation_metrics']
         lines.append(
-            '| %s | %s | %s | %s | %.6f | %.6f | %.6f | %.6f | %.4f | %.4f | %s |'
+            '| %s | %s | %s | %s | %.6f | %.6f | %.6f | %.6f | %.4f | %.4f | %.4f | %.4f | %d | %d | %s |'
             % (row['label'], params.get('epochs'),
                params.get('history_size'),
                params.get('negative_sampling', 'fixed (checkpoint baseline)'),
@@ -283,15 +283,40 @@ def _write_kgat_ablation_report(graph_version, rows):
                metrics['serving_ndcg_at_10'],
                metrics['serving_success_rate'],
                metrics['evidence_candidate_coverage'],
+               metrics['mean_candidate_score_std'],
+               metrics['score_probability_saturation_rate'],
+               metrics['evaluated_users'], metrics['relevant_items'],
                row.get('runtime_seconds')))
+    baseline_metrics = rows[0]['validation_metrics'] if rows else {}
     lines.extend([
         '',
         '## Interpretation',
         '',
-        'Compare one-factor changes against `current_checkpoint`. A higher full-catalog'
-        ' metric alone does not establish serving improvement; prioritize service-pool'
-        ' metrics and `serving_success_rate`. The complete values, losses, and actual'
-        ' settings are in `kgat-ablation.json`.',
+        '服务池 Recall/NDCG 是成功返回至少 10 项用户的条件指标；'
+        '`serving_success_rate` 同时报出在全部可评估用户中的成功比例。'
+        '单因素相对基线的验证期变化：',
+        '',
+    ])
+    for row in rows[1:]:
+        metrics = row['validation_metrics']
+        baseline_recall = baseline_metrics.get('serving_recall_at_10', 0.0)
+        baseline_ndcg = baseline_metrics.get('serving_ndcg_at_10', 0.0)
+        baseline_saturation = baseline_metrics.get(
+            'score_probability_saturation_rate', 0.0)
+        lines.append(
+            '- `%s`：服务池 Recall@10 %+0.6f，NDCG@10 %+0.6f；'
+            '服务成功率 %+.4f；sigmoid 饱和率 %+.4f。只说明该验证子集上的'
+            '观测关联，不等同于统计显著或普遍因果结论。'
+            % (row['label'],
+               metrics['serving_recall_at_10'] - baseline_recall,
+               metrics['serving_ndcg_at_10'] - baseline_ndcg,
+               metrics['serving_success_rate']
+               - baseline_metrics.get('serving_success_rate', 0.0),
+               metrics['score_probability_saturation_rate']
+               - baseline_saturation))
+    lines.extend([
+        '',
+        '完整指标、损失与实际参数见 `kgat-ablation.json`。',
         '',
     ])
     with open(os.path.join(report_dir, 'kgat-ablation.md'), 'w',
@@ -362,10 +387,13 @@ def _write_iteration3_reports(graph, result):
         '- 相关项定义：验证期评分 `Rating >= 4`；候选集为图谱全量电影减去'
         '用户训练期已评分电影；仅统计训练期评分数不少于 10 的用户。',
         '- 指标分两种候选口径：全目录 Recall@10/NDCG@10，以及服务实际可返回'
-        '的“与用户高分训练电影共享 Genre”候选池 Recall@10/NDCG@10。另报告'
+        '的“与用户高分训练电影共享 Genre”候选池 Recall@10/NDCG@10（仅在成功'
+        '返回至少 10 项的用户上计算）。另报告'
         '服务成功率、候选证据覆盖、相关项证据覆盖、类型覆盖和热门度分位数。',
         '- 训练样本：评分 `>=4` 作为正反馈；Wide & Deep 使用未评分电影负采样'
-        '与二元交叉熵，KGAT 使用 BPR 成对损失。随机种子固定为 42。',
+        '与二元交叉熵，KGAT 使用 BPR 成对损失，当前每个正例配 1 个固定随机'
+        '未评分电影负例。验证期单因素消融显示，5 epoch 有收益；逐 epoch 重采'
+        '负例在该筛查子集上未改善指标。',
         '',
         '## 算法依据与实现',
         '',
@@ -382,7 +410,7 @@ def _write_iteration3_reports(graph, result):
         '',
         '## 实验结果',
         '',
-        '| 算法 | Recall@10 全目录 | NDCG@10 全目录 | Recall@10 服务池 | NDCG@10 服务池 | 服务成功率 | 候选证据覆盖 | 相关项证据覆盖 | 平均候选 logit 标准差 | sigmoid 饱和率 | 用户 | 相关项 | 运行秒 |',
+        '| 算法 | Recall@10 全目录 | NDCG@10 全目录 | Recall@10 服务池（成功用户） | NDCG@10 服务池（成功用户） | 服务成功率 | 候选证据覆盖 | 相关项证据覆盖 | 平均候选 logit 标准差 | sigmoid 饱和率 | 用户 | 相关项 | 运行秒 |',
         '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|',
     ]
     parameter_lines = []
@@ -410,6 +438,34 @@ def _write_iteration3_reports(graph, result):
                details['artifact']))
     recommendation_lines.append('')
     recommendation_lines.extend(parameter_lines)
+    if 'wide_deep' in result['algorithms'] and 'kgat' in result['algorithms']:
+        wide_metrics = result['algorithms']['wide_deep']['validation_metrics']
+        kgat_metrics = result['algorithms']['kgat']['validation_metrics']
+        recommendation_lines.extend([
+            '',
+            '## 验证解读',
+            '',
+            '- KGAT 在全量验证集上达到 Wide & Deep 的 Recall@10 **%.1f%%**、'
+            'NDCG@10 **%.1f%%**；5 epoch 相比原 2 epoch 筛查基线有明显改善，'
+            '但仍未追平 Wide & Deep。逐 epoch 重采负例没有实质提升，'
+            '因此当前证据支持“训练轮数不足是部分原因”，不支持把差距归因于'
+            '候选池过滤或单靠更换负采样方式即可解决。'
+            % (100.0 * kgat_metrics['recall_at_10']
+               / max(wide_metrics['recall_at_10'], 1e-12),
+               100.0 * kgat_metrics['ndcg_at_10']
+               / max(wide_metrics['ndcg_at_10'], 1e-12)),
+            '- 服务候选覆盖了全部候选的 **%.2f%%**、验证相关项的 **%.2f%%**；'
+            '服务成功率为 **%.1f%%**。两模型服务池与全目录指标接近，'
+            '当前观察到的 KGAT 差距不能由证据候选过滤单独解释。'
+            % (100.0 * kgat_metrics['evidence_candidate_coverage'],
+               100.0 * kgat_metrics['evidence_relevant_item_coverage'],
+               100.0 * kgat_metrics['serving_success_rate']),
+            '- KGAT 有 **%.2f%%** 的全目录 raw logits 经 sigmoid 后达到 `0.99999`；'
+            'Wide & Deep 为 **%.2f%%**。接口以 raw logit 排序，'
+            '`score_probability` 仅作未校准辅助值，所以该饱和不再制造排序并列。'
+            % (100.0 * kgat_metrics['score_probability_saturation_rate'],
+               100.0 * wide_metrics['score_probability_saturation_rate']),
+        ])
     recommendation_lines.extend([
         '',
         '## 局限与复现',

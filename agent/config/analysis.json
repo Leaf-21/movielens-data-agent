@@ -244,8 +244,10 @@
           "learning_rate": 0.001,
           "l2": 0.00001,
           "batch_size": 512,
-          "epochs": 2,
+          "epochs": 5,
           "history_size": 16,
+          "negative_sampling": "fixed",
+          "negative_ratio": 1,
           "seed": 42,
           "min_train_ratings": 10,
           "max_evidence": 3
