@@ -114,6 +114,9 @@ body {
   justify-content: space-between;
   gap: 8px;
   padding: 2px 4px;
+  /* 固定块不可被压缩：侧栏是 100vh 的纵向 flex，
+     任务列表撑长时若不锁定，头部/底栏会被压扁并与内容重叠。 */
+  flex: 0 0 auto;
 }
 
 .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -138,6 +141,7 @@ body {
   align-items: center;
   justify-content: center;
   gap: 7px;
+  flex: 0 0 auto;
   width: 100%;
   padding: 9px 12px;
   border-radius: var(--radius-sm);
@@ -151,8 +155,22 @@ body {
 }
 .new-task:hover { background: var(--panel-2); border-color: var(--accent); }
 
-.sidebar-section { display: flex; flex-direction: column; gap: 4px; min-height: 0; }
-.sidebar-grow { flex: 1 1 auto; overflow-y: auto; }
+/* 普通分区（类别导航）按内容定高，不参与压缩 */
+.sidebar-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  flex: 0 0 auto;
+}
+
+/* 唯一可伸缩的分区：占满剩余高度并自行滚动 */
+.sidebar-grow {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
 
 .sidebar-label {
   font-size: 10.5px;
@@ -161,6 +179,7 @@ body {
   text-transform: uppercase;
   color: var(--muted);
   padding: 6px 6px 2px;
+  flex: 0 0 auto;
 }
 
 .nav-list { display: flex; flex-direction: column; gap: 2px; }
@@ -215,7 +234,7 @@ body {
 }
 .task-count.busy { color: var(--accent); border-color: rgba(76, 159, 254, .4); }
 
-.task-list { display: flex; flex-direction: column; gap: 2px; }
+.task-list { display: flex; flex-direction: column; gap: 2px; flex: 0 0 auto; }
 
 .task-empty {
   font-size: 11px;
@@ -227,6 +246,7 @@ body {
 .task-item {
   display: block;
   width: 100%;
+  flex: 0 0 auto;          /* 列表项保持自身高度，不参与挤压 */
   text-align: left;
   border: 1px solid transparent;
   background: transparent;
@@ -323,7 +343,10 @@ body {
   gap: 8px;
   padding: 10px 6px 2px;
   border-top: 1px solid var(--border);
+  flex: 0 0 auto;          /* 底栏常驻，不被任务列表挤走 */
+  margin-top: auto;
 }
+.sidebar-foot .status-stack { overflow: hidden; }
 
 .status-stack { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .status-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -1018,7 +1041,7 @@ ul.rep-list li { font-size: 12px; }
 .examples a { color: var(--text-2); cursor: pointer; text-decoration: none; transition: color .12s var(--ease); }
 .examples a:hover { color: var(--accent); }
 
-.examples-side { display: flex; flex-direction: column; gap: 2px; }
+.examples-side { display: flex; flex-direction: column; gap: 2px; flex: 0 0 auto; }
 .examples-side a {
   padding: 6px 9px;
   border-radius: var(--radius-sm);
