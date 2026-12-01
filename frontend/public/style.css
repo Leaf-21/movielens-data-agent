@@ -296,6 +296,7 @@ body {
   text-overflow: ellipsis;
 }
 
+/* 任务副行：只显示阶段（计时已移除） */
 .task-meta {
   display: flex;
   align-items: center;
@@ -304,15 +305,15 @@ body {
   padding-left: 12px;
   font-size: 10.5px;
   color: var(--muted);
-  font-variant-numeric: tabular-nums;
+  min-width: 0;
 }
 .task-meta .task-stage {
   flex: 1 1 auto;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.task-meta .task-time { flex: 0 0 auto; }
 
 .task-item.is-running .task-stage { color: var(--accent); }
 .task-item.is-failed .task-stage { color: var(--down); }

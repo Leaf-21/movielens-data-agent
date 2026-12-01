@@ -19,8 +19,7 @@
   // 每个任务各自轮询，互不阻塞；切换查看只换"当前展示的任务"。
   const tasks = new Map();        // task_id -> { id, title, type, status, stage, ... }
   const taskTimers = new Map();   // task_id -> timeout handle
-  const taskStartedAt = new Map();// task_id -> 首次看到的毫秒时间
-  let listTimer = null;
+
 
   const $ = s => document.querySelector(s);
   const show = el => el.classList.remove('hidden');
@@ -152,7 +151,6 @@
 
     // 恢复左侧任务列表（页面刷新后仍能看到进行中/历史任务）
     refreshTaskList();
-    startListTicker();
   });
 
   // ---------- 主题 ----------
@@ -393,7 +391,6 @@
 
       // 提交成功立刻恢复输入区，用户可以接着提交下一个任务（并行）
       setSubmitting(false);
-      startListTicker();
       pollTask(currentTaskId);
     } catch (err) {
       showError(err);
@@ -660,18 +657,10 @@
     return STAGE_CN[stage] || stage;
   }
 
-  function fmtElapsed(ms) {
-    const s = Math.max(0, Math.round(ms / 1000));
-    if (s < 60) return s + 's';
-    const m = Math.floor(s / 60);
-    return m + 'm' + String(s % 60).padStart(2, '0') + 's';
-  }
-
   // 把一条任务记录写进内存表并触发一次列表重绘
   function upsertTask(rec) {
     const id = rec.task_id || rec.id;
     if (!id) return;
-    if (!taskStartedAt.has(id)) taskStartedAt.set(id, Date.now());
     const prev = tasks.get(id) || {};
     tasks.set(id, Object.assign({}, prev, rec, { id }));
     renderTaskList();
@@ -728,8 +717,6 @@
   function taskItemHtml(t) {
     const active = t.id === currentTaskId;
     const isRunning = ACTIVE.has(t.status);
-    const elapsed = taskStartedAt.has(t.id)
-      ? fmtElapsed(Date.now() - taskStartedAt.get(t.id)) : '';
     const cls = 'task-item'
       + (active ? ' active' : '')
       + (isRunning ? ' is-running' : '')
@@ -745,17 +732,8 @@
       </span>
       <span class="task-meta">
         <span class="task-stage">${escapeHtml(stage)}</span>
-        <span class="task-time">${escapeHtml(elapsed)}</span>
       </span>
     </button>`;
-  }
-
-  // 每秒重绘一次，让"已运行时长"这个数字动起来
-  function startListTicker() {
-    if (listTimer) return;
-    listTimer = setInterval(() => {
-      if (tasks.size) renderTaskList();
-    }, 1000);
   }
 
   // 从服务端拉一次全量列表（页面刷新后恢复左侧任务区）
@@ -764,9 +742,6 @@
       const res = await AgentApi.listTasks();
       const rows = (res && res.tasks) || [];
       rows.forEach(r => {
-        if (!tasks.has(r.task_id)) {
-          taskStartedAt.set(r.task_id, Date.now());
-        }
         tasks.set(r.task_id, Object.assign({}, tasks.get(r.task_id) || {}, {
           id: r.task_id,
           title: r.prompt || r.task_id,
