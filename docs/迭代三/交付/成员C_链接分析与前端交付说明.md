@@ -209,8 +209,9 @@ python frontend/src/serve.py --port 8096 --api http://127.0.0.1:8095
 3. **推荐区未做**：等 A 的推荐接口返回真实推荐与证据（`.pt` 权重未入库、本机无 torch），
    届时在 `render.js` 的 `analysisEntry` 增加分支，不动既有结构。
    图挖掘区已完成并接入真实结果。
-4. **内存指标口径**：`resource_usage.peak_memory_kb` 是 `tracemalloc` 峰值（Python 堆），
-   不含解释器基线；页面上已按此说明展示，报告里不要写成“进程总内存”。
+4. **内存指标口径**：`resource_usage.peak_memory_kb` 为**进程峰值常驻内存**
+   （Windows `PeakWorkingSetSize`，含读图与解释器基线，真实图谱约 0.4 GB）；
+   早期用 `tracemalloc` 统计，会把百万级边的迭代放慢 20 倍以上，已移除。
 5. **对照语义**：两种算法的分数不可跨算法比较大小，前端已声明；
    报告中也只能用“差异/排序相关性”描述，不能写“A 比 B 高 0.05 所以更好”。
 6. **图挖掘的投影口径**：Graph Mining 工具从清洗快照重建投影，链接分析从知识图谱

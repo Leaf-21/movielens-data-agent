@@ -99,8 +99,8 @@ test('链接分析：指标区展示覆盖率/迭代/收敛/相关度/耗时/峰
   assert.ok(html.includes('69'), 'PageRank 迭代次数缺失');
   assert.ok(html.includes('100.0%'), '覆盖率应显示为百分比');
   assert.ok(html.includes('与加权度中心性的 Spearman 秩相关'));
-  assert.ok(html.includes('tracemalloc 峰值'), '资源测量口径应如实展示');
-});
+  const meas = String(fixture.results[0].resource_usage.measurement).slice(0, 8);
+  assert.ok(html.includes(meas), '资源测量口径应原样来自接口');});
 
 // ---------- 3. 分数语义 ----------
 test('链接分析：分数语义逐字来自接口，且明确"不代表电影质量"', () => {
