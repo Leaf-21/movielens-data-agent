@@ -358,6 +358,42 @@ def classify_category(text, attempts=2):
     return None
 
 
+#: 迭代三路由类别白名单
+ROUTE_CATEGORIES_V3 = ('graph_build', 'recommendation',
+                       'graph_mining', 'link_analysis')
+
+
+def classify_v3_category(text, attempts=2):
+    """
+    迭代三意图路由：判断这句话涉及哪些迭代三类别。
+    返回 {'categories': [...], 'confidence': str} 或 None（判断不了）。
+
+    None 时调用方应跳过意图一致性检查、按 URL 权威类别继续，
+    **不得**用关键词规则猜一个类别顶替。
+    """
+    if not enabled():
+        return None
+    system_text = _system('system_route_v3.txt')
+    for _ in range(max(1, attempts)):
+        raw = _call(system_text, text or '', max_tokens=200)
+        if not raw:
+            continue
+        start, end = raw.find('{'), raw.rfind('}')
+        if start < 0 or end <= start:
+            continue
+        try:
+            obj = json.loads(raw[start:end + 1])
+        except ValueError:
+            continue
+        cats = obj.get('categories')
+        if not isinstance(cats, list):
+            continue
+        clean = [c for c in cats if c in ROUTE_CATEGORIES_V3]
+        return {'categories': clean,
+                'confidence': obj.get('confidence') or 'low'}
+    return None
+
+
 def classify_intent(prompt):
     """
     兜底意图分类：判断用户是"完整流程"还是"仅评估"。

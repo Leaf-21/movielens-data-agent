@@ -1,42 +1,110 @@
 {
   "_comment": "迭代二分析任务的统一配置（成员B）。数据/规则版本仍以来自 hadoop/config/rules.json 与 agent/config/versions.json 为准；本文件只登记画像口径、算法参数与产物路径。依据 docs/迭代二/分工/迭代二数据与实验规范.md：T1/T2 运行时读取项目登记值，不在本文件写死日历值。",
   "analysis_version": "iter2-analysis-v1",
-
   "input": {
     "data_version": "movielens-1m-v2-clean-v1",
     "clean_dir": "hadoop/output/clean",
     "_note": "清洗快照路径相对仓库根；行数以 versions.json 登记值为参考做完整性核对，不一致 -> DATA_UNAVAILABLE"
   },
-
+  "graph": {
+    "_comment": "迭代三知识图谱登记段（成员B维护本段中与图挖掘/投影相关的字段；图谱 schema 与构建由成员A负责，此处只登记版本与投影默认参数）",
+    "graph_version": "graph-v1",
+    "schema_version": "kg-schema-v1",
+    "_graph_version_note": "图谱尚未由成员A构建时，本版本号用于图投影与工具的版本锚定；投影必须声明来自同一 graph_version。图谱构建完成后若 schema 变化，需同步升版本并登记于 agent/config/versions.json",
+    "projection": {
+      "kind": "movie-co-rating",
+      "default_params": {
+        "min_shared_users": 3,
+        "min_rating": 4
+      },
+      "_note": "投影定义细节见 agent/tools/graph_mining/projection.py 的 SPEC；改动 SPEC 会改变 projection_version"
+    }
+  },
   "profile_version": "profile-v1",
   "min_train_ratings": 10,
   "fit_window": "train_only",
   "_fit_window_note": "画像与聚类拟合只使用 Timestamp <= T1 的训练期记录（迭代二数据与实验规范 §二/§四）；验证期(T1,T2]仅用于参数选择时的漂移对照，不进入拟合。",
-
   "feature_dict": {
-    "n_ratings":          {"cn": "训练期评分数", "formula": "count(Timestamp<=T1)", "missing": "0", "window": "train"},
-    "avg_rating":         {"cn": "平均评分", "formula": "mean(Rating)", "missing": "仅对有评分用户计算", "window": "train"},
-    "std_rating":         {"cn": "评分标准差", "formula": "pstd(Rating)，n<2 记 0", "missing": "0", "window": "train"},
-    "rating_bias":        {"cn": "相对全局的评分偏移", "formula": "avg_rating - 训练期全局平均分", "missing": "0", "window": "train"},
-    "high_share":         {"cn": "高分占比", "formula": "count(Rating>=4)/n_ratings", "missing": "0", "window": "train"},
-    "avg_movie_pop":      {"cn": "所看电影平均热度(log1p)", "formula": "mean(log1p(该电影训练期评分数))", "missing": "0", "window": "train"},
-    "share_top_pop":      {"cn": "头部热度电影占比", "formula": "所看电影中训练期热度前四分位的占比", "missing": "0", "window": "train"},
-    "active_span_days":   {"cn": "活跃跨度天数", "formula": "(max_ts-min_ts)/86400，单条记 0", "missing": "0", "window": "train"},
-    "avg_gap_days":       {"cn": "平均评分间隔天数", "formula": "span/(n-1)，单条记 0", "missing": "0", "window": "train"},
-    "genre_share_<G>":    {"cn": "18 个类型的评分占比（逐列）", "formula": "count(含类型G的已评分电影)/n_unique_movies", "missing": "0", "window": "train", "source": "hadoop/config/rules.json genres.valid（与清洗校验同一词表）"},
+    "n_ratings": {
+      "cn": "训练期评分数",
+      "formula": "count(Timestamp<=T1)",
+      "missing": "0",
+      "window": "train"
+    },
+    "avg_rating": {
+      "cn": "平均评分",
+      "formula": "mean(Rating)",
+      "missing": "仅对有评分用户计算",
+      "window": "train"
+    },
+    "std_rating": {
+      "cn": "评分标准差",
+      "formula": "pstd(Rating)，n<2 记 0",
+      "missing": "0",
+      "window": "train"
+    },
+    "rating_bias": {
+      "cn": "相对全局的评分偏移",
+      "formula": "avg_rating - 训练期全局平均分",
+      "missing": "0",
+      "window": "train"
+    },
+    "high_share": {
+      "cn": "高分占比",
+      "formula": "count(Rating>=4)/n_ratings",
+      "missing": "0",
+      "window": "train"
+    },
+    "avg_movie_pop": {
+      "cn": "所看电影平均热度(log1p)",
+      "formula": "mean(log1p(该电影训练期评分数))",
+      "missing": "0",
+      "window": "train"
+    },
+    "share_top_pop": {
+      "cn": "头部热度电影占比",
+      "formula": "所看电影中训练期热度前四分位的占比",
+      "missing": "0",
+      "window": "train"
+    },
+    "active_span_days": {
+      "cn": "活跃跨度天数",
+      "formula": "(max_ts-min_ts)/86400，单条记 0",
+      "missing": "0",
+      "window": "train"
+    },
+    "avg_gap_days": {
+      "cn": "平均评分间隔天数",
+      "formula": "span/(n-1)，单条记 0",
+      "missing": "0",
+      "window": "train"
+    },
+    "genre_share_<G>": {
+      "cn": "18 个类型的评分占比（逐列）",
+      "formula": "count(含类型G的已评分电影)/n_unique_movies",
+      "missing": "0",
+      "window": "train",
+      "source": "hadoop/config/rules.json genres.valid（与清洗校验同一词表）"
+    },
     "_excluded": "users.dat 的性别/年龄/职业/邮编未纳入 v1 聚类特征：迭代一评价局限已确认属性真实性无法核验，且为注册期静态信息；记录于 limitations。"
   },
-
   "scaler": "zscore_fit_on_ok_users",
   "_scaler_note": "均值/标准差只由画像可用(历史>=min_train_ratings)用户计算并保存于画像元数据；std=0 的列在缩放后记 0。新用户应用同一组统计量，不重新拟合。",
-
   "algorithms": {
     "clustering": {
       "kmeans": {
         "module": "clustering.kmeans_tool",
         "entry": "run",
         "parameters": {
-          "k_candidates": [2, 3, 4, 5, 6, 7, 8],
+          "k_candidates": [
+            2,
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
+          ],
           "seed": 42,
           "max_iter": 100,
           "tol": 1e-06,
@@ -112,26 +180,146 @@
         "selection_rule": "样板参数取 van der Maaten & Hinton (2008) 推荐范围（perplexity 5–50，本数据量取 30）；perplexity 必须满足 3*perplexity < 样本数；固定 random_state=42 保证同机可复现；信息保留以 kNN 一致率（相对参考）报告，不报告解释方差",
         "algorithm_source": "van der Maaten & Hinton, JMLR 2008；课程 PPT 章节/页码尚未核实"
       }
+    },
+    "graph_mining": {
+      "_note": "成员B：图投影 + 两种社区发现算法。Louvain 已实现并真实运行；第二种算法待从 Graph Mining PPT 核对后登记（当前未登记 -> 调用时诚实返回 MODEL_NOT_FOUND，不借用其它算法顶替）",
+      "louvain": {
+        "module": "graph_mining.louvain_tool",
+        "entry": "run",
+        "parameters": {
+          "resolution": 1.0,
+          "max_levels": 10,
+          "min_delta_q": 1e-07
+        },
+        "algorithm_source": "Blondel et al. 2008, J. Stat. Mech.（模块度最大化）；课程 PPT 章节/页码待团队核对后登记（不凭惯例声称）",
+        "selection_rule": "加权无向图上按模块度增益贪心移动节点，多层级折叠直到 ΔQ<=阈值；社区按规模降序重编号，同图同参数输出确定",
+        "timeout_s": 600
+      },
+      "lpa": {
+        "module": "graph_mining.lpa_tool",
+        "entry": "run",
+        "parameters": {
+          "max_iter": 50,
+          "min_community_size": 2
+        },
+        "algorithm_source": "Raghavan, Albert & Kumara 2007, Phys. Rev. E 76（标签传播）；课程 PPT 章节/页码待团队核对后登记（不凭惯例声称）",
+        "selection_rule": "确定性序（节点 id 升序）标签传播：每节点取邻居标签权重和最大者，平手取较小标签；一轮无变化即收敛。固定顺序以换取可复现",
+        "timeout_s": 600
+      }
     }
   },
-
   "allowed_parameters": {
-    "kmeans": {"k": [2, 30], "max_iter": [10, 1000], "seed": [0, 2147483647]},
-    "dbscan": {"eps": [0.01, 50.0], "min_samples": [3, 100]},
-    "pca": {"target_dimensions": [2, 27], "information_retention_threshold": [0.0, 1.0],
-            "clustering_k": [2, 30], "clustering_seed": [0, 2147483647]},
-    "tsne": {"target_dimensions": [2, 2], "perplexity": [5.0, 50.0], "n_iter": [250, 5000],
-             "learning_rate": [10.0, 1000.0], "early_exaggeration": [1.0, 40.0],
-             "knn_k": [5, 50], "random_state": [0, 2147483647],
-             "clustering_k": [2, 30], "clustering_seed": [0, 2147483647]}
+    "kmeans": {
+      "k": [
+        2,
+        30
+      ],
+      "max_iter": [
+        10,
+        1000
+      ],
+      "seed": [
+        0,
+        2147483647
+      ]
+    },
+    "dbscan": {
+      "eps": [
+        0.01,
+        50.0
+      ],
+      "min_samples": [
+        3,
+        100
+      ]
+    },
+    "pca": {
+      "target_dimensions": [
+        2,
+        27
+      ],
+      "information_retention_threshold": [
+        0.0,
+        1.0
+      ],
+      "clustering_k": [
+        2,
+        30
+      ],
+      "clustering_seed": [
+        0,
+        2147483647
+      ]
+    },
+    "tsne": {
+      "target_dimensions": [
+        2,
+        2
+      ],
+      "perplexity": [
+        5.0,
+        50.0
+      ],
+      "n_iter": [
+        250,
+        5000
+      ],
+      "learning_rate": [
+        10.0,
+        1000.0
+      ],
+      "early_exaggeration": [
+        1.0,
+        40.0
+      ],
+      "knn_k": [
+        5,
+        50
+      ],
+      "random_state": [
+        0,
+        2147483647
+      ],
+      "clustering_k": [
+        2,
+        30
+      ],
+      "clustering_seed": [
+        0,
+        2147483647
+      ]
+    },
+    "louvain": {
+      "resolution": [
+        0.1,
+        10.0
+      ],
+      "max_levels": [
+        1,
+        50
+      ],
+      "min_delta_q": [
+        0.0,
+        1.0
+      ]
+    },
+    "lpa": {
+      "max_iter": [
+        1,
+        500
+      ],
+      "min_community_size": [
+        1,
+        100
+      ]
+    }
   },
-
   "artifacts": {
     "profiles_dir": "agent/artifacts/profiles",
     "clusters_dir": "agent/artifacts/clustering",
-    "report_dir": "reports/analysis"
+    "report_dir": "reports/analysis",
+    "graph_mining_dir": "agent/artifacts/graph_mining"
   },
-
   "representative_movies": {
     "top_n": 5,
     "min_member_votes": 3,

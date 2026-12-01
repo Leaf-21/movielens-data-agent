@@ -42,11 +42,19 @@ class TestRegistry(unittest.TestCase):
     def test_tool_naming_convention(self):
         self.assertEqual(registry.tool_name('clustering', 'kmeans'),
                          'clustering_kmeans')
-        self.assertEqual(registry.implemented_tools(),
-                         ['clustering_dbscan', 'clustering_kmeans',
-                          'classification_cart', 'classification_gnb',
-                          'dimensionality_reduction_pca',
-                          'dimensionality_reduction_tsne'])
+        # 迭代二六工具必须全部在册（顺序固定）
+        tools = registry.implemented_tools()
+        expected_v2 = ['clustering_dbscan', 'clustering_kmeans',
+                       'classification_cart', 'classification_gnb',
+                       'dimensionality_reduction_pca',
+                       'dimensionality_reduction_tsne']
+        self.assertEqual(tools[:len(expected_v2)], expected_v2)
+        # 迭代三新增的工具（当前已实现两种图挖掘）
+        self.assertIn('graph_mining_louvain', tools)
+        self.assertIn('graph_mining_lpa', tools)
+        # 不含未登记类别（避免把占位条目误当已实现）
+        self.assertFalse(any(t.startswith('recommendation_') for t in tools))
+        self.assertFalse(any(t.startswith('link_analysis_') for t in tools))
 
     def test_require_registered(self):
         entry = registry.require('clustering', 'kmeans')

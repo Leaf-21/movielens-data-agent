@@ -49,6 +49,8 @@ import config                # noqa: E402
 import models                # noqa: E402
 import parser as req_parser  # noqa: E402
 import router as nl_router   # noqa: E402
+import router_v3 as nl_router_v3   # noqa: E402  迭代三路由
+import graph_state              # noqa: E402  图谱前置检查
 import registry              # noqa: E402
 import explainer             # noqa: E402
 from errors import (build_error_response, INVALID_REQUEST,  # noqa: E402
@@ -64,6 +66,8 @@ RE_TASK = re.compile(r'^/api/tasks/(%s)$' % _TASK_ID)
 RE_RESULT = re.compile(r'^/api/tasks/(%s)/result$' % _TASK_ID)
 RE_ASK = re.compile(r'^/api/tasks/(%s)/ask$' % _TASK_ID)
 # 迭代二接口扩展规范 §2.2：三类分析任务共用 GET 状态/结果接口
+RE_ANALYSIS_V3 = re.compile(
+    r'^/api/analysis/(graph-mining|link-analysis|recommendation)/tasks$')
 RE_ANALYSIS = re.compile(r'^/api/analysis/(clustering|classification|'
                          r'dimensionality-reduction)/tasks$')
 
@@ -106,6 +110,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == '/api/tasks':
                 self._create_task()
+            elif RE_ANALYSIS_V3.match(path):
+                self._create_analysis_task_v3(RE_ANALYSIS_V3.match(path).group(1))
             elif RE_ANALYSIS.match(path):
                 self._create_analysis_task(RE_ANALYSIS.match(path).group(1))
             elif RE_ASK.match(path):
@@ -115,6 +121,8 @@ class Handler(BaseHTTPRequestHandler):
                            '未知接口路径: POST %s' % path,
                            '可用接口: POST /api/tasks, POST /api/analysis/'
                            '{clustering|classification|dimensionality-reduction}/tasks, '
+                           'POST /api/analysis/'
+                           '{graph-mining|link-analysis|recommendation}/tasks, '
                            'POST /api/tasks/{task_id}/ask', status=404)
         except ValueError as e:  # JSON 解析类错误 -> 400 协议级
             self._fail(None, models.PARSE_REQUEST, INVALID_REQUEST, str(e),
@@ -156,6 +164,70 @@ class Handler(BaseHTTPRequestHandler):
             'understanding': plan['notes'],
             'algorithms': plan['algorithms'],
             'requested_user_ids': plan['user_ids'],
+        })
+
+    def _create_analysis_task_v3(self, url_category):
+        """
+        迭代三：POST /api/analysis/{graph-mining|link-analysis|recommendation}/tasks
+        （迭代三接口规范 §5/§6 + 任务书 §3.3）。
+
+        与迭代二的关键差异：**建任务前先做图谱前置检查**。
+        图谱未就绪返回 HTTP 200 + FAILED + GRAPH_NOT_READY，
+        task_id 为 null —— 不造僵尸任务，也不降级为示例数据。
+        """
+        req = self._read_body()
+        if not isinstance(req, dict):
+            raise ValueError('请求体必须是 JSON 对象')
+
+        # ---- 1) 路由（含版本与参数校验）----
+        try:
+            plan = nl_router_v3.route(url_category, req)
+        except AnalysisError as e:
+            self._fail(None, models.PARSE_REQUEST, e.code, e.message,
+                       json.dumps(e.details, ensure_ascii=False)
+                       if e.details else None)
+            return
+
+        category = plan['task_type']
+
+        # ---- 2) 图谱前置检查（推荐/图挖掘/链接分析三类都要）----
+        if category in nl_router_v3.ANALYSIS_CATEGORIES_V3:
+            try:
+                gst = graph_state.check(requested_version=plan.get('graph_version'))
+            except graph_state.GraphNotReady as e:
+                # 图谱未就绪是**终态 NOT_READY**，不是系统故障；
+                # 但仍按接口规范以 HTTP200 + FAILED + error 返回，便于前端统一解析。
+                self._fail(None, e.stage, e.code, e.message,
+                           json.dumps(e.details, ensure_ascii=False)
+                           if e.details else None)
+                return
+            plan['graph_status'] = {
+                'graph_version': gst.get('graph_version'),
+                'schema_version': gst.get('schema_version'),
+                'train_cutoff': gst.get('train_cutoff'),
+                'entity_counts': gst.get('entity_counts'),
+                'relationship_counts': gst.get('relationship_counts'),
+            }
+        else:
+            plan['graph_status'] = None
+
+        # ---- 3) 建档并提交 ----
+        store = G['store']
+        task_id = store.new_task_id()
+        prompt = req.get('query') or req.get('prompt') or \
+            '（结构化请求）%s %s' % (url_category, plan.get('algorithms'))
+        store.create(task_id, prompt, plan, task_type=category)
+        G['scheduler'].submit(task_id)
+        self._send_json({
+            'task_id': task_id,
+            'task_type': category,
+            'status': models.PENDING,
+            'message': '迭代三分析任务已创建，等待调度',
+            'understanding': plan.get('notes') or [],
+            'algorithms': plan.get('algorithms') or [],
+            'graph_version': plan.get('graph_version') or
+                             (plan.get('graph_status') or {}).get('graph_version'),
+            'graph_status': plan.get('graph_status'),
         })
 
     def _create_task(self):
