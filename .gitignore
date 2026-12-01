@@ -44,6 +44,12 @@ data/graphs/**/nodes.jsonl
 docs/迭代三/分工/keJian/
 docs/迭代三/分工/homework*/
 
+# 迭代三推荐模型产物（wide_deep.pt / kgat.pt，约 0.9 MB / 3 MB）：二进制训练产物，
+# 可由 train_recommenders.py 从清洗快照确定性重训（见 reports/iteration3/）。
+# 不入库，避免仓库膨胀与 push 传输超时；路径仍登记在 analysis.json / versions.json 的
+# artifact 字段，运行时按该路径加载本地重训产物。
+agent/artifacts/recommendation/*.pt
+
 # 迭代二模型产物：随仓库提交（当前约 280 KB），便于成员 clone 后直接 predict。
 # 若将来模型体积显著增大，改为外部归档并在 reports/classification/model-registry.json
 # 登记获取方式。
