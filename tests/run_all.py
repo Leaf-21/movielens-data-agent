@@ -103,8 +103,13 @@ def run_node_frontend():
       · test_render.mjs          —— 构造数据驱动的渲染逻辑单测
       · test_render_contract.mjs —— 真实任务字段驱动的契约测试
         （防止"字段错配但单测仍全绿"再次发生，见 前端问题修复清单）
+      · test_link_render.mjs     —— 迭代三链接分析：真实 API 结果驱动的
+        排名/指标/算法对照/图谱状态渲染测试（成员C）
+      · test_graph_mining_render.mjs —— 迭代三图挖掘：真实任务结果驱动的
+        社区表/代表电影/模块度语义/单社区退化/算法对照渲染测试（成员C）
     """
-    scripts = ['test_render.mjs', 'test_render_contract.mjs']
+    scripts = ['test_render.mjs', 'test_render_contract.mjs',
+               'test_link_render.mjs', 'test_graph_mining_render.mjs']
     total = failed = 0
     outputs = []
     found = False

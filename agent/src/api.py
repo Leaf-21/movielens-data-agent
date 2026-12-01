@@ -196,6 +196,17 @@ class Handler(BaseHTTPRequestHandler):
 
         category = plan['task_type']
 
+        # ---- 1.5) 未接入的类别：建任务前就拒绝 ----
+        # plan_not_implemented 返回 _pending=True（算法已登记但执行器未接）。
+        # 若照常建档，任务会跑进执行器再因缺依赖失败，既浪费时间又留下僵尸任务。
+        if plan.get('_pending'):
+            self._fail(
+                None, models.PARSE_REQUEST, 'ALGORITHM_NOT_READY',
+                '类别 %s 已登记算法 %s，但执行器尚未接入；'
+                '请等待对应成员交付完整工具后再提交。'
+                % (category, ', '.join(plan.get('algorithms') or []) or '（无）'))
+            return
+
         # ---- 2) 图谱前置检查（推荐/图挖掘/链接分析三类都要）----
         if category in nl_router_v3.ANALYSIS_CATEGORIES_V3:
             try:
@@ -365,6 +376,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._result(RE_RESULT.match(path).group(1))
             elif RE_TASK.match(path):
                 self._status(RE_TASK.match(path).group(1))
+            elif path == '/api/graph/status':
+                self._graph_status()
             elif path == '/api/files':
                 self._files_list()
             elif path == '/api/files/read':
@@ -375,6 +388,7 @@ class Handler(BaseHTTPRequestHandler):
                            '可用接口: POST /api/tasks, GET /api/tasks, '
                            'GET /api/tasks/{task_id}, '
                            'GET /api/tasks/{task_id}/result, GET /health, '
+                           'GET /api/graph/status, '
                            'GET /api/files, GET /api/files/read',
                            status=404)
         except Exception as e:
@@ -487,9 +501,14 @@ class Handler(BaseHTTPRequestHandler):
             # 按类别暴露已登记且可独立调用的算法名，供前端算法下拉框
             # 图形化选择。来源与工具注册同一真源（analysis.json），
             # 前端不硬编码算法名；新增工具登记后页面自动可选。
+            # 迭代二类别恒在下发列表里（即使为空，前端也按类别渲染）；
+            # 迭代三类别只在真的登记了算法时才出现，避免下拉框里冒出
+            # "推荐/图谱构建"这类尚由成员A 交付的空类别（2026-12-01 成员C）。
+            cats = list(registry.CATEGORIES_V2)
+            cats += [c for c in registry.CATEGORIES_V3
+                     if registry.algorithm_names(c, acfg)]
             available_algorithms = {
-                c: registry.algorithm_names(c, acfg)
-                for c in registry.CATEGORIES_V2
+                c: registry.algorithm_names(c, acfg) for c in cats
             }
             # 每个算法的可调参数定义（来源 analysis.json，与后端校验同一真源）。
             # 只取 allowed_parameters 中登记的项：timeout_s 等运行控制项
@@ -539,10 +558,51 @@ class Handler(BaseHTTPRequestHandler):
                                       else [])},
         })
 
+    def _graph_status(self):
+        """GET /api/graph/status：图谱状态与校验结果（前端"图谱状态"区）。
+
+        契约见 docs/迭代三/分工/迭代三接口规范.md；数据来源是成员A 产出的
+        agent/artifacts/knowledge_graph/status.json。本接口只做读取与六项前置
+        检查，**不构造任何替代图谱**。未就绪时仍返回 200，
+        status=NOT_READY + error，前端据此禁用三类分析入口并显示原因。
+        """
+        acfg = config.load_analysis()
+        try:
+            st = graph_state.check(acfg=acfg)
+        except graph_state.GraphNotReady as e:
+            self._send_json({
+                'status': models.NOT_READY,
+                'graph_version': graph_state.graph_version(acfg),
+                'registered_graph_version':
+                    (acfg.get('graph') or {}).get('graph_version'),
+                'schema_version': (acfg.get('graph') or {}).get('schema_version'),
+                'error': e.to_error_dict(),
+                'checked_at': config.now_iso(),
+            })
+            return
+        # 只下发归一化后的字段；manifest 原文（含 anomalies 明细）可能较大，
+        # 且 __source__ 之类的内部字段不应出现在接口契约里。
+        graph = {k: v for k, v in st.items() if not k.startswith('__')}
+        graph['registered_graph_version'] = \
+            (acfg.get('graph') or {}).get('graph_version')
+        graph['schema_version'] = (st.get('schema_version')
+                                   or (acfg.get('graph') or {}).get('schema_version'))
+        graph['source'] = st.get('__source__')
+        # 开发用测试图必须自带标记，前端会打醒目的黄色横幅（不得进最终报告）
+        graph['dev_fixture'] = bool(
+            st.get('dev_fixture')
+            or str(st.get('graph_version', '')).startswith('dev-'))
+        self._send_json({
+            'status': models.SUCCESS,
+            'graph_version': st.get('graph_version'),
+            'dev_fixture': graph['dev_fixture'],
+            'graph': graph,
+            'checked_at': config.now_iso(),
+        })
+
     def log_message(self, fmt, *args):
         sys.stderr.write('[agent] %s - %s\n'
                          % (self.address_string(), fmt % args))
-
 
 def make_server(store, tool, scheduler, host, port):
     G['store'] = store

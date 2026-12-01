@@ -1465,3 +1465,71 @@ ul.rep-list li { font-size: 12px; }
   word-break: break-all;
 }
 
+
+/* ===== 迭代三：知识图谱状态卡（成员C） ===== */
+.gs-card {
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  background: var(--surface-2);
+}
+.gs-card.bad { border-color: #e0b4b4; background: #fff7f7; }
+.gs-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.gs-title { font-size: 13px; color: var(--text-2); }
+.gs-badge {
+  display: inline-block; padding: 2px 9px; border-radius: 999px;
+  font-size: 12px; font-weight: 600;
+}
+.gs-badge.ok { background: #e6f4ea; color: #1e6b34; }
+.gs-badge.bad { background: #fdecec; color: #a12626; }
+.gs-error {
+  margin-top: 10px; padding: 10px 12px; border-radius: var(--radius-sm);
+  background: #fff; border: 1px dashed #e0b4b4; font-size: 12.5px; line-height: 1.6;
+}
+.gs-checks { margin-top: 10px; font-size: 12.5px; }
+.gs-checks summary { cursor: pointer; color: var(--text-2); }
+.gs-checks ul { margin: 6px 0 0; padding-left: 20px; }
+.gs-checks li.pass { color: #1e6b34; }
+.gs-checks li.fail { color: #a12626; }
+
+/* 分数语义框：接口原文，视觉上与页面解释区分 */
+.semantics-box {
+  margin-top: 10px; padding: 10px 12px;
+  border-left: 3px solid #4a6fa5;
+  background: var(--surface-2);
+  font-size: 12.5px; line-height: 1.65;
+}
+
+/* 链接分析排名表 */
+.link-table td, .link-table th { white-space: nowrap; }
+.link-table td.sub { white-space: normal; min-width: 180px; }
+
+/* 图挖掘：社区代表电影卡片（迭代三 · 成员C） */
+.comm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+.comm-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  background: var(--surface-2);
+}
+.comm-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+.comm-card ul { margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.7; }
+.comm-card li .sub { margin-left: 6px; color: var(--muted); }
+
+/* 社区代表性子图：圆周布局，边宽=共同用户数，点大小=子图内度数 */
+.comm-graph { width: 100%; max-width: 360px; height: auto; display: block;
+  margin: 6px 0 4px; background: #0d141c; border: 1px solid #223040; border-radius: 8px; }
+.comm-graph .edges line { stroke: #4a6fa5; opacity: .45; }
+.comm-graph .nodes circle { fill: #7fb2e5; stroke: #0d141c; stroke-width: 1; }

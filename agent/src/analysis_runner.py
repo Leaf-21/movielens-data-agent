@@ -183,8 +183,25 @@ CATEGORY_ENV_KEYS = {
         'original_dimensions', 'reduced_dimensions', 'information_retention',
         'resource_usage', 'coordinates', 'clustering_comparison',
     ),
+    # 迭代三链接分析（成员C）：接口规范 §6 要求排序、分数语义、指标、
+    # 资源开销与两个版本号；缺任何一个都不得当成有效结果入库。
+    'link_analysis': ('graph_version', 'projection_version', 'ranking',
+                      'score_semantics', 'metrics', 'resource_usage'),
 }
 REQUIRED_ENV_KEYS = COMMON_ENV_KEYS + CATEGORY_ENV_KEYS['clustering']
+
+#: 需要构建/复用训练期用户画像的类别（迭代二三类）。迭代三只读图，
+#: 不建画像：否则链接分析会无谓依赖清洗快照。
+PROFILE_CATEGORIES = ('clustering', 'classification', 'dimensionality_reduction')
+#: 每类别的"执行算法"阶段（接口规范 §5/§6：链接分析用 LINK_ANALYSIS，
+#: 图挖掘用 COMMUNITY_DETECTION，其余沿用迭代二的 CLUSTER_FIT）。
+FIT_STAGES = {
+    'link_analysis': models.LINK_ANALYSIS,
+    'graph_mining': models.COMMUNITY_DETECTION,
+    'recommendation': models.RECOMMENDATION,
+}
+#: 迭代三任务的结果装配阶段（迭代二仍是 GENERATE_REPORT）
+PUBLISH_CATEGORIES = ('graph_mining', 'link_analysis', 'recommendation')
 
 
 def required_env_keys(category):
@@ -366,13 +383,34 @@ def tool_payload(category, plan, algo):
 
     分类工具是一个文件服务 gnb/cart 两个登记条目，子进程里拿不到 entry，
     必须由 payload 显式告知跑哪个算法（缺了它工具会返回 INVALID_PARAMETER）。
+
+    链接分析（成员C）面向单个目标而不是一群用户，plan 里没有 user_ids /
+    parameters_by_algorithm 之外的迭代二字段，故单独组装；目标与版本原样透传，
+    由工具做最终校验（目标是否存在、是否孤立等只能在拿到图之后判断）。
     """
+    if category == 'link_analysis':
+        payload = {
+            'parameters': (plan.get('parameters_by_algorithm') or {}).get(algo, {}),
+            'data_version': plan.get('data_version'),
+        }
+        for field in ('target_movie_id', 'target_user_id', 'topic',
+                      'graph_version', 'projection_version',
+                      'projection_parameters'):
+            if plan.get(field) is not None:
+                payload[field] = plan[field]
+        return payload
+
+    # 其余类别（聚类/分类/降维/图挖掘）：只透传计划里真实存在的键。
+    # 迭代三的 graph_mining 计划没有 user_ids/profile_version，
+    # 若像迭代二那样直接下标取值会 KeyError（2026-12-01 实测 task FAILED）。
     payload = {
-        'user_ids': plan['user_ids'],
-        'parameters': plan['parameters_by_algorithm'].get(algo, {}),
-        'data_version': plan['data_version'],
-        'profile_version': plan['profile_version'],
+        'parameters': (plan.get('parameters_by_algorithm') or {}).get(algo, {}),
+        'data_version': plan.get('data_version'),
     }
+    for field in ('user_ids', 'profile_version', 'graph_version',
+                  'projection_version', 'projection_parameters'):
+        if plan.get(field) is not None:
+            payload[field] = plan[field]
     if category == 'classification':
         payload.update(plan.get('classification_target') or {})
         payload['algorithm'] = algo
@@ -407,13 +445,19 @@ def run_task(store, task_id, results_dir):
                      message=models.STAGE_MESSAGES[stage])
 
         # ---- 画像 ----
+        # 只有迭代二三类任务（聚类/分类/降维）消费用户画像；
+        # 迭代三的推荐/图挖掘/链接分析只读图（且图已由 graph_state 校验过），
+        # 强制建画像会让它们无谓依赖清洗快照，甚至在没有快照时整任务失败。
         _check_cancel(task_id)
-        _profile_stage(store, task_id)
+        if category in PROFILE_CATEGORIES:
+            _profile_stage(store, task_id)
 
         # ---- 逐算法拟合 ----
         _check_cancel(task_id)
-        store.update(task_id, stage=models.CLUSTER_FIT,
-                     message=models.STAGE_MESSAGES[models.CLUSTER_FIT])
+        fit_stage = FIT_STAGES.get(category, models.CLUSTER_FIT)
+        stage = fit_stage      # 失败落账要用「真实失败环节」，不能停在 PARSE_REQUEST
+        store.update(task_id, stage=fit_stage,
+                     message=models.STAGE_MESSAGES[fit_stage])
         for algo in plan['algorithms']:
             _check_cancel(task_id)
             entry = registry.require(category, algo, acfg)
@@ -423,7 +467,8 @@ def run_task(store, task_id, results_dir):
         _check_cancel(task_id)
 
         # ---- 装配任务级结果（规范 §4.2：Agent 透传，不改写算法数值）----
-        stage = models.GENERATE_REPORT
+        stage = (models.RESULT_PUBLISH if category in PUBLISH_CATEGORIES
+                 else models.GENERATE_REPORT)
         store.update(task_id, stage=stage, message=models.STAGE_MESSAGES[stage])
         tb = config.time_boundaries(rcfg)
         result = {
@@ -432,10 +477,13 @@ def run_task(store, task_id, results_dir):
             'status': models.SUCCESS,
             'analysis_version': acfg['analysis_version'],
             'data_version': plan['data_version'],
-            'profile_version': plan['profile_version'],
+            'profile_version': plan.get('profile_version'),
+            'graph_version': plan.get('graph_version'),
+            'projection_version': plan.get('projection_version'),
+            'target': plan.get('target'),
             'T1': tb['T1'], 'T2': tb['T2'],
             'T1_epoch': tb['T1_epoch'], 'T2_epoch': tb['T2_epoch'],
-            'requested_user_ids': plan['user_ids'],
+            'requested_user_ids': plan.get('user_ids') or [],
             'results': results,
             'result_versions': {r['algorithm_tool']: r['result_version']
                                 for r in results},

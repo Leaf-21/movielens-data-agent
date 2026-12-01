@@ -1,0 +1,44 @@
+{
+  "built_at": "2026-12-01T00:00:00Z",
+  "code_version": "dev-fixture",
+  "dev_fixture": true,
+  "entity_counts": {
+    "genre": 6,
+    "movie": 52,
+    "user": 4
+  },
+  "graph_version": "dev-fixture-v0",
+  "relationship_counts": {
+    "has_genre": 52,
+    "rated": 20
+  },
+  "schema_version": "kg-schema-v1",
+  "status": "SUCCESS",
+  "train_cutoff": "2000-11-22",
+  "validation": {
+    "checks": [
+      {
+        "name": "referential_integrity",
+        "passed": true
+      },
+      {
+        "name": "no_duplicate_edges",
+        "passed": true
+      },
+      {
+        "name": "required_attributes",
+        "passed": true
+      },
+      {
+        "name": "train_cutoff_registered",
+        "passed": true
+      },
+      {
+        "name": "dev_fixture",
+        "note": "开发用小图，A 的图谱交付后必须替换",
+        "passed": true
+      }
+    ],
+    "passed": true
+  }
+}
