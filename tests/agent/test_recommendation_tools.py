@@ -8,7 +8,17 @@ import unittest
 from unittest import mock
 
 import _paths  # noqa: F401
-import torch
+
+# torch 是推荐模型训练/推理的硬依赖（requirements.txt）。未安装时本模块的
+# 用例无法运行，但**不应让整个文件导入失败**——那会表现为一条
+# "Failed to import test module" 的 ERROR，掩盖真实的功能状态。
+# 这里按依赖缺失跳过，并在跳过原因里写明补装方式。
+try:
+    import torch
+    _TORCH_IMPORT_ERROR = None
+except ImportError as _e:                                   # pragma: no cover
+    torch = None
+    _TORCH_IMPORT_ERROR = str(_e)
 
 from knowledge_graph.errors import (
     INSUFFICIENT_CANDIDATES,
@@ -19,7 +29,15 @@ from knowledge_graph.errors import (
     GraphError,
 )
 from knowledge_graph.query import GraphView
-from recommendation import recommendation_common as rec
+
+# recommendation_common 顶层 import torch；torch 缺失时同样降级为"跳过"，
+# 而不是让整个测试文件变成导入错误。
+try:
+    from recommendation import recommendation_common as rec
+except ImportError as _e:                                   # pragma: no cover
+    rec = None
+    if _TORCH_IMPORT_ERROR is None:
+        _TORCH_IMPORT_ERROR = str(_e)
 
 
 class _Sidecar:
@@ -87,6 +105,10 @@ def _graph():
     }
 
 
+@unittest.skipIf(_TORCH_IMPORT_ERROR is not None,
+                 '依赖 torch 未安装（%s），推荐工具用例跳过；'
+                 '补装：python3 -m pip install -r requirements.txt'
+                 % (_TORCH_IMPORT_ERROR,))
 class RecommendationToolTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

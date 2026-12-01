@@ -36,6 +36,9 @@ from knowledge_graph.query import GraphView, assert_enough_history, validate_evi
 
 ALGORITHM_VERSION = '1.0.0'
 GENRE_LIMIT = 6
+#: 训练期历史门槛的兜底值；实际取值以 analysis.json 的 min_train_ratings 为准
+#: （与 profile-v1 口径一致）。这里只在调用方未传参数时使用。
+_MIN_TRAIN_RATINGS_DEFAULT = 10
 
 
 def _vocab(values):
@@ -777,18 +780,109 @@ def recommend(payload, algorithm, acfg=None, rcfg=None):
         },
         'limitations': limitations,
     }
+    # 统一信封：与迭代二/图挖掘同一套必需键（analysis_runner.run_task 会
+    # 逐项校验，缺任何一项即判"工具违约"拒收）。推荐额外给出 model_version
+    # 与 result_version，使"这一条推荐由哪个模型、哪次运行产生"可追溯。
+    recommendation_ids = [r['movie_id'] for r in recommendations]
+    model_version = _model_version(checkpoint, algorithm)
+    recommendation_created_at = _utc_now()
     return {
         'task_id': payload.get('task_id'),
         'status': 'SUCCESS',
         'task_type': 'recommendation',
+        'algorithm': algorithm,
+        'algorithm_tool': 'recommendation_%s' % algorithm,
+        'algorithm_version': checkpoint['algorithm_version'],
+        'model_version': model_version,
+        'result_version': _result_version(algorithm, model_version,
+                                          user_id, recommendation_ids,
+                                          checkpoint['graph_version']),
+        'parameters': parameters,
         'graph_version': graph['graph_version'],
         'projection_version': None,
-        'algorithm': algorithm,
-        'algorithm_version': checkpoint['algorithm_version'],
-        'parameters': parameters,
+        'data_version': graph['manifest'].get('dataset_version'),
+        'profile_version': (checkpoint.get('iteration2_versions') or {}
+                            ).get('profile_version'),
+        'T1': graph['manifest'].get('T1'),
+        'T2': graph['manifest'].get('T2'),
+        'T1_epoch': graph['manifest'].get('T1_epoch'),
+        'T2_epoch': graph['manifest'].get('T2_epoch'),
+        'train_only': True,
+        'code_version': _code_version(),
+        'created_at': recommendation_created_at,
+        'limitations': limitations,
         'result': result,
         'error': None,
     }
+
+
+def _utc_now():
+    """当前 UTC 时间（ISO8601，秒级）；信封 created_at 用。"""
+    import datetime
+    return datetime.datetime.now(datetime.timezone.utc).strftime(
+        '%Y-%m-%dT%H:%M:%SZ')
+
+
+def _model_version(checkpoint, algorithm):
+    """模型版本：由检查点的算法名与其特征词表指纹派生。
+
+    为什么不用文件 mtime/md5：模型是在推理时被加载的，取文件哈希每次都要
+    读 3MB 且不稳定；词表与超参数才是"这个模型长什么样"的实质。
+    同一份训练产物在任意机器上都得到同一 model_version。
+    """
+    import hashlib
+    import json as _json
+    core = _json.dumps({'algorithm': algorithm,
+                        'algorithm_version': checkpoint.get('algorithm_version'),
+                        'vocab': checkpoint.get('vocab'),
+                        'parameters': checkpoint.get('parameters')},
+                       ensure_ascii=False, sort_keys=True, default=str)
+    return 'rm-%s' % hashlib.sha256(core.encode('utf-8')).hexdigest()[:10]
+
+
+def _result_version(algorithm, model_version, user_id, movie_ids,
+                    graph_version):
+    """结果版本：同一模型 + 同一用户 + 同一图谱 + 同一输出 -> 同一 rv。
+
+    让"这条推荐是哪次运行产生的"可核验：重跑同样的请求得到同样的 rv，
+    改变图谱或输出顺序则 rv 变化。
+    """
+    import hashlib
+    import json as _json
+    core = _json.dumps({'algorithm': algorithm, 'model': model_version,
+                        'graph': graph_version, 'user_id': str(user_id),
+                        'movies': list(movie_ids)},
+                       ensure_ascii=False, sort_keys=True)
+    return 'rres-%s' % hashlib.sha256(core.encode('utf-8')).hexdigest()[:12]
+
+
+def _code_version():
+    """当前代码 commit（读不到时返回 None，不编造）。"""
+    try:
+        import subprocess
+        repo = config.REPO_DIR
+        out = subprocess.run(['git', '-C', repo, 'rev-parse', '--short', 'HEAD'],
+                             capture_output=True, text=True, timeout=5)
+        if out.returncode == 0:
+            return out.stdout.strip() or None
+    except Exception:
+        pass
+    return None
+
+
+def _eligible_training_users(view, parameters):
+    """训练期评分数达到 min_train_ratings 的用户集合。
+
+    与 serving 侧的 assert_enough_history 同一口径：历史不足的用户
+    在推荐服务里一律 INSUFFICIENT_HISTORY，不能为用户产生任何推荐。
+    他们因此也不应作为**正样本**进入训练——否则模型会去拟合一批
+    永远不会被服务的用户，既浪费容量，也让 n_positive 之类的
+    训练统计与实际可服务的用户群不符。
+    """
+    threshold = int((parameters or {}).get(
+        'min_train_ratings', _MIN_TRAIN_RATINGS_DEFAULT))
+    return {uid for uid, rows in view.user_rated.items()
+            if len(rows) >= threshold}
 
 
 def _rating_rows(graph_view, eligible_users=None):
@@ -835,7 +929,11 @@ def train_wide_deep(view, feature_data, parameters):
     positives = []
     seen = np.zeros((len(feature_data['user_ids']),
                      len(feature_data['movie_ids'])), dtype=np.bool_)
+    # 只把"可被服务"的用户作为训练正样本：见 _eligible_training_users
+    eligible = _eligible_training_users(view, parameters)
     for uid, rows in view.user_rated.items():
+        if uid not in eligible:
+            continue
         uidx = feature_data['user_index'][uid]
         for movie, edge in rows:
             midx = feature_data['movie_index'][int(movie['key'])]
@@ -898,7 +996,10 @@ def train_kgat(view, feature_data, parameters):
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
-    user_index, movie_index, seen, positives = _rating_rows(view)
+    # 与 train_wide_deep 同口径：历史不足的用户不进入 BPR 正样本
+    eligible = _eligible_training_users(view, parameters)
+    user_index, movie_index, seen, positives = _rating_rows(
+        view, eligible_users=eligible)
     can_sample = ~seen[positives[:, 0]].all(axis=1)
     positives = positives[can_sample]
     if not len(positives):

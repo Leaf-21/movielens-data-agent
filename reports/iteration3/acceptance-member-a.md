@@ -3,7 +3,7 @@
 | 验收项 | 结果 | 证据 |
 |---|---|---|
 | User/Movie/Genre 与 RATED/HAS_GENRE schema | [x] | `graph-schema-v1.json` |
-| 训练边时间边界及图版本登记 | [x] | `data/graphs/20261201_001/manifest.json` |
+| 训练边时间边界及图版本登记 | [x] | `data/graphs/20261201_002/manifest.json` |
 | 来源字段、异常隔离与校验 | [x] | `graph-validation.md` + `tests/agent/test_knowledge_graph.py` |
 | 图谱工具（build/status/query/schema）`-I` 隔离运行 | [x] | `agent/tools/knowledge_graph/` + `test_knowledge_graph.py` |
 | Wide & Deep / KGAT 独立推荐工具及版本检查 | [x] | `agent/tools/recommendation/` + `analysis.json` |

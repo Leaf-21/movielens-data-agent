@@ -368,13 +368,29 @@ def tool_payload(category, plan, algo):
     必须由 payload 显式告知跑哪个算法（缺了它工具会返回 INVALID_PARAMETER）。
     """
     payload = {
-        'user_ids': plan['user_ids'],
         'parameters': plan['parameters_by_algorithm'].get(algo, {}),
         'data_version': plan['data_version'],
-        'profile_version': plan['profile_version'],
+        'profile_version': plan.get('profile_version'),
     }
+    # user_ids 只对聚类/分类/降维这类"按用户分析"的任务有意义；
+    # 图挖掘作用于整张图（社区发现不针对某个用户），
+    # 之前无条件取 plan['user_ids'] 会让图挖掘直接 KeyError。
+    if category in ('clustering', 'classification', 'dimensionality_reduction'):
+        payload['user_ids'] = plan.get('user_ids') or []
     if category == 'classification':
         payload.update(plan.get('classification_target') or {})
+        payload['algorithm'] = algo
+    if category == 'graph_mining':
+        # 图挖掘需要图谱版本作为输入锚定，投影必须来自同一 graph_version
+        payload['graph_version'] = plan.get('graph_version')
+        payload['algorithm'] = algo
+    if category == 'recommendation':
+        # 推荐按"某个用户"出排序与证据：user_id/top_k/exclude 必须透传，
+        # 工具据此选候选、排除已评分项并构造证据路径。
+        payload['graph_version'] = plan.get('graph_version')
+        payload['user_id'] = plan.get('user_id')
+        payload['top_k'] = plan.get('top_k', 10)
+        payload['exclude_movie_ids'] = plan.get('exclude_movie_ids') or []
         payload['algorithm'] = algo
     return payload
 
@@ -432,10 +448,13 @@ def run_task(store, task_id, results_dir):
             'status': models.SUCCESS,
             'analysis_version': acfg['analysis_version'],
             'data_version': plan['data_version'],
-            'profile_version': plan['profile_version'],
+            # 迭代三的图任务 plan 不含 profile_version / user_ids（社区发现与
+            # 推荐不按用户筛选，用户画像只在推荐服务运行时联查），
+            # 用 get() 取默认值，避免图挖掘在装配结果阶段 KeyError。
+            'profile_version': plan.get('profile_version'),
             'T1': tb['T1'], 'T2': tb['T2'],
             'T1_epoch': tb['T1_epoch'], 'T2_epoch': tb['T2_epoch'],
-            'requested_user_ids': plan['user_ids'],
+            'requested_user_ids': plan.get('user_ids'),
             'results': results,
             'result_versions': {r['algorithm_tool']: r['result_version']
                                 for r in results},

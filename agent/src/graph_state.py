@@ -61,20 +61,81 @@ def status_path(acfg=None):
     return config.resolve_repo_path(rel)
 
 
+def _graphs_dir():
+    """成员A 的图谱产物根目录：data/graphs/<graph_version>/。"""
+    return config.resolve_repo_path('data/graphs')
+
+
+def read_manifest_status(acfg=None):
+    """
+    从成员A 发布的图谱 manifest 读状态并映射成本模块的约定结构。
+
+    为什么读 manifest 而不是另要一个 status.json：
+      manifest.json 是成员A 交付的**唯一真源**（含 graph_version /
+      status / validation / entity_counts / relationship_counts），
+      再维护一份 status.json 等于制造第二个真源，二者必然漂移。
+      这里只做字段映射，不写任何文件。
+
+    返回 (status_dict, path)；找不到可用产物返回 (None, 探测路径)。
+    """
+    acfg = acfg or config.load_analysis()
+    root = _graphs_dir()
+    want = ((acfg.get('graph') or {}).get('graph_version') or '').strip()
+    if not want or not os.path.isdir(root):
+        return None, root
+
+    mpath = os.path.join(root, want, 'manifest.json')
+    if not os.path.isfile(mpath):
+        return None, mpath
+    try:
+        with open(mpath, 'r', encoding='utf-8') as f:
+            m = json.load(f)
+    except (IOError, OSError, ValueError) as e:
+        return {'__parse_error__': str(e)}, mpath
+
+    # 成员A 用 PUBLISHED 表示发布成功；本模块判据是 SUCCESS。
+    raw_status = str(m.get('status') or '').upper()
+    status = 'SUCCESS' if raw_status in ('PUBLISHED', 'SUCCESS') else raw_status
+
+    if not isinstance(m, dict):
+        return {'__parse_error__': 'manifest 不是 JSON 对象'}, mpath
+    st = {
+        'graph_version': m.get('graph_version'),
+        'schema_version': m.get('schema_version'),
+        'status': status,
+        'validation': m.get('validation') or {},
+        'entity_counts': m.get('entity_counts') or {},
+        'relationship_counts': m.get('relationship_counts') or {},
+        # 成员A 的 manifest 没有单独的 train_cutoff 字段；
+        # 用 T1（构建时使用的训练截止日期）代替，语义一致。
+        'train_cutoff': m.get('T1') or m.get('train_cutoff'),
+        'built_at': m.get('built_at') or m.get('created_at'),
+        'dataset_version': m.get('dataset_version'),
+        'manifest_path': mpath,
+        '_source': 'manifest',
+    }
+    return st, mpath
+
+
 def read_status(acfg=None):
     """
     读取图谱状态。文件缺失 -> None（未构建）。
 
+    优先读成员A 发布的 manifest（唯一真源）；如果项目里另外维护了
+    agent/artifacts/knowledge_graph/status.json（早期约定），则优先使用它，
+    便于将来切换而不用改调用方。
+
     不抛异常：由 check() 决定如何转成错误对象。
     """
     p = status_path(acfg)
-    if not os.path.isfile(p):
-        return None, p
-    try:
-        with open(p, 'r', encoding='utf-8') as f:
-            return json.load(f), p
-    except (IOError, OSError, ValueError) as e:
-        return {'__parse_error__': str(e)}, p
+    if os.path.isfile(p):
+        try:
+            with open(p, 'r', encoding='utf-8') as f:
+                return json.load(f), p
+        except (IOError, OSError, ValueError) as e:
+            return {'__parse_error__': str(e)}, p
+    # 回退到成员A 的 manifest
+    return read_manifest_status(acfg)
 
 
 def check(requested_version=None, acfg=None):

@@ -254,5 +254,75 @@ class TestRouter(unittest.TestCase):
         self.assertIn('UNKNOWN_USER', plan['notes'])
 
 
+class TestRouterV3Recommendation(unittest.TestCase):
+    """迭代三推荐路由：算法解析、必填校验与参数裁剪。
+
+    推荐作用于"某个用户"，与图挖掘（整图社区发现）不同，user_id 是必填项；
+    这些校验必须在**创建任务时**就失败，不能落一个注定失败的任务。
+    """
+
+    def setUp(self):
+        import router_v3
+        self.v3 = router_v3
+
+    def _route(self, payload, category='recommendation'):
+        return self.v3.route(category, payload)
+
+    def _route_url(self, slug, payload):
+        return self.v3.route(slug, payload)
+
+    def test_explicit_algorithm_is_kept_verbatim(self):
+        """登记名带下划线（wide_deep），归一化不能把它拆坏。"""
+        plan = self._route({'user_id': 1, 'top_k': 3,
+                            'algorithm': 'wide_deep'})
+        self.assertEqual(plan['task_type'], 'recommendation')
+        self.assertEqual(plan['algorithms'], ['wide_deep'])
+        self.assertEqual(plan['user_id'], 1)
+        self.assertEqual(plan['top_k'], 3)
+
+    def test_algorithm_accepts_dash_and_case_variants(self):
+        for raw in ('Wide-Deep', 'WIDE_DEEP', 'widedeep'):
+            with self.subTest(raw=raw):
+                plan = self._route({'user_id': 1, 'algorithm': raw})
+                self.assertEqual(plan['algorithms'], ['wide_deep'])
+
+    def test_default_runs_all_registered_algorithms(self):
+        plan = self._route({'user_id': 1})
+        self.assertEqual(plan['algorithms'], ['kgat', 'wide_deep'])
+        self.assertIn('对照', ' '.join(plan['notes']))
+
+    def test_unknown_algorithm_rejected(self):
+        with self.assertRaises(AnalysisError) as cm:
+            self._route({'user_id': 1, 'algorithm': 'matrix_factorization'})
+        self.assertEqual(cm.exception.code, 'MODEL_NOT_FOUND')
+
+    def test_missing_user_id_rejected(self):
+        with self.assertRaises(AnalysisError) as cm:
+            self._route({'top_k': 5})
+        self.assertEqual(cm.exception.code, 'INVALID_PARAMETER')
+        self.assertEqual(cm.exception.details.get('field'), 'user_id')
+
+    def test_top_k_bounds_and_type(self):
+        for bad in (0, 101, True, '5', 2.5):
+            with self.subTest(bad=bad):
+                with self.assertRaises(AnalysisError) as cm:
+                    self._route({'user_id': 1, 'top_k': bad})
+                self.assertEqual(cm.exception.code, 'INVALID_PARAMETER')
+
+    def test_exclude_ids_must_be_int_list(self):
+        with self.assertRaises(AnalysisError) as cm:
+            self._route({'user_id': 1, 'exclude_movie_ids': ['12']})
+        self.assertEqual(cm.exception.code, 'INVALID_PARAMETER')
+
+    def test_graph_version_mismatch_rejected_at_creation(self):
+        with self.assertRaises(AnalysisError) as cm:
+            self._route({'user_id': 1, 'graph_version': 'graph-not-exists'})
+        self.assertEqual(cm.exception.code, 'VERSION_MISMATCH')
+
+    def test_url_slug_maps_to_recommendation(self):
+        plan = self._route_url('recommendation', {'user_id': 1})
+        self.assertEqual(plan['task_type'], 'recommendation')
+
+
 if __name__ == '__main__':
     unittest.main()

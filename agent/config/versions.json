@@ -130,7 +130,7 @@
       "code_version": "e65c790",
       "registered_at": "2026-12-01T09:27:46Z"
     },
-    "_latest": "20261201_001",
+    "_latest": "20261201_002",
     "20261201_001": {
       "kind": "knowledge_graph",
       "desc": "迭代三知识图谱（全量训练期图），schema graph-schema-v1",
@@ -159,21 +159,50 @@
       "user_sample": null,
       "code_version": "e65c790",
       "registered_at": "2026-12-01T09:29:27Z"
+    },
+    "20261201_002": {
+      "kind": "knowledge_graph",
+      "desc": "迭代三知识图谱（全量训练期图），schema graph-schema-v1",
+      "produced_by": "agent/tools/knowledge_graph/graph_build.py",
+      "artifact_dir": "data/graphs/20261201_002",
+      "schema_version": "graph-schema-v1",
+      "dataset_version": "movielens-1m-v2-clean-v1",
+      "rule_version": "rule-v2",
+      "train_cutoff": 974862386,
+      "iteration2_versions": {
+        "user_profile": "profile-v1",
+        "user_group": null,
+        "classifier_model": null
+      },
+      "entity_counts": {
+        "user": 6025,
+        "movie": 3883,
+        "genre": 18
+      },
+      "relationship_counts": {
+        "rated": 698039,
+        "has_genre": 6408
+      },
+      "anomaly_count": 2374,
+      "validation_passed": true,
+      "user_sample": null,
+      "code_version": "bdf3ae7",
+      "registered_at": "2026-12-01T14:52:36Z"
     }
   },
   "recommendation_model_versions": {
     "wide_deep": {
       "kind": "recommendation_model",
       "algorithm_version": "1.0.0",
-      "graph_version": "20261201_001",
+      "graph_version": "20261201_002",
       "dataset_version": "movielens-1m-v2-clean-v1",
       "profile_version": "profile-v1",
       "cluster_version": "res-4492caf82d7e",
       "artifact": "agent/artifacts/recommendation/wide_deep.pt",
-      "sha256": "65dc7c4a108f51e4e1d275c04e9b7af1494ebb85facfb35ef6bf579733cc4a7d",
+      "sha256": "51ef83213878e09a91b64e67eb146ba4d91c764bf1256bfc9196ad3334abb985",
       "validation_metrics": {
-        "recall_at_10": 0.048204191848628404,
-        "ndcg_at_10": 0.16108201169234285,
+        "recall_at_10": 0.044273061691939314,
+        "ndcg_at_10": 0.16198808986775257,
         "evaluated_users": 441,
         "relevant_items": 16940,
         "genre_catalog_coverage": 0.9444444444444444,
@@ -196,24 +225,38 @@
           "War",
           "Western"
         ],
-        "evidence_coverage_at_10": 0.9956916099773243,
-        "mean_train_popularity_percentile_at_10": 0.9872817270476894
+        "evidence_coverage_at_10": 0.9952380952380953,
+        "mean_train_popularity_percentile_at_10": 0.987376530553838,
+        "evidence_candidate_coverage": 0.955475278148244,
+        "evidence_relevant_item_coverage": 0.9825855962219598,
+        "mean_evidence_supported_candidates": 3507.37641723356,
+        "serving_evaluated_users": 441,
+        "serving_success_rate": 1.0,
+        "serving_recall_at_10": 0.044378954682199545,
+        "serving_ndcg_at_10": 0.1625819422493841,
+        "serving_genre_catalog_coverage": 0.9444444444444444,
+        "serving_mean_train_popularity_percentile_at_10": 0.9873611680633154,
+        "mean_candidate_score_std": 2.0359846087859474,
+        "mean_serving_candidate_score_std": 2.0296836483244456,
+        "raw_score_min": -8.074906349182129,
+        "raw_score_max": 4.842463970184326,
+        "score_probability_saturation_rate": 0.0
       },
-      "training_runtime_seconds": 17.531,
-      "registered_at": "2026-12-01T09:56:05Z"
+      "training_runtime_seconds": 12.326,
+      "registered_at": "2026-12-01T15:34:29Z"
     },
     "kgat": {
       "kind": "recommendation_model",
       "algorithm_version": "1.0.0",
-      "graph_version": "20261201_001",
+      "graph_version": "20261201_002",
       "dataset_version": "movielens-1m-v2-clean-v1",
       "profile_version": "profile-v1",
       "cluster_version": "res-4492caf82d7e",
       "artifact": "agent/artifacts/recommendation/kgat.pt",
-      "sha256": "1975e0796de808e3096d3ad280c16f133bd3a042c2447985c5f19f958fedd70f",
+      "sha256": "3c18b0653dd9663412458e2b62d0d1e86fc0696f97c2e58a69c266300ca2858e",
       "validation_metrics": {
-        "recall_at_10": 0.01093363217430123,
-        "ndcg_at_10": 0.039095262469676345,
+        "recall_at_10": 0.011484944903767284,
+        "ndcg_at_10": 0.039703367804927184,
         "evaluated_users": 441,
         "relevant_items": 16940,
         "genre_catalog_coverage": 1.0,
@@ -237,11 +280,25 @@
           "War",
           "Western"
         ],
-        "evidence_coverage_at_10": 0.9784580498866213,
-        "mean_train_popularity_percentile_at_10": 0.6979358770813857
+        "evidence_coverage_at_10": 0.9848072562358277,
+        "mean_train_popularity_percentile_at_10": 0.7311054217324909,
+        "evidence_candidate_coverage": 0.955475278148244,
+        "evidence_relevant_item_coverage": 0.9825855962219598,
+        "mean_evidence_supported_candidates": 3507.37641723356,
+        "serving_evaluated_users": 441,
+        "serving_success_rate": 1.0,
+        "serving_recall_at_10": 0.011489489007185664,
+        "serving_ndcg_at_10": 0.03957562522944418,
+        "serving_genre_catalog_coverage": 1.0,
+        "serving_mean_train_popularity_percentile_at_10": 0.7338897709178116,
+        "mean_candidate_score_std": 6.3273369512669735,
+        "mean_serving_candidate_score_std": 6.288131206235639,
+        "raw_score_min": -31.588775634765625,
+        "raw_score_max": 47.05519485473633,
+        "score_probability_saturation_rate": 0.12865024205738584
       },
-      "training_runtime_seconds": 74.375,
-      "registered_at": "2026-12-01T09:57:19Z"
+      "training_runtime_seconds": 48.253,
+      "registered_at": "2026-12-01T15:35:18Z"
     }
   }
 }

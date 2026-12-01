@@ -171,7 +171,11 @@ def build_evidence(record):
     }
 
 
-_ANALYSIS_TYPES = ('clustering', 'classification', 'dimensionality_reduction')
+# 迭代二的分析任务 + 迭代三的三类图任务，都走"分析结果取证"这条路径。
+# 之前只含迭代二，导致图挖掘/推荐/链接分析的结果无法追问
+# （会被当成清洗任务去取五维评分，取不到就答"无法回答"）。
+_ANALYSIS_TYPES = ('clustering', 'classification', 'dimensionality_reduction',
+                   'graph_mining', 'recommendation', 'link_analysis')
 _UID_RX = re.compile(r'(?:用户|user[_\s]*(?:id)?)[=：:\s]*(\d+)', re.I)
 _CLUSTER_RX = re.compile(r'(?:群体|簇|cluster)[\s=]*([0-9]+)', re.I)
 
@@ -196,6 +200,11 @@ _METRIC_PROSE_KEYS = ('definition', 'k_selection_rule', '_note')
 
 #: 每个群体保留几部代表作品（原数据是 5 部，回答里通常只引用前几部）
 _MAX_REP_MOVIES = 3
+
+#: 图挖掘证据里最多保留的社区数。Louvain 在全量图上会分出数百个社区，
+#: 全部塞进 prompt 既慢又容易截断；保留前 N 个（按后端已排好的规模序）
+#: 并显式给出总数，足以回答"有几个社区/最大的社区是什么"这类问题。
+_MAX_COMMUNITIES = 10
 
 
 def _slim_metrics(metrics):
@@ -236,9 +245,35 @@ def _analysis_evidence(record):
             'algorithm', 'algorithm_tool', 'algorithm_name', 'model_version',
             'result_version', 'parameters', 'information_retention',
             'resource_usage', 'clustering_comparison', 'limitations',
-            'original_dimensions', 'reduced_dimensions', 'axis_meaning')}
+            'original_dimensions', 'reduced_dimensions', 'axis_meaning',
+            # 迭代三图任务的字段（图挖掘/推荐/链接分析）
+            'graph_version', 'projection_version', 'train_only',
+            'n_communities', 'communities', 'projection_stats',
+            'algorithm_source', 'recommendations', 'scores', 'scope')}
         item['metrics'] = _slim_metrics(e.get('metrics'))
         item['cluster_summaries'] = _slim_summaries(e.get('cluster_summaries'))
+        # 图挖掘的 communities 可能多达数百个，每个还带 subgraph；
+        # 原样塞进证据会让 prompt 达到数 MB。这里只保留前若干个的摘要字段，
+        # 并显式标注总数，让模型能把"显示了多少/共有多少"说清楚。
+        comms = e.get('communities')
+        if isinstance(comms, list) and comms:
+            keep = []
+            for c in comms[:_MAX_COMMUNITIES]:
+                if not isinstance(c, dict):
+                    continue
+                keep.append({k: c.get(k) for k in (
+                    'community_id', 'size', 'summary', 'summary_basis',
+                    'representative_movies', 'structure_stats',
+                    'genre_distribution')})
+                reps = keep[-1].get('representative_movies')
+                if isinstance(reps, list) and len(reps) > _MAX_REP_MOVIES:
+                    keep[-1]['representative_movies'] = reps[:_MAX_REP_MOVIES]
+                    keep[-1]['representative_movies_total'] = len(reps)
+            item['communities'] = keep
+            item['communities_total'] = len(comms)
+            item['communities_truncated'] = max(0, len(comms) - len(keep))
+        else:
+            item.pop('communities', None)
         assigns = e.get('assignments') or []
         if wanted:
             item['assignments'] = [a for a in assigns

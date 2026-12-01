@@ -8,9 +8,9 @@
   },
   "graph": {
     "_comment": "迭代三知识图谱登记段（成员B维护本段中与图挖掘/投影相关的字段；图谱 schema 与构建由成员A负责，此处只登记版本与投影默认参数）",
-    "graph_version": "graph-v1",
-    "schema_version": "kg-schema-v1",
-    "_graph_version_note": "图谱尚未由成员A构建时，本版本号用于图投影与工具的版本锚定；投影必须声明来自同一 graph_version。图谱构建完成后若 schema 变化，需同步升版本并登记于 agent/config/versions.json",
+    "graph_version": "20261201_002",
+    "schema_version": "graph-schema-v1",
+    "_graph_version_note": "由成员A 的 graph_build.py 构建并发布（data/graphs/20261201_002/manifest.json，status=PUBLISHED，validation.passed=true，nodes/edges 齐全）。使用 002 而非 001：001 目录下只有 manifest 与 _SUCCESS，nodes.jsonl/edges.jsonl 被 .gitignore 排除后从未随仓库同步，读图会得到空图。graph_state 直接读取该 manifest，不另维护 status.json。",
     "projection": {
       "kind": "movie-co-rating",
       "default_params": {
@@ -216,7 +216,10 @@
         "algorithm_source": "Wide & Deep for Recommender Systems 课程课件，§3.1–§3.4，PDF p.2–p.4",
         "parameters": {
           "embedding_dim": 16,
-          "hidden_dims": [64, 32],
+          "hidden_dims": [
+            64,
+            32
+          ],
           "dropout": 0.1,
           "learning_rate": 0.005,
           "weight_decay": 0.0001,
@@ -227,8 +230,14 @@
           "max_evidence": 3
         },
         "allowed_parameters": {
-          "min_train_ratings": [1, 100],
-          "max_evidence": [1, 10]
+          "min_train_ratings": [
+            1,
+            100
+          ],
+          "max_evidence": [
+            1,
+            10
+          ]
         },
         "timeout_s": 1800
       },
@@ -242,7 +251,7 @@
           "embedding_dim": 32,
           "dropout": 0.1,
           "learning_rate": 0.001,
-          "l2": 0.00001,
+          "l2": 1e-05,
           "batch_size": 512,
           "epochs": 2,
           "history_size": 16,
@@ -251,8 +260,14 @@
           "max_evidence": 3
         },
         "allowed_parameters": {
-          "min_train_ratings": [1, 100],
-          "max_evidence": [1, 10]
+          "min_train_ratings": [
+            1,
+            100
+          ],
+          "max_evidence": [
+            1,
+            10
+          ]
         },
         "timeout_s": 1800
       }

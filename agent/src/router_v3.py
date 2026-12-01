@@ -160,6 +160,101 @@ def plan_graph_mining(payload, acfg, notes):
     }
 
 
+def plan_recommendation(payload, acfg, notes):
+    """推荐计划：算法解析 + 用户/数量校验（任务书 §3.3 前置检查）。
+
+    推荐作用于"某个用户"，因此 user_id 是必需的；图谱版本、工具可用性
+    与参数合法性在这里一并校验，失败在**创建任务时**就暴露，
+    不落一个注定失败的僵尸任务。
+    """
+    impl = registry.algorithm_names('recommendation', acfg)
+    if not impl:
+        raise AnalysisError(MODEL_NOT_FOUND,
+                            '推荐类别尚无已登记算法；已注册工具: %s'
+                            % (registry.implemented_tools(acfg) or '无'))
+
+    raw = payload.get('algorithm')
+    if isinstance(raw, str) and raw.strip():
+        # 登记名本身可能带下划线（wide_deep / kgat），因此先按原文精确匹配，
+        # 再退化为"忽略大小写与 -/_ 差异"的宽松匹配，避免把 wide_deep
+        # 归一成 widedeep 后反而匹配不上。
+        came = raw.strip().lower()
+        algo = None
+        if came in impl:
+            algo = came
+        else:
+            squeezed = came.replace('-', '').replace('_', '')
+            for name in impl:
+                if name.replace('-', '').replace('_', '') == squeezed:
+                    algo = name
+                    break
+        if algo is None:
+            raise AnalysisError(
+                MODEL_NOT_FOUND,
+                '算法 %r 在 recommendation 下未登记；可用: %s' % (raw, impl),
+                {'category': 'recommendation', 'registered': impl})
+        algorithms = [algo]
+    else:
+        algorithms = list(impl)
+        _note(notes, '未指定算法，按登记顺序执行 %s 做对照' % algorithms)
+
+    # user_id：推荐必须指定目标用户（社区发现作用于整图，这里不同）
+    raw_uid = payload.get('user_id')
+    if isinstance(raw_uid, bool) or raw_uid is None:
+        raise AnalysisError(INVALID_PARAMETER,
+                            'recommendation 必须提供整数 user_id，收到 %r'
+                            % (raw_uid,), {'field': 'user_id'})
+    try:
+        user_id = int(raw_uid)
+    except (TypeError, ValueError):
+        raise AnalysisError(INVALID_PARAMETER,
+                            'user_id 必须是整数，收到 %r' % (raw_uid,),
+                            {'field': 'user_id'})
+
+    top_k = payload.get('top_k', 10)
+    if isinstance(top_k, bool) or not isinstance(top_k, int):
+        raise AnalysisError(INVALID_PARAMETER, 'top_k 必须是整数')
+    if not 1 <= top_k <= 100:
+        raise AnalysisError(INVALID_PARAMETER, 'top_k 必须在 [1, 100] 范围内')
+
+    excludes = payload.get('exclude_movie_ids')
+    if excludes is None:
+        excludes = []
+    if not isinstance(excludes, list) or any(
+            isinstance(x, bool) or not isinstance(x, int) for x in excludes):
+        raise AnalysisError(INVALID_PARAMETER,
+                            'exclude_movie_ids 必须是整数数组')
+
+    params = payload.get('parameters') or {}
+    if not isinstance(params, dict):
+        raise AnalysisError(INVALID_PARAMETER, 'parameters 必须是对象')
+    pba = {a: dict(params) for a in algorithms}
+    if len(algorithms) > 1 and params:
+        from clustering.schemas import validate_parameters as _vp
+        kept_any = False
+        for a in algorithms:
+            try:
+                pba[a] = _vp(a, params, acfg['allowed_parameters'])
+                kept_any = True
+            except Exception:
+                pba[a] = {}
+        if kept_any:
+            _note(notes, '参数已按算法裁剪：%s'
+                  % {a: sorted(pba[a]) for a in algorithms})
+
+    return {
+        'task_type': 'recommendation',
+        'algorithms': algorithms,
+        'parameters_by_algorithm': pba,
+        'user_id': user_id,
+        'top_k': top_k,
+        'exclude_movie_ids': excludes,
+        'graph_version': payload.get('graph_version'),
+        'profile_version': acfg.get('profile_version'),
+        'data_version': payload.get('data_version') or acfg['input']['data_version'],
+    }
+
+
 def plan_not_implemented(category, acfg, notes):
     """推荐 / 链接分析 / 图谱构建：工具尚未交付时的诚实响应。"""
     impl = registry.algorithm_names(category, acfg)
@@ -239,9 +334,30 @@ def route(url_category, payload):
             '数据版本 %r 与登记值 %r 不一致' % (dv, acfg['input']['data_version']),
             {'registered': acfg['input']['data_version']})
 
+    # ---- 1b) 图谱版本校验（对迭代三三类任务统一生效）----
+    # 之前这段只写在 plan_graph_mining 里，导致推荐/链接分析传入任意
+    # graph_version 都能通过创建。迭代三的共同前提是"三类任务必须使用
+    # 同一图谱版本"，因此校验必须放在分派之前，而不是某个类别的分支内。
+    if category in ANALYSIS_CATEGORIES_V3:
+        registered_gv = (acfg.get('graph') or {}).get('graph_version')
+        req_gv = payload.get('graph_version')
+        if req_gv is not None:
+            if not isinstance(req_gv, str) or not req_gv.strip():
+                raise AnalysisError(
+                    INVALID_PARAMETER,
+                    'graph_version 必须是非空字符串，收到 %r' % (req_gv,))
+            if registered_gv and req_gv.strip() != registered_gv:
+                raise AnalysisError(
+                    VERSION_MISMATCH,
+                    '图谱版本 %r 与登记值 %r 不一致；迭代三三类任务必须'
+                    '使用同一图谱版本' % (req_gv.strip(), registered_gv),
+                    {'requested': req_gv.strip(), 'registered': registered_gv})
+
     # ---- 2) 分派 ----
     if category == 'graph_mining':
         plan = plan_graph_mining(payload, acfg, notes)
+    elif category == 'recommendation':
+        plan = plan_recommendation(payload, acfg, notes)
     else:
         plan = plan_not_implemented(category, acfg, notes)
 
