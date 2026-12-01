@@ -143,6 +143,7 @@
 
     // 主题 / 侧栏 / 新建任务
     $('#themeToggle').addEventListener('click', toggleTheme);
+    initComposerToggle();
     $('#paramReset').addEventListener('click', () => {
       const algo = ($('#analysisAlgorithm') || {}).value || '';
       delete paramValues[algo];              // 清空用户改动，回到后端默认值
@@ -168,6 +169,43 @@
     if (shellEl) shellEl.classList.add('with-files');
     initFilePanel();
   });
+
+  // ---------- 输入区折叠 ----------
+  //
+  // 只收起"选项面板"（任务类型/字段/参数/解析提示），输入框本身
+  // 始终可见 —— 收起后仍能直接打字发送，符合"减少干扰但不减功能"。
+  // 状态记在 localStorage，刷新后保持用户的偏好。
+  const COMPOSER_KEY = 'ml-composer-collapsed';
+
+  function initComposerToggle() {
+    const btn = $('#composerToggle');
+    if (!btn) return;
+    let collapsed = false;
+    try { collapsed = localStorage.getItem(COMPOSER_KEY) === '1'; } catch (_) {}
+    applyComposerCollapsed(collapsed);
+    btn.addEventListener('click', () => {
+      const now = !$('.composer').classList.contains('collapsed');
+      applyComposerCollapsed(now);
+      try { localStorage.setItem(COMPOSER_KEY, now ? '1' : '0'); } catch (_) {}
+      // 收起后把焦点还给输入框，省一次点击
+      if (now) $('#prompt').focus();
+    });
+  }
+
+  function applyComposerCollapsed(collapsed) {
+    const box = $('.composer');
+    const btn = $('#composerToggle');
+    if (box) box.classList.toggle('collapsed', !!collapsed);
+    if (btn) {
+      btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      btn.title = collapsed ? '展开选项面板' : '收起选项面板';
+      btn.setAttribute('aria-label', btn.title);
+      const up = btn.querySelector('.icon-collapse');
+      const down = btn.querySelector('.icon-expand');
+      if (up) up.classList.toggle('hidden', !!collapsed);
+      if (down) down.classList.toggle('hidden', !collapsed);
+    }
+  }
 
   // ---------- 主题 ----------
   function initTheme() {

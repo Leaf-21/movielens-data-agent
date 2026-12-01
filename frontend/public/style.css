@@ -1006,6 +1006,40 @@ details.unresolved summary { cursor: pointer; color: var(--warn); font-size: 12.
   box-shadow: var(--shadow), 0 0 0 3px var(--ring);
 }
 
+/* 折叠开关：贴在输入框左侧，收起时箭头朝下 */
+.composer-toggle {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 30px;
+  margin-bottom: 4px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background .13s var(--ease), color .13s var(--ease), transform .2s var(--ease);
+}
+.composer-toggle:hover {
+  background: var(--panel-2);
+  color: var(--text);
+}
+.composer-toggle:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--ring);
+}
+/* 收起态：容器加 .collapsed，字段与提示整体隐藏 */
+.composer.collapsed .composer-fields,
+.composer.collapsed #understandingBox {
+  display: none;
+}
+.composer.collapsed .composer-toggle {
+  color: var(--accent);
+}
+
 .composer-fields {
   display: flex;
   gap: 8px;
