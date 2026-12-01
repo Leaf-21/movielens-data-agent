@@ -45,7 +45,15 @@
     </nav>
 
     <div class="sidebar-section sidebar-grow">
-      <div class="sidebar-label">快捷示例</div>
+      <div class="sidebar-label-row">
+        <span class="sidebar-label">任务</span>
+        <span class="task-count" id="taskCount" title="进行中 / 全部">0</span>
+      </div>
+      <div id="taskList" class="task-list"></div>
+      <div id="taskEmpty" class="task-empty">
+        还没有任务。在下方输入需求即可开始，<br>可以连续提交多个任务并行运行。
+      </div>
+      <div class="sidebar-label" style="margin-top:10px">快捷示例</div>
       <div class="examples examples-side">
         <a data-fill="请使用默认规则清洗 MovieLens 1M，评估清洗前后的五个数据质量维度。">完整清洗 + 评估</a>
         <a data-fill="只评估原始 MovieLens 1M 的五维数据质量，不要清洗。">只评估不清洗</a>

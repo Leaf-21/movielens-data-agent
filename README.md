@@ -239,6 +239,22 @@ python3 frontend/src/serve.py --port 8000 --agent-url http://127.0.0.1:8090 &
 
 WSL 一键脚本（成员C提供）：`scripts_setup/install_hadoop.sh` → `sync_to_wsl.sh` → `start_all_wsl.sh`，停止用 `stop_all_wsl.sh`；注意脚本内路径按执行机环境可能需微调。演示口令与预期输出口径见 `docs/迭代一/交付文档/演示脚本.md`。
 
+### 多任务并行
+
+页面左下角是**任务列表**，可以连续提交多个任务、各自独立运行，点击任一任务即可切换查看其结果。
+
+后端按「是否需要独占工作目录」分两条通道（详见 `agent/src/scheduler.py` 头部说明）：
+
+| 通道 | 任务类型 | 执行方式 | 原因 |
+|---|---|---|---|
+| 串行 | `cleaning` 清洗类 | 单线程 FIFO，严格排队 | 清洗产物写入**全局共享**的 `work_dir/clean` 与 `CLEAN_DATA_DIR`，并行会互相覆盖 |
+| 并发 | 聚类 / 分类 / 降维 / 图挖掘 | 线程池，默认 4 并发 | 每个任务的工作目录按 `task_id` 隔离，工具在 `python3 -I` 子进程内各自读写自己的文件 |
+
+并发度可在构造调度器时调整（`max_workers`），当前状态见 `GET /health` 的 `scheduler.max_workers` 与 `scheduler.running`。
+
+> **实测**（同一秒创建三个任务）：PCA 28s、聚类 79s、t-SNE 495s，三条同时推进且结果互不污染。
+> 注意 t-SNE 比 PCA 慢一个数量级，这是算法本身的开销差异，不是并发问题。
+
 ### 大模型增强层（可选，多服务商）
 
 **语言理解与表达一律由大模型承担**（2026-10-21 团队决定，原关键词模板已移除）：

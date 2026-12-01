@@ -409,7 +409,13 @@ class Handler(BaseHTTPRequestHandler):
             'llm': explainer.llm.diagnose(),
             'analysis': analysis,
             'scheduler': {'queue_size': G['scheduler'].q.qsize(),
-                          'pending': G['store'].pending_ids()},
+                          'pending': G['store'].pending_ids(),
+                          # 并发观测：分析任务走线程池可并行，
+                          # 清洗任务受全局工作目录限制仍串行。
+                          'max_workers': getattr(G['scheduler'], 'max_workers', 1),
+                          'running': (G['scheduler'].running_ids()
+                                      if hasattr(G['scheduler'], 'running_ids')
+                                      else [])},
         })
 
     def log_message(self, fmt, *args):
