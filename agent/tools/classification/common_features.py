@@ -29,7 +29,7 @@ import os
 
 import numpy as np
 
-from common import split as split_mod
+from data_common import split as split_mod
 from . import schemas
 
 FEATURE_VERSION = schemas.FEATURE_VERSION

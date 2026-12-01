@@ -10,7 +10,7 @@ import unittest
 
 import _paths  # noqa: F401  把 agent/src 与 agent/tools 加入 sys.path
 
-from common import split
+from data_common import split
 
 
 class TestSplitBoundary(unittest.TestCase):

@@ -57,7 +57,7 @@ RUNTIME_ANALYSIS_DIR = os.path.join(config.AGENT_DIR, 'runtime', 'analysis')
 #   各工具自己显式入径（文件头注释），这里保持原有隔离语义不变。
 #   其它目录可用 ML_TOOL_EXTRA_PATH（os.pathsep 分隔）追加。
 # 缺陷二（快照路径不一致）：聚类工具读 analysis.json 的 input.clean_dir
-#   （= hadoop/output/clean），而分类/降维走 agent/tools/common/split.py 的
+#   （= hadoop/output/clean），而分类/降维走 agent/tools/data_common/split.py 的
 #   clean_dir()，默认是 data/<清洗版本>/。两处默认值不同，"三类任务读同一份
 #   清洗快照"这条口径在默认配置下并不成立，分类/降维直接 DATA_UNAVAILABLE。
 #   处置：子进程环境里以 analysis.json 的登记值为准注入 ML_CLEAN_DIR

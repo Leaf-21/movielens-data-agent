@@ -82,7 +82,7 @@ python3 hadoop/src/driver.py --mode hadoop --stage all \
 mkdir -p data/movielens-1m-v2-clean-v1
 cp hadoop/output/clean/*.dat data/movielens-1m-v2-clean-v1/
 sha256sum data/movielens-1m-v2-clean-v1/*.dat   # 应与本文件 clean 小节一致
-python3 agent/tools/common/split.py --out reports/experiments/split-v1.json
+python3 agent/tools/data_common/split.py --out reports/experiments/split-v1.json
 ```
 
 ## 注意

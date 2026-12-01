@@ -30,7 +30,7 @@ import sys
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _TOOLS_DIR = os.path.dirname(_HERE)                      # agent/tools
 _SRC_DIR = os.path.join(os.path.dirname(_TOOLS_DIR), 'src')  # agent/src
-# _HERE 必须优先：agent/tools/common 是数据包，不提供聚类侧 AnalysisError。
+# _HERE 必须优先：agent/tools/data_common 是数据包，不提供聚类侧 AnalysisError。
 for _p in (_TOOLS_DIR, _SRC_DIR, _HERE):
     if _p in sys.path:
         sys.path.remove(_p)

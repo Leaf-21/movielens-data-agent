@@ -22,8 +22,8 @@
 
 用法::
 
-    python3 agent/tools/common/split.py                    # 打印摘要
-    python3 agent/tools/common/split.py --out reports/experiments/split-v1.json
+    python3 agent/tools/data_common/split.py                    # 打印摘要
+    python3 agent/tools/data_common/split.py --out reports/experiments/split-v1.json
 """
 
 import argparse

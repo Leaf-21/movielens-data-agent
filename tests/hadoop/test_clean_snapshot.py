@@ -16,7 +16,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _REPO_DIR = os.path.dirname(os.path.dirname(_HERE))
 sys.path.insert(0, os.path.join(_REPO_DIR, 'agent', 'tools'))
 
-from common import split  # noqa: E402
+from data_common import split  # noqa: E402
 
 
 def _snapshot_ready():
