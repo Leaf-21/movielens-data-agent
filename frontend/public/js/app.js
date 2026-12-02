@@ -140,6 +140,23 @@
     recommendation: '<path d="m12 3 2.6 5.6 6.1.8-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.2 6.1-.8z"/>'
   };
 
+  // 前端异常兜底：把错误直接写到图谱状态卡里，避免"卡片空白且无提示"
+  window.addEventListener('error', function (e) {
+    var box = document.getElementById('graphStatusBox');
+    if (box) {
+      box.innerHTML = '<div style="color:#a12626;font-size:12.5px;line-height:1.6">'
+        + '前端脚本报错：' + String((e && e.message) || e) + '<br>'
+        + '（文件：' + String((e && e.filename) || '?') + ' 行 ' + String((e && e.lineno) || '?') + '）</div>';
+    }
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    var box = document.getElementById('graphStatusBox');
+    if (box && /正在读取图谱状态/.test(box.innerHTML || '')) {
+      box.innerHTML = '<div style="color:#a12626;font-size:12.5px">请求图谱状态失败：'
+        + String((e && e.reason && (e.reason.message || e.reason)) || '未知错误') + '</div>';
+    }
+  });
+
   // ---------- 初始化 ----------
   document.addEventListener('DOMContentLoaded', () => {
     initTheme();
