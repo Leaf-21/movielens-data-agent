@@ -126,7 +126,7 @@
     dimensionality_reduction: '把 27 维画像压到二维并画出散点图',
     link_analysis: '在图谱投影上比较 PageRank 与带重启随机游走的节点排序与分数',
     graph_mining: '把图谱投影划分成社区，比较 Louvain 与 LPA 的模块度与退化情况',
-    recommendation: '按训练期行为推荐电影，并给出图谱证据（当前模型产物未接入）'
+    recommendation: '按训练期行为推荐电影，并给出图谱证据（需要已训练的模型检查点）'
   };
 
   // 类目图标（内联 SVG，避免任何外部依赖）
@@ -445,7 +445,7 @@
   const GRAPH_TASK_TYPES = [
     ['link_analysis', '链接分析（图谱）'],
     ['graph_mining', '图挖掘（图谱）'],
-    ['recommendation', '推荐（图谱 · 未接入）']
+    ['recommendation', '推荐（图谱 · 需模型检查点）']
   ];
 
   function syncGraphReadiness() {
@@ -740,7 +740,7 @@
         // 推荐工具已登记算法，但本机缺 torch 与 .pt 产物，执行器接入前不建任务：
         // 直接给出可读原因，避免"跑两分钟再失败"。
         throw { code: 'ALGORITHM_NOT_READY',
-                message: '推荐链路尚未接入：需要 PyTorch 与 wide_deep.pt / kgat.pt（成员A 交付）。'
+                message: '推荐链路已接通（成员A），但当前环境缺运行条件：①未安装 PyTorch；②agent/artifacts/recommendation/ 下没有 wide_deep.pt 与 kgat.pt，需先运行 agent/tools/recommendation/train_recommenders.py 训练。补齐后即可提交。'
                        + '本轮不生成任何推荐结果，也不会创建注定失败的任务。',
                 stage: 'PARSE_REQUEST' };
       } else {
