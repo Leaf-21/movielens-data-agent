@@ -107,9 +107,12 @@ def run_node_frontend():
         排名/指标/算法对照/图谱状态渲染测试（成员C）
       · test_graph_mining_render.mjs —— 迭代三图挖掘：真实任务结果驱动的
         社区表/代表电影/模块度语义/单社区退化/算法对照渲染测试（成员C）
+      · test_recommendation_render.mjs —— 迭代三推荐：真实任务结果驱动的
+        推荐表/证据/分数语义/算法对照渲染测试（成员C）
     """
     scripts = ['test_render.mjs', 'test_render_contract.mjs',
-               'test_link_render.mjs', 'test_app_wiring.mjs', 'test_graph_mining_render.mjs']
+               'test_link_render.mjs', 'test_app_wiring.mjs',
+               'test_graph_mining_render.mjs', 'test_recommendation_render.mjs']
     total = failed = 0
     outputs = []
     found = False

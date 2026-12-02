@@ -1,0 +1,1547 @@
+{
+  "task_id": "task_20261202_0017",
+  "task_type": "recommendation",
+  "status": "SUCCESS",
+  "analysis_version": "iter2-analysis-v1",
+  "data_version": "movielens-1m-v2-clean-v1",
+  "profile_version": "profile-v1",
+  "graph_version": "20261201_002",
+  "projection_version": null,
+  "target": null,
+  "T1": "2000-11-22",
+  "T2": "2000-12-10",
+  "T1_epoch": 974862386,
+  "T2_epoch": 976422054,
+  "requested_user_ids": [],
+  "results": [
+    {
+      "task_id": null,
+      "status": "SUCCESS",
+      "task_type": "recommendation",
+      "algorithm": "kgat",
+      "algorithm_tool": "recommendation_kgat",
+      "algorithm_version": "1.0.0",
+      "model_version": "rm-617c406c0a",
+      "result_version": "rres-2686fb913a5e",
+      "parameters": {
+        "embedding_dim": 32,
+        "dropout": 0.1,
+        "learning_rate": 0.001,
+        "l2": 1e-05,
+        "batch_size": 512,
+        "epochs": 5,
+        "history_size": 16,
+        "negative_sampling": "fixed",
+        "negative_ratio": 1,
+        "seed": 42,
+        "min_train_ratings": 10,
+        "max_evidence": 3
+      },
+      "graph_version": "20261201_002",
+      "projection_version": null,
+      "data_version": "movielens-1m-v2-clean-v1",
+      "profile_version": "profile-v1",
+      "T1": "2000-11-22",
+      "T2": "2000-12-10",
+      "T1_epoch": 974862386,
+      "T2_epoch": 976422054,
+      "train_only": true,
+      "code_version": null,
+      "created_at": "2026-12-02T05:32:13Z",
+      "limitations": [
+        "score 是模型原始 logit 并用于排序；score_probability 是 sigmoid 变换，受负采样比例影响且未经概率校准，不代表用户真实点击概率。",
+        "跨算法 raw logit 尺度不可直接比较。",
+        "人口学属性未经独立核验，仅用于模型特征，不代表真实人口统计事实。",
+        "user_group 未独立登记，使用迭代二 K-Means 指派: kmeans_fallback(res-4492caf82d7e)"
+      ],
+      "result": {
+        "user_id": "1208",
+        "user_group": "g3",
+        "recommendations": [
+          {
+            "rank": 1,
+            "movie_id": "932",
+            "title": "Affair to Remember, An (1957)",
+            "score": 15.858203887939453,
+            "score_probability": 0.999999870321045,
+            "algorithm": "kgat",
+            "algorithm_version": "1.0.0",
+            "parameters": {
+              "embedding_dim": 32,
+              "dropout": 0.1,
+              "learning_rate": 0.001,
+              "l2": 1e-05,
+              "batch_size": 512,
+              "epochs": 5,
+              "history_size": 16,
+              "negative_sampling": "fixed",
+              "negative_ratio": 1,
+              "seed": 42,
+              "min_train_ratings": 10,
+              "max_evidence": 3
+            },
+            "graph_version": "20261201_002",
+            "evidence": [
+              {
+                "evidence_type": "kg_two_hop_path",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:2291",
+                "source_record": "ratings.dat:43946",
+                "path": [
+                  "User:1208",
+                  "RATED",
+                  "Movie:2291",
+                  "HAS_GENRE",
+                  "Genre:Romance",
+                  "HAS_GENRE",
+                  "Movie:932"
+                ],
+                "weight": 4
+              }
+            ]
+          },
+          {
+            "rank": 2,
+            "movie_id": "1097",
+            "title": "E.T. the Extra-Terrestrial (1982)",
+            "score": 15.30434799194336,
+            "score_probability": 0.9999997743652326,
+            "algorithm": "kgat",
+            "algorithm_version": "1.0.0",
+            "parameters": {
+              "embedding_dim": 32,
+              "dropout": 0.1,
+              "learning_rate": 0.001,
+              "l2": 1e-05,
+              "batch_size": 512,
+              "epochs": 5,
+              "history_size": 16,
+              "negative_sampling": "fixed",
+              "negative_ratio": 1,
+              "seed": 42,
+              "min_train_ratings": 10,
+              "max_evidence": 3
+            },
+            "graph_version": "20261201_002",
+            "evidence": [
+              {
+                "evidence_type": "kg_two_hop_path",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1673",
+                "source_record": "ratings.dat:43941",
+                "path": [
+                  "User:1208",
+                  "RATED",
+                  "Movie:1673",
+                  "HAS_GENRE",
+                  "Genre:Drama",
+                  "HAS_GENRE",
+                  "Movie:1097"
+                ],
+                "weight": 5
+              },
+              {
+                "evidence_type": "kg_two_hop_path",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1699",
+                "source_record": "ratings.dat:43942",
+                "path": [
+                  "User:1208",
+                  "RATED",
+                  "Movie:1699",
+                  "HAS_GENRE",
+                  "Genre:Drama",
+                  "HAS_GENRE",
+                  "Movie:1097"
+                ],
+                "weight": 4
+              },
+              {
+                "evidence_type": "kg_two_hop_path",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1965",
+                "source_record": "ratings.dat:43944",
+                "path": [
+                  "User:1208",
+                  "RATED",
+                  "Movie:1965",
+                  "HAS_GENRE",
+                  "Genre:Sci-Fi",
+                  "HAS_GENRE",
+                  "Movie:1097"
+                ],
+                "weight": 5
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "movie_id": "2434",
+            "title": "Down in the Delta (1998)",
+            "score": 15.051484107971191,
+            "score_probability": 0.9999997094483264,
+            "algorithm": "kgat",
+            "algorithm_version": "1.0.0",
+            "parameters": {
+              "embedding_dim": 32,
+              "dropout": 0.1,
+              "learning_rate": 0.001,
+              "l2": 1e-05,
+              "batch_size": 512,
+              "epochs": 5,
+              "history_size": 16,
+              "negative_sampling": "fixed",
+              "negative_ratio": 1,
+              "seed": 42,
+              "min_train_ratings": 10,
+              "max_evidence": 3
+            },
+            "graph_version": "20261201_002",
+            "evidence": [
+              {
+                "evidence_type": "kg_two_hop_path",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1673",
+                "source_record": "ratings.dat:43941",
+                "path": [
+                  "User:1208",
+                  "RATED",
+                  "Movie:1673",
+                  "HAS_GENRE",
+                  "Genre:Drama",
+                  "HAS_GENRE",
+                  "Movie:2434"
+                ],
+                "weight": 5
+              },
+              {
+                "evidence_type": "kg_two_hop_path",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1699",
+                "source_record": "ratings.dat:43942",
+                "path": [
+                  "User:1208",
+                  "RATED",
+                  "Movie:1699",
+                  "HAS_GENRE",
+                  "Genre:Drama",
+                  "HAS_GENRE",
+                  "Movie:2434"
+                ],
+                "weight": 4
+              },
+              {
+                "evidence_type": "kg_two_hop_path",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:2291",
+                "source_record": "ratings.dat:43946",
+                "path": [
+                  "User:1208",
+                  "RATED",
+                  "Movie:2291",
+                  "HAS_GENRE",
+                  "Genre:Drama",
+                  "HAS_GENRE",
+                  "Movie:2434"
+                ],
+                "weight": 4
+              }
+            ]
+          },
+          {
+            "rank": 4,
+            "movie_id": "1228",
+            "title": "Raging Bull (1980)",
+            "score": 14.860203742980957,
+            "score_probability": 0.9999996482003836,
+            "algorithm": "kgat",
+            "algorithm_version": "1.0.0",
+            "parameters": {
+              "embedding_dim": 32,
+              "dropout": 0.1,
+              "learning_rate": 0.001,
+              "l2": 1e-05,
+              "batch_size": 512,
+              "epochs": 5,
+              "history_size": 16,
+              "negative_sampling": "fixed",
+              "negative_ratio": 1,
+              "seed": 42,
+              "min_train_ratings": 10,
+              "max_evidence": 3
+            },
+            "graph_version": "20261201_002",
+            "evidence": [
+              {
+                "evidence_type": "kg_two_hop_path",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1673",
+                "source_record": "ratings.dat:43941",
+                "path": [
+                  "User:1208",
+                  "RATED",
+                  "Movie:1673",
+                  "HAS_GENRE",
+                  "Genre:Drama",
+                  "HAS_GENRE",
+                  "Movie:1228"
+                ],
+                "weight": 5
+              },
+              {
+                "evidence_type": "kg_two_hop_path",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1699",
+                "source_record": "ratings.dat:43942",
+                "path": [
+                  "User:1208",
+                  "RATED",
+                  "Movie:1699",
+                  "HAS_GENRE",
+                  "Genre:Drama",
+                  "HAS_GENRE",
+                  "Movie:1228"
+                ],
+                "weight": 4
+              },
+              {
+                "evidence_type": "kg_two_hop_path",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:2291",
+                "source_record": "ratings.dat:43946",
+                "path": [
+                  "User:1208",
+                  "RATED",
+                  "Movie:2291",
+                  "HAS_GENRE",
+                  "Genre:Drama",
+                  "HAS_GENRE",
+                  "Movie:1228"
+                ],
+                "weight": 4
+              }
+            ]
+          },
+          {
+            "rank": 5,
+            "movie_id": "1913",
+            "title": "Picnic at Hanging Rock (1975)",
+            "score": 14.750070571899414,
+            "score_probability": 0.9999996072415184,
+            "algorithm": "kgat",
+            "algorithm_version": "1.0.0",
+            "parameters": {
+              "embedding_dim": 32,
+              "dropout": 0.1,
+              "learning_rate": 0.001,
+              "l2": 1e-05,
+              "batch_size": 512,
+              "epochs": 5,
+              "history_size": 16,
+              "negative_sampling": "fixed",
+              "negative_ratio": 1,
+              "seed": 42,
+              "min_train_ratings": 10,
+              "max_evidence": 3
+            },
+            "graph_version": "20261201_002",
+            "evidence": [
+              {
+                "evidence_type": "kg_two_hop_path",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1269",
+                "source_record": "ratings.dat:43939",
+                "path": [
+                  "User:1208",
+                  "RATED",
+                  "Movie:1269",
+                  "HAS_GENRE",
+                  "Genre:Mystery",
+                  "HAS_GENRE",
+                  "Movie:1913"
+                ],
+                "weight": 4
+              },
+              {
+                "evidence_type": "kg_two_hop_path",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1284",
+                "source_record": "ratings.dat:43940",
+                "path": [
+                  "User:1208",
+                  "RATED",
+                  "Movie:1284",
+                  "HAS_GENRE",
+                  "Genre:Mystery",
+                  "HAS_GENRE",
+                  "Movie:1913"
+                ],
+                "weight": 4
+              },
+              {
+                "evidence_type": "kg_two_hop_path",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1673",
+                "source_record": "ratings.dat:43941",
+                "path": [
+                  "User:1208",
+                  "RATED",
+                  "Movie:1673",
+                  "HAS_GENRE",
+                  "Genre:Drama",
+                  "HAS_GENRE",
+                  "Movie:1913"
+                ],
+                "weight": 5
+              }
+            ]
+          },
+          {
+            "rank": 6,
+            "movie_id": "978",
+            "title": "Blue Angel, The (Blaue Engel, Der) (1930)",
+            "score": 14.266881942749023,
+            "score_probability": 0.999999363246088,
+            "algorithm": "kgat",
+            "algorithm_version": "1.0.0",
+            "parameters": {
+              "embedding_dim": 32,
+              "dropout": 0.1,
+              "learning_rate": 0.001,
+              "l2": 1e-05,
+              "batch_size": 512,
+              "epochs": 5,
+              "history_size": 16,
+              "negative_sampling": "fixed",
+              "negative_ratio": 1,
+              "seed": 42,
+              "min_train_ratings": 10,
+              "max_evidence": 3
+            },
+            "graph_version": "20261201_002",
+            "evidence": [
+              {
+                "evidence_type": "kg_two_hop_path",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1673",
+                "source_record": "ratings.dat:43941",
+                "path": [
+                  "User:1208",
+                  "RATED",
+                  "Movie:1673",
+                  "HAS_GENRE",
+                  "Genre:Drama",
+                  "HAS_GENRE",
+                  "Movie:978"
+                ],
+                "weight": 5
+              },
+              {
+                "evidence_type": "kg_two_hop_path",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1699",
+                "source_record": "ratings.dat:43942",
+                "path": [
+                  "User:1208",
+                  "RATED",
+                  "Movie:1699",
+                  "HAS_GENRE",
+                  "Genre:Drama",
+                  "HAS_GENRE",
+                  "Movie:978"
+                ],
+                "weight": 4
+              },
+              {
+                "evidence_type": "kg_two_hop_path",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:2291",
+                "source_record": "ratings.dat:43946",
+                "path": [
+                  "User:1208",
+                  "RATED",
+                  "Movie:2291",
+                  "HAS_GENRE",
+                  "Genre:Drama",
+                  "HAS_GENRE",
+                  "Movie:978"
+                ],
+                "weight": 4
+              }
+            ]
+          },
+          {
+            "rank": 7,
+            "movie_id": "3163",
+            "title": "Topsy-Turvy (1999)",
+            "score": 14.049903869628906,
+            "score_probability": 0.9999992089500005,
+            "algorithm": "kgat",
+            "algorithm_version": "1.0.0",
+            "parameters": {
+              "embedding_dim": 32,
+              "dropout": 0.1,
+              "learning_rate": 0.001,
+              "l2": 1e-05,
+              "batch_size": 512,
+              "epochs": 5,
+              "history_size": 16,
+              "negative_sampling": "fixed",
+              "negative_ratio": 1,
+              "seed": 42,
+              "min_train_ratings": 10,
+              "max_evidence": 3
+            },
+            "graph_version": "20261201_002",
+            "evidence": [
+              {
+                "evidence_type": "kg_two_hop_path",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1673",
+                "source_record": "ratings.dat:43941",
+                "path": [
+                  "User:1208",
+                  "RATED",
+                  "Movie:1673",
+                  "HAS_GENRE",
+                  "Genre:Drama",
+                  "HAS_GENRE",
+                  "Movie:3163"
+                ],
+                "weight": 5
+              },
+              {
+                "evidence_type": "kg_two_hop_path",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1699",
+                "source_record": "ratings.dat:43942",
+                "path": [
+                  "User:1208",
+                  "RATED",
+                  "Movie:1699",
+                  "HAS_GENRE",
+                  "Genre:Drama",
+                  "HAS_GENRE",
+                  "Movie:3163"
+                ],
+                "weight": 4
+              },
+              {
+                "evidence_type": "kg_two_hop_path",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:2291",
+                "source_record": "ratings.dat:43946",
+                "path": [
+                  "User:1208",
+                  "RATED",
+                  "Movie:2291",
+                  "HAS_GENRE",
+                  "Genre:Drama",
+                  "HAS_GENRE",
+                  "Movie:3163"
+                ],
+                "weight": 4
+              }
+            ]
+          },
+          {
+            "rank": 8,
+            "movie_id": "2521",
+            "title": "Airport 1975 (1974)",
+            "score": 14.033868789672852,
+            "score_probability": 0.9999991961632162,
+            "algorithm": "kgat",
+            "algorithm_version": "1.0.0",
+            "parameters": {
+              "embedding_dim": 32,
+              "dropout": 0.1,
+              "learning_rate": 0.001,
+              "l2": 1e-05,
+              "batch_size": 512,
+              "epochs": 5,
+              "history_size": 16,
+              "negative_sampling": "fixed",
+              "negative_ratio": 1,
+              "seed": 42,
+              "min_train_ratings": 10,
+              "max_evidence": 3
+            },
+            "graph_version": "20261201_002",
+            "evidence": [
+              {
+                "evidence_type": "kg_two_hop_path",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1673",
+                "source_record": "ratings.dat:43941",
+                "path": [
+                  "User:1208",
+                  "RATED",
+                  "Movie:1673",
+                  "HAS_GENRE",
+                  "Genre:Drama",
+                  "HAS_GENRE",
+                  "Movie:2521"
+                ],
+                "weight": 5
+              },
+              {
+                "evidence_type": "kg_two_hop_path",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1699",
+                "source_record": "ratings.dat:43942",
+                "path": [
+                  "User:1208",
+                  "RATED",
+                  "Movie:1699",
+                  "HAS_GENRE",
+                  "Genre:Drama",
+                  "HAS_GENRE",
+                  "Movie:2521"
+                ],
+                "weight": 4
+              },
+              {
+                "evidence_type": "kg_two_hop_path",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:2291",
+                "source_record": "ratings.dat:43946",
+                "path": [
+                  "User:1208",
+                  "RATED",
+                  "Movie:2291",
+                  "HAS_GENRE",
+                  "Genre:Drama",
+                  "HAS_GENRE",
+                  "Movie:2521"
+                ],
+                "weight": 4
+              }
+            ]
+          },
+          {
+            "rank": 9,
+            "movie_id": "213",
+            "title": "Burnt By the Sun (Utomlyonnye solntsem) (1994)",
+            "score": 14.00739860534668,
+            "score_probability": 0.9999991746014123,
+            "algorithm": "kgat",
+            "algorithm_version": "1.0.0",
+            "parameters": {
+              "embedding_dim": 32,
+              "dropout": 0.1,
+              "learning_rate": 0.001,
+              "l2": 1e-05,
+              "batch_size": 512,
+              "epochs": 5,
+              "history_size": 16,
+              "negative_sampling": "fixed",
+              "negative_ratio": 1,
+              "seed": 42,
+              "min_train_ratings": 10,
+              "max_evidence": 3
+            },
+            "graph_version": "20261201_002",
+            "evidence": [
+              {
+                "evidence_type": "kg_two_hop_path",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1673",
+                "source_record": "ratings.dat:43941",
+                "path": [
+                  "User:1208",
+                  "RATED",
+                  "Movie:1673",
+                  "HAS_GENRE",
+                  "Genre:Drama",
+                  "HAS_GENRE",
+                  "Movie:213"
+                ],
+                "weight": 5
+              },
+              {
+                "evidence_type": "kg_two_hop_path",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1699",
+                "source_record": "ratings.dat:43942",
+                "path": [
+                  "User:1208",
+                  "RATED",
+                  "Movie:1699",
+                  "HAS_GENRE",
+                  "Genre:Drama",
+                  "HAS_GENRE",
+                  "Movie:213"
+                ],
+                "weight": 4
+              },
+              {
+                "evidence_type": "kg_two_hop_path",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:2291",
+                "source_record": "ratings.dat:43946",
+                "path": [
+                  "User:1208",
+                  "RATED",
+                  "Movie:2291",
+                  "HAS_GENRE",
+                  "Genre:Drama",
+                  "HAS_GENRE",
+                  "Movie:213"
+                ],
+                "weight": 4
+              }
+            ]
+          },
+          {
+            "rank": 10,
+            "movie_id": "3069",
+            "title": "Effect of Gamma Rays on Man-in-the-Moon Marigolds, The (1972)",
+            "score": 13.823387145996094,
+            "score_probability": 0.9999990078466334,
+            "algorithm": "kgat",
+            "algorithm_version": "1.0.0",
+            "parameters": {
+              "embedding_dim": 32,
+              "dropout": 0.1,
+              "learning_rate": 0.001,
+              "l2": 1e-05,
+              "batch_size": 512,
+              "epochs": 5,
+              "history_size": 16,
+              "negative_sampling": "fixed",
+              "negative_ratio": 1,
+              "seed": 42,
+              "min_train_ratings": 10,
+              "max_evidence": 3
+            },
+            "graph_version": "20261201_002",
+            "evidence": [
+              {
+                "evidence_type": "kg_two_hop_path",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1673",
+                "source_record": "ratings.dat:43941",
+                "path": [
+                  "User:1208",
+                  "RATED",
+                  "Movie:1673",
+                  "HAS_GENRE",
+                  "Genre:Drama",
+                  "HAS_GENRE",
+                  "Movie:3069"
+                ],
+                "weight": 5
+              },
+              {
+                "evidence_type": "kg_two_hop_path",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1699",
+                "source_record": "ratings.dat:43942",
+                "path": [
+                  "User:1208",
+                  "RATED",
+                  "Movie:1699",
+                  "HAS_GENRE",
+                  "Genre:Drama",
+                  "HAS_GENRE",
+                  "Movie:3069"
+                ],
+                "weight": 4
+              },
+              {
+                "evidence_type": "kg_two_hop_path",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:2291",
+                "source_record": "ratings.dat:43946",
+                "path": [
+                  "User:1208",
+                  "RATED",
+                  "Movie:2291",
+                  "HAS_GENRE",
+                  "Genre:Drama",
+                  "HAS_GENRE",
+                  "Movie:3069"
+                ],
+                "weight": 4
+              }
+            ]
+          }
+        ],
+        "score_semantics": {
+          "score": "raw model logit; used for ranking within this algorithm",
+          "score_probability": "sigmoid(score), uncalibrated"
+        },
+        "limitations": [
+          "score 是模型原始 logit 并用于排序；score_probability 是 sigmoid 变换，受负采样比例影响且未经概率校准，不代表用户真实点击概率。",
+          "跨算法 raw logit 尺度不可直接比较。",
+          "人口学属性未经独立核验，仅用于模型特征，不代表真实人口统计事实。",
+          "user_group 未独立登记，使用迭代二 K-Means 指派: kmeans_fallback(res-4492caf82d7e)"
+        ]
+      },
+      "error": null,
+      "_execution": {
+        "mode": "subprocess",
+        "attempt": 1,
+        "wall_ms": 12635
+      }
+    },
+    {
+      "task_id": null,
+      "status": "SUCCESS",
+      "task_type": "recommendation",
+      "algorithm": "wide_deep",
+      "algorithm_tool": "recommendation_wide_deep",
+      "algorithm_version": "1.0.0",
+      "model_version": "rm-5dc399f383",
+      "result_version": "rres-b943543a3408",
+      "parameters": {
+        "embedding_dim": 16,
+        "hidden_dims": [
+          64,
+          32
+        ],
+        "dropout": 0.1,
+        "learning_rate": 0.005,
+        "weight_decay": 0.0001,
+        "batch_size": 1024,
+        "epochs": 2,
+        "seed": 42,
+        "min_train_ratings": 10,
+        "max_evidence": 3
+      },
+      "graph_version": "20261201_002",
+      "projection_version": null,
+      "data_version": "movielens-1m-v2-clean-v1",
+      "profile_version": "profile-v1",
+      "T1": "2000-11-22",
+      "T2": "2000-12-10",
+      "T1_epoch": 974862386,
+      "T2_epoch": 976422054,
+      "train_only": true,
+      "code_version": null,
+      "created_at": "2026-12-02T05:32:26Z",
+      "limitations": [
+        "score 是模型原始 logit 并用于排序；score_probability 是 sigmoid 变换，受负采样比例影响且未经概率校准，不代表用户真实点击概率。",
+        "跨算法 raw logit 尺度不可直接比较。",
+        "人口学属性未经独立核验，仅用于模型特征，不代表真实人口统计事实。",
+        "user_group 未独立登记，使用迭代二 K-Means 指派: kmeans_fallback(res-4492caf82d7e)"
+      ],
+      "result": {
+        "user_id": "1208",
+        "user_group": "g3",
+        "recommendations": [
+          {
+            "rank": 1,
+            "movie_id": "1136",
+            "title": "Monty Python and the Holy Grail (1974)",
+            "score": 3.2689411640167236,
+            "score_probability": 0.9633478038206362,
+            "algorithm": "wide_deep",
+            "algorithm_version": "1.0.0",
+            "parameters": {
+              "embedding_dim": 16,
+              "hidden_dims": [
+                64,
+                32
+              ],
+              "dropout": 0.1,
+              "learning_rate": 0.005,
+              "weight_decay": 0.0001,
+              "batch_size": 1024,
+              "epochs": 2,
+              "seed": 42,
+              "min_train_ratings": 10,
+              "max_evidence": 3
+            },
+            "graph_version": "20261201_002",
+            "evidence": [
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1261",
+                "source_record": "ratings.dat:43938",
+                "via_genre": "Comedy",
+                "weight": 4
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1269",
+                "source_record": "ratings.dat:43939",
+                "via_genre": "Comedy",
+                "weight": 4
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1861",
+                "source_record": "ratings.dat:43943",
+                "via_genre": "Comedy",
+                "weight": 4
+              }
+            ]
+          },
+          {
+            "rank": 2,
+            "movie_id": "110",
+            "title": "Braveheart (1995)",
+            "score": 3.1266160011291504,
+            "score_probability": 0.957977375163657,
+            "algorithm": "wide_deep",
+            "algorithm_version": "1.0.0",
+            "parameters": {
+              "embedding_dim": 16,
+              "hidden_dims": [
+                64,
+                32
+              ],
+              "dropout": 0.1,
+              "learning_rate": 0.005,
+              "weight_decay": 0.0001,
+              "batch_size": 1024,
+              "epochs": 2,
+              "seed": 42,
+              "min_train_ratings": 10,
+              "max_evidence": 3
+            },
+            "graph_version": "20261201_002",
+            "evidence": [
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1261",
+                "source_record": "ratings.dat:43938",
+                "via_genre": "Action",
+                "weight": 4
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:2948",
+                "source_record": "ratings.dat:43953",
+                "via_genre": "Action",
+                "weight": 4
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:3624",
+                "source_record": "ratings.dat:43965",
+                "via_genre": "Action",
+                "weight": 4
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1673",
+                "source_record": "ratings.dat:43941",
+                "via_genre": "Drama",
+                "weight": 5
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1699",
+                "source_record": "ratings.dat:43942",
+                "via_genre": "Drama",
+                "weight": 4
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:2291",
+                "source_record": "ratings.dat:43946",
+                "via_genre": "Drama",
+                "weight": 4
+              }
+            ]
+          },
+          {
+            "rank": 3,
+            "movie_id": "593",
+            "title": "Silence of the Lambs, The (1991)",
+            "score": 3.0380611419677734,
+            "score_probability": 0.9542642842628549,
+            "algorithm": "wide_deep",
+            "algorithm_version": "1.0.0",
+            "parameters": {
+              "embedding_dim": 16,
+              "hidden_dims": [
+                64,
+                32
+              ],
+              "dropout": 0.1,
+              "learning_rate": 0.005,
+              "weight_decay": 0.0001,
+              "batch_size": 1024,
+              "epochs": 2,
+              "seed": 42,
+              "min_train_ratings": 10,
+              "max_evidence": 3
+            },
+            "graph_version": "20261201_002",
+            "evidence": [
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1673",
+                "source_record": "ratings.dat:43941",
+                "via_genre": "Drama",
+                "weight": 5
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1699",
+                "source_record": "ratings.dat:43942",
+                "via_genre": "Drama",
+                "weight": 4
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:2291",
+                "source_record": "ratings.dat:43946",
+                "via_genre": "Drama",
+                "weight": 4
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1249",
+                "source_record": "ratings.dat:43936",
+                "via_genre": "Thriller",
+                "weight": 4
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1269",
+                "source_record": "ratings.dat:43939",
+                "via_genre": "Thriller",
+                "weight": 4
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1861",
+                "source_record": "ratings.dat:43943",
+                "via_genre": "Thriller",
+                "weight": 4
+              }
+            ]
+          },
+          {
+            "rank": 4,
+            "movie_id": "527",
+            "title": "Schindler's List (1993)",
+            "score": 3.0106377601623535,
+            "score_probability": 0.9530523982056205,
+            "algorithm": "wide_deep",
+            "algorithm_version": "1.0.0",
+            "parameters": {
+              "embedding_dim": 16,
+              "hidden_dims": [
+                64,
+                32
+              ],
+              "dropout": 0.1,
+              "learning_rate": 0.005,
+              "weight_decay": 0.0001,
+              "batch_size": 1024,
+              "epochs": 2,
+              "seed": 42,
+              "min_train_ratings": 10,
+              "max_evidence": 3
+            },
+            "graph_version": "20261201_002",
+            "evidence": [
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1673",
+                "source_record": "ratings.dat:43941",
+                "via_genre": "Drama",
+                "weight": 5
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1699",
+                "source_record": "ratings.dat:43942",
+                "via_genre": "Drama",
+                "weight": 4
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:2291",
+                "source_record": "ratings.dat:43946",
+                "via_genre": "Drama",
+                "weight": 4
+              }
+            ]
+          },
+          {
+            "rank": 5,
+            "movie_id": "50",
+            "title": "Usual Suspects, The (1995)",
+            "score": 2.94537091255188,
+            "score_probability": 0.9500442482762051,
+            "algorithm": "wide_deep",
+            "algorithm_version": "1.0.0",
+            "parameters": {
+              "embedding_dim": 16,
+              "hidden_dims": [
+                64,
+                32
+              ],
+              "dropout": 0.1,
+              "learning_rate": 0.005,
+              "weight_decay": 0.0001,
+              "batch_size": 1024,
+              "epochs": 2,
+              "seed": 42,
+              "min_train_ratings": 10,
+              "max_evidence": 3
+            },
+            "graph_version": "20261201_002",
+            "evidence": [
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:2769",
+                "source_record": "ratings.dat:43950",
+                "via_genre": "Crime",
+                "weight": 4
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1249",
+                "source_record": "ratings.dat:43936",
+                "via_genre": "Thriller",
+                "weight": 4
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1269",
+                "source_record": "ratings.dat:43939",
+                "via_genre": "Thriller",
+                "weight": 4
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1861",
+                "source_record": "ratings.dat:43943",
+                "via_genre": "Thriller",
+                "weight": 4
+              }
+            ]
+          },
+          {
+            "rank": 6,
+            "movie_id": "2997",
+            "title": "Being John Malkovich (1999)",
+            "score": 2.768350839614868,
+            "score_probability": 0.9409414081951607,
+            "algorithm": "wide_deep",
+            "algorithm_version": "1.0.0",
+            "parameters": {
+              "embedding_dim": 16,
+              "hidden_dims": [
+                64,
+                32
+              ],
+              "dropout": 0.1,
+              "learning_rate": 0.005,
+              "weight_decay": 0.0001,
+              "batch_size": 1024,
+              "epochs": 2,
+              "seed": 42,
+              "min_train_ratings": 10,
+              "max_evidence": 3
+            },
+            "graph_version": "20261201_002",
+            "evidence": [
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1261",
+                "source_record": "ratings.dat:43938",
+                "via_genre": "Comedy",
+                "weight": 4
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1269",
+                "source_record": "ratings.dat:43939",
+                "via_genre": "Comedy",
+                "weight": 4
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1861",
+                "source_record": "ratings.dat:43943",
+                "via_genre": "Comedy",
+                "weight": 4
+              }
+            ]
+          },
+          {
+            "rank": 7,
+            "movie_id": "858",
+            "title": "Godfather, The (1972)",
+            "score": 2.763315200805664,
+            "score_probability": 0.9406609522118992,
+            "algorithm": "wide_deep",
+            "algorithm_version": "1.0.0",
+            "parameters": {
+              "embedding_dim": 16,
+              "hidden_dims": [
+                64,
+                32
+              ],
+              "dropout": 0.1,
+              "learning_rate": 0.005,
+              "weight_decay": 0.0001,
+              "batch_size": 1024,
+              "epochs": 2,
+              "seed": 42,
+              "min_train_ratings": 10,
+              "max_evidence": 3
+            },
+            "graph_version": "20261201_002",
+            "evidence": [
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1261",
+                "source_record": "ratings.dat:43938",
+                "via_genre": "Action",
+                "weight": 4
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:2948",
+                "source_record": "ratings.dat:43953",
+                "via_genre": "Action",
+                "weight": 4
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:3624",
+                "source_record": "ratings.dat:43965",
+                "via_genre": "Action",
+                "weight": 4
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:2769",
+                "source_record": "ratings.dat:43950",
+                "via_genre": "Crime",
+                "weight": 4
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1673",
+                "source_record": "ratings.dat:43941",
+                "via_genre": "Drama",
+                "weight": 5
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1699",
+                "source_record": "ratings.dat:43942",
+                "via_genre": "Drama",
+                "weight": 4
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:2291",
+                "source_record": "ratings.dat:43946",
+                "via_genre": "Drama",
+                "weight": 4
+              }
+            ]
+          },
+          {
+            "rank": 8,
+            "movie_id": "1198",
+            "title": "Raiders of the Lost Ark (1981)",
+            "score": 2.7507903575897217,
+            "score_probability": 0.9399579707380699,
+            "algorithm": "wide_deep",
+            "algorithm_version": "1.0.0",
+            "parameters": {
+              "embedding_dim": 16,
+              "hidden_dims": [
+                64,
+                32
+              ],
+              "dropout": 0.1,
+              "learning_rate": 0.005,
+              "weight_decay": 0.0001,
+              "batch_size": 1024,
+              "epochs": 2,
+              "seed": 42,
+              "min_train_ratings": 10,
+              "max_evidence": 3
+            },
+            "graph_version": "20261201_002",
+            "evidence": [
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1261",
+                "source_record": "ratings.dat:43938",
+                "via_genre": "Action",
+                "weight": 4
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:2948",
+                "source_record": "ratings.dat:43953",
+                "via_genre": "Action",
+                "weight": 4
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:3624",
+                "source_record": "ratings.dat:43965",
+                "via_genre": "Action",
+                "weight": 4
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1261",
+                "source_record": "ratings.dat:43938",
+                "via_genre": "Adventure",
+                "weight": 4
+              }
+            ]
+          },
+          {
+            "rank": 9,
+            "movie_id": "318",
+            "title": "Shawshank Redemption, The (1994)",
+            "score": 2.7241578102111816,
+            "score_probability": 0.9384371805727757,
+            "algorithm": "wide_deep",
+            "algorithm_version": "1.0.0",
+            "parameters": {
+              "embedding_dim": 16,
+              "hidden_dims": [
+                64,
+                32
+              ],
+              "dropout": 0.1,
+              "learning_rate": 0.005,
+              "weight_decay": 0.0001,
+              "batch_size": 1024,
+              "epochs": 2,
+              "seed": 42,
+              "min_train_ratings": 10,
+              "max_evidence": 3
+            },
+            "graph_version": "20261201_002",
+            "evidence": [
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1673",
+                "source_record": "ratings.dat:43941",
+                "via_genre": "Drama",
+                "weight": 5
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1699",
+                "source_record": "ratings.dat:43942",
+                "via_genre": "Drama",
+                "weight": 4
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:2291",
+                "source_record": "ratings.dat:43946",
+                "via_genre": "Drama",
+                "weight": 4
+              }
+            ]
+          },
+          {
+            "rank": 10,
+            "movie_id": "1704",
+            "title": "Good Will Hunting (1997)",
+            "score": 2.7203660011291504,
+            "score_probability": 0.9382177524685804,
+            "algorithm": "wide_deep",
+            "algorithm_version": "1.0.0",
+            "parameters": {
+              "embedding_dim": 16,
+              "hidden_dims": [
+                64,
+                32
+              ],
+              "dropout": 0.1,
+              "learning_rate": 0.005,
+              "weight_decay": 0.0001,
+              "batch_size": 1024,
+              "epochs": 2,
+              "seed": 42,
+              "min_train_ratings": 10,
+              "max_evidence": 3
+            },
+            "graph_version": "20261201_002",
+            "evidence": [
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1673",
+                "source_record": "ratings.dat:43941",
+                "via_genre": "Drama",
+                "weight": 5
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:1699",
+                "source_record": "ratings.dat:43942",
+                "via_genre": "Drama",
+                "weight": 4
+              },
+              {
+                "evidence_type": "genre_match",
+                "source_node": "User:1208",
+                "relation": "RATED",
+                "target_node": "Movie:2291",
+                "source_record": "ratings.dat:43946",
+                "via_genre": "Drama",
+                "weight": 4
+              }
+            ]
+          }
+        ],
+        "score_semantics": {
+          "score": "raw model logit; used for ranking within this algorithm",
+          "score_probability": "sigmoid(score), uncalibrated"
+        },
+        "limitations": [
+          "score 是模型原始 logit 并用于排序；score_probability 是 sigmoid 变换，受负采样比例影响且未经概率校准，不代表用户真实点击概率。",
+          "跨算法 raw logit 尺度不可直接比较。",
+          "人口学属性未经独立核验，仅用于模型特征，不代表真实人口统计事实。",
+          "user_group 未独立登记，使用迭代二 K-Means 指派: kmeans_fallback(res-4492caf82d7e)"
+        ]
+      },
+      "error": null,
+      "_execution": {
+        "mode": "subprocess",
+        "attempt": 1,
+        "wall_ms": 13638
+      }
+    }
+  ],
+  "result_versions": {
+    "recommendation_kgat": "rres-2686fb913a5e",
+    "recommendation_wide_deep": "rres-b943543a3408"
+  },
+  "code_version": null,
+  "understanding": [
+    "未指定算法，按登记顺序执行 ['kgat', 'wide_deep'] 做对照"
+  ],
+  "execution": {
+    "mode": "subprocess_isolated",
+    "total_wall_ms": 26282,
+    "log": [
+      "kgat 第1次尝试成功(12635ms)",
+      "wide_deep 第1次尝试成功(13638ms)"
+    ]
+  },
+  "created_at": "2026-12-02T05:32:02Z",
+  "_assembled_by": "agent/analysis(成员B)"
+}

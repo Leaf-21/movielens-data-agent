@@ -427,7 +427,9 @@ const Render = (function () {
       ).join('') + (result.task_type === 'link_analysis'
         ? renderLinkComparison(entries)
         : (result.task_type === 'graph_mining'
-          ? renderGraphMiningComparison(entries) : ''));
+          ? renderGraphMiningComparison(entries)
+          : (result.task_type === 'recommendation'
+            ? renderRecommendationComparison(entries) : '')));
 
       // 结果获取（需求第 8 项）：样例 + 报告 + 图表说明
       $('#analysisSample').innerHTML = analysisSample(result, entries);
@@ -529,7 +531,10 @@ const Render = (function () {
 
     html += splitBanner(entry, task || {});
 
-    if (taskType === 'dimensionality_reduction') {
+    if (taskType === 'recommendation') {
+      // 推荐输入是用户画像 + 图谱，没有"聚类/降维"那类矩阵结果
+      html += renderRecommendation(entry);
+    } else if (taskType === 'dimensionality_reduction') {
       html += renderDimensionalityReduction(entry);
     } else if (taskType === 'clustering') {
       html += renderClustering(entry);
@@ -1317,6 +1322,100 @@ const Render = (function () {
     </article>`;
   }
 
+
+  // ---------- 推荐结果（成员A 的两个模型；这里只重排接口返回值） ----------
+  const REC_ALGORITHM_CN = {
+    wide_deep: 'Wide & Deep（特征交叉 + 嵌入）',
+    kgat: 'KGAT（知识图谱注意力）'
+  };
+  const REC_EVIDENCE_CN = {
+    genre_match: '同类型证据',
+    kg_two_hop_path: '图谱路径证据'
+  };
+
+  function recAlgorithmLabel(name) {
+    return REC_ALGORITHM_CN[name] || name || '—';
+  }
+
+  // 证据只有两种结构（knowledge_graph/query.py）：
+  //   genre_match      : 用户高分看过的同类型影片（User -RATED-> Movie）
+  //   kg_two_hop_path  : User -RATED-> Movie -HAS_GENRE-> Genre <-HAS_GENRE- 目标
+  // 两种都原样展示节点与评分，不做任何改写或推断
+  function recEvidenceText(ev) {
+    if (!ev || typeof ev !== 'object') return '—';
+    const kind = REC_EVIDENCE_CN[ev.evidence_type] || ev.evidence_type || '证据';
+    if (ev.evidence_type === 'kg_two_hop_path') {
+      const path = Array.isArray(ev.path) ? ev.path.join(' → ') : '';
+      return `${kind}：<span class="mono">${esc(path || ev.source_node + ' → ' + ev.target_node)}</span>（评分 ${esc(display(ev.weight))}）`;
+    }
+    return `${kind}：用户看过 <span class="mono">${esc(display(ev.target_node))}</span>（评分 ${esc(display(ev.weight))}），共享类型 <b>${esc(display(ev.via_genre))}</b>`;
+  }
+
+  function renderRecommendation(entry) {
+    const res = entry.result || {};
+    const recs = Array.isArray(res.recommendations) ? res.recommendations : [];
+    if (!recs.length) return '<p class="sub">接口未返回推荐列表。</p>';
+    const head = [
+      ['目标用户', res.user_id],
+      ['用户分组（画像派生）', res.user_group],
+      ['推荐条数', recs.length]
+    ].filter(([, v]) => v !== undefined && v !== null && v !== '');
+    const rows = recs.map(r => `<tr>
+        <td>${esc(display(r.rank))}</td>
+        <td class="mono">${esc(display(r.movie_id))}</td>
+        <td>${esc(display(r.title))}</td>
+        <td class="mono">${esc(fixed(r.score, 6))}</td>
+        <td class="mono">${esc(fixed(r.score_probability, 4))}</td>
+        <td class="sub">${(Array.isArray(r.evidence) ? r.evidence : []).map(recEvidenceText).join('<br>') || '—'}</td>
+      </tr>`).join('');
+    return `${kvGrid(head)}
+      <h4>推荐列表（按模型分数排序）</h4>
+      <div class="table-scroll"><table class="link-table">
+        <thead><tr><th>排名</th><th>电影 ID</th><th>标题</th><th>分数（logit）</th><th>sigmoid 概率（未校准）</th><th>图谱证据（训练期）</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>
+      <div class="semantics-box">${esc((res.score_semantics || {}).score || '')}
+        ${(res.score_semantics || {}).score_probability ? '；' + esc(res.score_semantics.score_probability) : ''}
+      </div>
+      <p class="sub">分数是模型原始 logit，只用于同算法内排序；sigmoid 概率受负采样比例影响、未经校准，<b>不是用户真实点击概率</b>；不同算法的 logit 尺度不可直接比较大小。</p>`;
+  }
+
+  function renderRecommendationComparison(entries) {
+    const sameGraph = entries.every(e => e.graph_version === entries[0].graph_version);
+    const top = entry => {
+      const recs = ((entry.result || {}).recommendations) || [];
+      return recs;
+    };
+    const topSets = entries.map(e => new Set(top(e).map(r => String(r.movie_id))));
+    const overlap = topSets.length >= 2
+      ? topSets[0].size
+        ? [...topSets[0]].filter(id => topSets.slice(1).every(s => s.has(id))).length
+        : 0
+      : null;
+    const rows = entries.map(entry => {
+      const recs = top(entry);
+      const first = recs[0] || {};
+      return `<tr>
+        <td>${esc(recAlgorithmLabel(entry.algorithm))}</td>
+        <td class="mono">${esc(display(entry.model_version))}</td>
+        <td class="mono">${esc(display(first.movie_id))}</td>
+        <td>${esc(display(first.title))}</td>
+        <td class="mono">${esc(fixed(first.score, 6))}</td>
+        <td>${esc((recs[0] && (recs[0].evidence || [])[0] || {}).evidence_type || '—')}</td>
+        <td class="mono">${esc(display(entry.result_version))}</td>
+      </tr>`;
+    }).join('');
+    return `<article class="analysis-entry"><h3>算法对照</h3>
+      ${sameGraph ? '<p class="sub">两个模型使用同一图谱版本，Top-10 名单可直接比较；分数尺度不同，只比较名单与证据，不比较分数大小。</p>'
+        : '<p class="sub">两模型使用的图谱版本不同，名单不可直接比较。</p>'}
+      <div class="table-scroll"><table class="link-table">
+        <thead><tr><th>算法</th><th>模型版本</th><th>Top-1 电影 ID</th><th>Top-1 标题</th><th>Top-1 分数（logit）</th><th>Top-1 证据类型</th><th>结果版本</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>
+      ${overlap === null ? '' : `<p class="sub">Top-10 名单重合：<b>${esc(overlap)}</b> / ${esc(Math.max(...topSets.map(s => s.size)))} 部（重合高说明两个模型在该用户上判断一致，不代表推荐更准）。</p>`}
+    </article>`;
+  }
+
     function renderLimitations(limitations) {
     if (!limitations || !limitations.length) return '';
     return `<h4>结果局限</h4><ul class="lim-list">${limitations.map(item =>
@@ -1328,6 +1427,20 @@ const Render = (function () {
   // 只重排接口已返回的真实数据，不新增/推算任何数值
   function analysisSample(result, entries) {
     const blocks = [];
+    if (result.task_type === 'recommendation') {
+      entries.forEach(entry => {
+        const recs = ((entry.result || {}).recommendations) || [];
+        blocks.push({
+          table: `推荐样例 · ${recAlgorithmLabel(entry.algorithm)}（取前 ${Math.min(10, recs.length)} 条）`,
+          columns: ['排名', '电影 ID', '标题', '分数（logit）', '概率（未校准）', '证据条数', '结果版本'],
+          rows: recs.slice(0, 10).map(r => [
+            display(r.rank), display(r.movie_id), display(r.title),
+            fixed(r.score, 6), fixed(r.score_probability, 4),
+            String((r.evidence || []).length), display(entry.result_version)
+          ])
+        });
+      });
+    }
         if (result.task_type === 'classification') {
       entries.forEach(entry => {
         predictionsOf(entry).forEach(p => {
@@ -1435,6 +1548,13 @@ const Render = (function () {
     let html = '<h4>版本与追溯信息</h4>' + kvGrid(versionRows);
 
     // 图谱/投影版本若只在算法信封里出现（任务级缺省），也要如实展示
+    if (result.task_type === 'recommendation') {
+      const users = entries.map(e => (e.result || {}).user_id).filter(Boolean);
+      const models = entries.map(e => e.model_version).filter(Boolean);
+      if (users.length) html += kvGrid([['推荐目标用户', users.join(' / ')]]);
+      if (models.length) html += kvGrid([['算法信封中的模型版本', models.join(' / ')]]);
+    }
+
     if (result.task_type === 'link_analysis' || result.task_type === 'graph_mining') {
       const envGv = entries.map(e => e.graph_version).filter(Boolean);
       const envPv = entries.map(e => e.projection_version).filter(Boolean);
@@ -1474,7 +1594,9 @@ const Render = (function () {
           ? '链接分析不含坐标类图表：上方「节点排序」表给出排名与分数，「算法对照」表给出两算法在同一图谱版本下的指标差异；页面未生成任何示意性图形。'
           : (result.task_type === 'graph_mining'
             ? '图挖掘的图表：上方「规模最大的社区」表、「代表电影」与「代表性子图」给出社区结构与局部连接形态（子图节点/边按接口返回截断），「算法对照」表给出两种划分算法在同一图谱版本下的模块度与最大社区占比；页面不含坐标类散点图。'
-            : '本类任务的接口结果中不含坐标类图表数据；页面未生成任何示意性图形。'))
+            : (result.task_type === 'recommendation'
+              ? '推荐的"图表"是上方推荐列表与"算法对照"表：每条推荐都带训练期图谱证据（同类型影片或两跳路径），页面不含坐标类散点图，也不绘制用户-电影二部图。'
+              : '本类任务的接口结果中不含坐标类图表数据；页面未生成任何示意性图形。')))
     }</li></ul>`;
 
     if (result._note) html += `<p class="sub warn-line">${esc(result._note)}</p>`;

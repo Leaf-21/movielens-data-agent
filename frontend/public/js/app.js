@@ -445,7 +445,7 @@
   const GRAPH_TASK_TYPES = [
     ['link_analysis', '链接分析（图谱）'],
     ['graph_mining', '图挖掘（图谱）'],
-    ['recommendation', '推荐（图谱 · 需模型检查点）']
+    ['recommendation', '推荐（图谱）']
   ];
 
   function syncGraphReadiness() {
@@ -498,6 +498,32 @@
       if (!v) throw new Error('请填写主题（电影类型），例如 Action');
       payload.topic = v;
     }
+    return payload;
+  }
+
+  // 推荐请求体（字段名与 router_v3.plan_recommendation 一致）：
+  // user_id 必填整数；top_k 默认 10；不填 algorithm 时执行器跑全部登记算法做对照
+  function buildRecommendationPayload(prompt) {
+    const payload = {
+      query: prompt,
+      data_version: $('#analysisDataVersion').value.trim()
+    };
+    const rawIds = $('#analysisUserIds').value.trim();
+    const first = rawIds.split(/[,\s]+/).filter(Boolean)[0];
+    if (!first) throw new Error('请填写目标用户 ID（推荐必须指定一个用户）');
+    const uid = Number(first);
+    if (!Number.isInteger(uid) || uid <= 0) throw new Error('目标用户 ID 必须是正整数');
+    payload.user_id = uid;
+    const rawParameters = ($('#analysisParameters').textContent || '').trim();
+    if (rawParameters && rawParameters !== '{}') {
+      const params = JSON.parse(rawParameters);
+      if (!params || Array.isArray(params) || typeof params !== 'object') {
+        throw new Error('算法参数格式错误');
+      }
+      payload.parameters = params;
+    }
+    const algo = $('#analysisAlgorithm').value.trim();
+    if (algo) payload.algorithm = algo;
     return payload;
   }
 
@@ -737,12 +763,16 @@
         }
         created = await AgentApi.createAnalysisTask('graph-mining', buildGraphMiningPayload(prompt));
       } else if (taskType === 'recommendation') {
-        // 推荐工具已登记算法，但本机缺 torch 与 .pt 产物，执行器接入前不建任务：
-        // 直接给出可读原因，避免"跑两分钟再失败"。
-        throw { code: 'ALGORITHM_NOT_READY',
-                message: '推荐链路已接通（成员A），但当前环境缺运行条件：①未安装 PyTorch；②agent/artifacts/recommendation/ 下没有 wide_deep.pt 与 kgat.pt，需先运行 agent/tools/recommendation/train_recommenders.py 训练。补齐后即可提交。'
-                       + '本轮不生成任何推荐结果，也不会创建注定失败的任务。',
-                stage: 'PARSE_REQUEST' };
+        // 推荐与前两类一样先查图谱：模型产物缺失时由执行器返回 ALGORITHM_NOT_READY，
+        // 前端不预判模型是否存在（避免把"没训练"写成"没实现"）。
+        if (graphStatus && graphStatus.status !== 'SUCCESS') {
+          const ge = graphStatus.error || {};
+          throw { code: ge.code || 'GRAPH_NOT_READY',
+                  message: '知识图谱未就绪：' + (ge.message || '请先完成图谱构建与校验'),
+                  stage: ge.stage || 'GRAPH_CHECK' };
+        }
+        created = await AgentApi.createAnalysisTask('recommendation',
+          buildRecommendationPayload(prompt));
       } else {
         const rawIds = $('#analysisUserIds').value.trim();
         const userIds = rawIds ? rawIds.split(/[,\s]+/).filter(Boolean) : [];
