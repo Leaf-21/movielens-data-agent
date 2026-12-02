@@ -134,6 +134,9 @@ test('链接分析：算法对照表并列两算法，并声明分数不可跨�
   assert.ok(html.includes('Random Walk with Restart（目标个性化随机游走）'));
   assert.ok(html.includes('不能跨算法比较大小'), '必须声明分数不可跨算法比较');
   assert.ok(html.includes('同一图谱版本与同一投影版本'), '应一致性核对版本');
+  assert.ok(html.includes('输入图谱版本：dev-fixture-v0'), '对照区应给出实际输入图谱版本');
+  assert.ok(html.includes('算法版本'), '结果区应展示算法版本');
+  assert.ok(html.includes('link-analysis-v1'), '算法版本值应来自接口信封');
   // 参数必须逐项列出（damping 与 restart_prob 意义不同，不能只显示一个数）
   assert.ok(html.includes('两种算法的参数'), '缺参数对照表');
   assert.ok(/damping=0\.85/.test(html), '缺 PageRank 的 damping 参数');
@@ -167,15 +170,28 @@ function graphOk() {
     graph: {
       graph_version: 'graph-v1',
       schema_version: 'kg-schema-v1',
+      data_version: 'movielens-1m-v2-clean-v1',
+      T1: '2000-11-22',
+      T2: '2000-12-10',
       train_cutoff: '2000-11-22',
+      anomaly_count: 2374,
+      coverage: {
+        user_coverage_of_users_dat: 0.997517,
+        movie_with_train_rating_ratio: 0.935102,
+        movie_with_genre_ratio: 1.0,
+        profile_ok_user_ratio: 0.793859,
+        interaction_density: 0.03190777,
+        n_movies_without_train_rating: 252,
+        users_without_profile_history: 1168,
+      },
       entity_counts: { movie: 3883, user: 6025, genre: 18 },
       relationship_counts: { rated: 996113, has_genre: 70000 },
       validation: {
         passed: true,
         checks: [
-          { name: '引用完整性', passed: true },
-          { name: '孤立节点', passed: true, detail: '13 个孤立电影，已记录' },
-          { name: '时间过滤', passed: true },
+          { check: 'referential_integrity', title: '引用完整性', summary: '所有边端点均存在', passed: true },
+          { check: 'orphan_nodes', title: '孤立节点', summary: '13 个孤立电影，已记录', passed: true },
+          { check: 'time_filter', title: '时间过滤', summary: '仅保留 T1 前评分', passed: true },
         ],
       },
     },
@@ -191,6 +207,14 @@ test('图谱状态：就绪时显示版本、实体/关系数、校验通过项'
   assert.ok(html.includes('3,883'), '实体数应千分位显示');
   assert.ok(html.includes('996,113'), '关系数缺失');
   assert.ok(html.includes('3/3 项通过'));
+  assert.ok(html.includes('movielens-1m-v2-clean-v1'), '数据版本应来自规则/接口');
+  assert.ok(html.includes('2000-12-10'), 'T2 应展示');
+  assert.ok(html.includes('2,374'), '异常条目数应展示');
+  assert.ok(html.includes('99.75%'), '用户覆盖率应展示');
+  assert.ok(html.includes('93.51%'), '有训练评分电影比例应展示');
+  assert.ok(html.includes('0.031908'), '交互密度应按 6 位小数展示');
+  assert.ok(html.includes('所有边端点均存在'), '校验项摘要应展示');
+  assert.ok(html.includes('引用完整性'), '校验项标题应优先于内部 check 名');
   assert.ok(!html.includes('图谱未就绪'));
 });
 
@@ -234,6 +258,10 @@ test('链接分析：报告区带版本与追溯信息（任务 ID/图谱/投影
   assert.ok(html.includes('图谱版本'));
   assert.ok(html.includes('la-'), '缺模型版本');
   assert.ok(html.includes('lares-'), '缺结果版本');
+  assert.ok(html.includes('结果生成时间'), '报告应带结果生成时间');
+  assert.ok(html.includes('2026-12-01T13:04:32Z'), '结果生成时间应来自接口');
+  assert.ok(html.includes('数据来源'), '报告应显式给出来源');
+  assert.ok(html.includes('MovieLens 1M'), '数据来源名称应可见');
 });
 
 console.log('\n结果：' + passed + ' 通过, ' + failed + ' 失败');

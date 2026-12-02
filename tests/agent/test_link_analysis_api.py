@@ -126,6 +126,11 @@ class GraphStatusTests(unittest.TestCase):
         self.assertTrue(graph['validation']['passed'])
         self.assertEqual(graph['entity_counts']['movie'], 52)
         self.assertEqual(graph['train_cutoff'], '2000-11-22')
+        # 图谱状态必须能追溯数据版本与 T1/T2；这些值来自唯一规则文件，
+        # 不能只在前端写死或从 status.json 猜测。
+        self.assertTrue(graph['data_version'])
+        self.assertEqual(graph['T1'], '2000-11-22')
+        self.assertEqual(graph['T2'], '2000-12-10')
         # 必须明确标出这是开发用小图，防止被当成真实图谱
         self.assertTrue(st['dev_fixture'])
 
@@ -151,6 +156,8 @@ class LinkAnalysisTaskTests(unittest.TestCase):
 
         task = _wait_terminal(self.server, created['task_id'])
         self.assertEqual(task['status'], 'SUCCESS', task.get('error'))
+        # 执行状态区必须能展示本次输入图谱版本，而不是只在最终结果里出现。
+        self.assertEqual(task.get('graph_version'), 'dev-fixture-v0')
 
         res = self.server.get('/api/tasks/%s/result' % created['task_id'])
         self.assertEqual(res['task_type'], 'link_analysis')

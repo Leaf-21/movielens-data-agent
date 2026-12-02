@@ -412,6 +412,11 @@ class Handler(BaseHTTPRequestHandler):
         }
         if rec['status'] == models.FAILED and rec.get('error'):
             resp['error'] = rec['error']
+        # 执行状态也要能追溯本次输入图谱版本：计划里已有，直接回传；
+        # 未指定版本的旧任务不伪造，前端不显示该行。
+        plan = rec.get('plan') or {}
+        if plan.get('graph_version'):
+            resp['graph_version'] = plan['graph_version']
         pos = G['store'].queue_position(task_id)
         if pos is not None:
             resp['queue_position'] = pos
@@ -588,6 +593,15 @@ class Handler(BaseHTTPRequestHandler):
         graph['schema_version'] = (st.get('schema_version')
                                    or (acfg.get('graph') or {}).get('schema_version'))
         graph['source'] = st.get('__source__')
+        # T1/T2 与数据版本来自唯一规则文件（hadoop/config/rules.json），
+        # 不从页面或 status.json 猜测；图谱状态区需要这些边界做追溯。
+        rules = config.load_rules()
+        split = rules.get('time') or {}
+        graph['data_version'] = rules.get('output_version') or rules.get('data_version')
+        graph['T1'] = split.get('T1') or st.get('train_cutoff')
+        graph['T2'] = split.get('T2')
+        graph['T1_epoch'] = split.get('T1_epoch')
+        graph['T2_epoch'] = split.get('T2_epoch')
         # 开发用测试图必须自带标记，前端会打醒目的黄色横幅（不得进最终报告）
         graph['dev_fixture'] = bool(
             st.get('dev_fixture')

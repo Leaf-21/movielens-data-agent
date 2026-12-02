@@ -170,6 +170,9 @@ const Render = (function () {
       ['状态', STATUS_CN[resp.status] || raw(resp.status)],
       ['当前阶段', cur ? (stages.find(s => s.key === cur) || {}).cn || cur : '—']
     ];
+    if (resp.graph_version) {
+      items.push(['输入图谱版本', raw(resp.graph_version)]);
+    }
     if (resp.queue_position !== undefined && resp.queue_position !== null) {
       items.push(['队列位置', raw(resp.queue_position)]);
     }
@@ -184,6 +187,21 @@ const Render = (function () {
     meta.innerHTML = items.map(([k, v]) =>
       `<div class="meta-item"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`
     ).join('');
+
+    // 失败原因必须原样展示（错误码 + 信息 + 阶段），不能只留一个红色状态徽标
+    const errBox = $('#statusError');
+    if (errBox) {
+      const err = resp.error;
+      if (resp.status === 'FAILED' && err) {
+        errBox.classList.remove('hidden');
+        errBox.innerHTML = '<b>' + esc(err.code || 'FAILED') + '</b>：'
+          + esc(err.message || '任务执行失败')
+          + (err.stage ? '<span class="sub">（阶段：' + esc(err.stage) + '）</span>' : '');
+      } else {
+        errBox.classList.add('hidden');
+        errBox.innerHTML = '';
+      }
+    }
   }
 
   // ---------- 五维评分表 ----------
@@ -407,6 +425,8 @@ const Render = (function () {
       ];
       // 仅在接口给出时才展示的附加元信息（不编造）
       if (result.analysis_version) meta.push(['分析口径版本', result.analysis_version]);
+      if (result.graph_version) meta.push(['图谱版本', result.graph_version]);
+      if (result.projection_version) meta.push(['投影版本', result.projection_version]);
       if (result.requested_user_ids && result.requested_user_ids.length) {
         meta.push(['本次覆盖用户数', result.requested_user_ids.length]);
       }
@@ -508,6 +528,7 @@ const Render = (function () {
       <div class="meta-grid analysis-entry-meta">
         <div class="meta-item"><div class="k">算法</div><div class="v">${esc(display(entry.algorithm))}</div></div>
         <div class="meta-item"><div class="k">算法工具</div><div class="v">${esc(display(entry.algorithm_tool))}</div></div>
+        ${entry.algorithm_version ? `<div class="meta-item"><div class="k">算法版本</div><div class="v">${esc(display(entry.algorithm_version))}</div></div>` : ''}
         <div class="meta-item"><div class="k">模型版本</div><div class="v">${esc(display(entry.model_version))}</div></div>
         <div class="meta-item"><div class="k">结果版本</div><div class="v">${esc(display(entry.result_version))}</div></div>
         <div class="meta-item"><div class="k">算法参数</div><div class="v">${esc(display(entry.parameters))}</div></div>
@@ -922,16 +943,34 @@ const Render = (function () {
     ].filter(([, v]) => v !== undefined && v !== null)
       .map(([k, v]) => `${k} ${intNum(v)}`).join(' / ') || '—';
 
+    const provCheck = checks.find(function(c) { return (c.check || '') === 'provenance'; });
+    const provExpected = (provCheck && provCheck.details && provCheck.details.expected) || {};
+    const datasetVersion = g.data_version || g.dataset_version
+      || provExpected.dataset_version;
+    const cov = g.coverage || {};
     const items = [
       ['图谱版本', p.graph_version || g.graph_version],
+      ['数据版本', datasetVersion],
       ['schema 版本', p.schema_version || g.schema_version],
       ['登记图谱版本', p.registered_graph_version],
-      ['训练期截止（T1）', g.train_cutoff],
+      ['T1（训练截止）', g.T1 || g.train_cutoff],
+      ['T2（验证截止）', g.T2],
       ['实体数', entityText],
       ['关系数', relText],
-      ['校验状态', checks.length ? `${passed}/${checks.length} 项通过` : '—'],
+      ['异常条目数', intNum(g.anomaly_count)],
+      ['用户覆盖率', pct(cov.user_coverage_of_users_dat, 2)],
+      ['有训练评分电影', pct(cov.movie_with_train_rating_ratio, 2)],
+      ['有类型电影', pct(cov.movie_with_genre_ratio, 2)],
+      ['画像可用用户', pct(cov.profile_ok_user_ratio, 2)],
+      ['交互密度', fixed(cov.interaction_density, 6)],
+      ['无训练评分电影', intNum(cov.n_movies_without_train_rating)],
+      ['无画像历史用户', intNum(cov.users_without_profile_history)],
+      ['校验状态', checks.length ? passed + '/' + checks.length + ' 项通过' : '—'],
       ['检查时间', p.checked_at]
-    ].filter(([, v]) => v !== undefined && v !== null && v !== '');
+    ].filter(function(pair) {
+      return pair[1] !== undefined && pair[1] !== null && pair[1] !== ''
+        && pair[1] !== '—';
+    });
 
     let html = `<div class="gs-card ${ok ? 'ok' : 'bad'}">
       <div class="gs-head">
@@ -952,10 +991,16 @@ const Render = (function () {
     }
 
     if (checks.length) {
-      html += `<details class="gs-checks"><summary>校验项（${passed}/${checks.length}）</summary><ul>` +
-        checks.map(c => `<li class="${c.passed ? 'pass' : 'fail'}">${esc(c.name || c.check || '检查项')}` +
-          `：${c.passed ? '通过' : '未通过'}${c.detail ? ` <span class="sub">${esc(display(c.detail))}</span>` : ''}</li>`
-        ).join('') + '</ul></details>';
+      const checkItems = checks.map(function(c) {
+        const title = c.title || c.name || c.check || '检查项';
+        const summary = c.summary || (typeof c.detail === 'string' ? c.detail : '');
+        return '<li class="' + (c.passed ? 'pass' : 'fail') + '">' + esc(title)
+          + '：' + (c.passed ? '通过' : '未通过')
+          + (summary ? ' <span class="sub">' + esc(display(summary)) + '</span>' : '')
+          + '</li>';
+      }).join('');
+      html += '<details class="gs-checks"><summary>校验项（' + passed + '/' + checks.length
+        + '）</summary><ul>' + checkItems + '</ul></details>';
     }
     html += '</div>';
     box.innerHTML = html;
@@ -1119,6 +1164,7 @@ const Render = (function () {
         <td class="mono sub">${esc(parts.join(' · ') || '—')}</td></tr>`;
     }).join('');
     return `<h4>算法对照（同一图谱 / 同一投影版本）</h4>
+      <p class="sub">输入图谱版本：${esc(gv.join(' / ') || '—')}；投影版本：${esc(pv.join(' / ') || '—')}。</p>
       <div class="table-scroll"><table class="score metric-table">
         <thead><tr><th>算法</th><th>第 1 名</th><th>第 1 名分数</th><th>迭代次数</th>
           <th>收敛</th><th>覆盖率</th><th>Top-k 质量</th><th>与度中心性相关</th><th>耗时 (ms)</th></tr></thead>
@@ -1167,6 +1213,21 @@ const Render = (function () {
     return (entry.communities || []).slice()
       .sort((a, b) => (b.size || 0) - (a.size || 0))
       .slice(0, limit || 8);
+  }
+
+  function renderCommunitySummaries(entry, limit) {
+    const communities = gmTopCommunities(entry, limit || 3);
+    if (!communities.length) return '';
+    const items = communities.map(function(c) {
+      return '<li><b>社区 ' + esc(display(c.community_id)) + '</b>'
+        + '<span class="sub">（' + esc(intNum(c.size)) + ' 部电影）</span>'
+        + '<div>' + esc(display(c.summary)) + '</div>'
+        + (c.summary_basis ? '<div class="sub">' + esc(c.summary_basis) + '</div>' : '')
+        + '</li>';
+    }).join('');
+    return '<h4>社区摘要 <span class="sub">（按成员数取前 ' + communities.length + ' 个）</span></h4>'
+      + '<ul class="summary-list">' + items + '</ul>'
+      + '<p class="sub">摘要文字由接口返回，页面只做转义与排版；完整社区见上方表格与结果 JSON。</p>';
   }
 
   function renderCommunityTable(entry, limit) {
@@ -1287,6 +1348,7 @@ const Render = (function () {
       ).join('')}</div>
       <p class="sub">社区是"共同高分共现"网络里连接较密的子群，只描述图结构，不等于影片类型分类，也不代表电影质量或用户偏好。</p>`;
     html += renderCommunityTable(entry, 8);
+    html += renderCommunitySummaries(entry, 3);
     html += renderCommunityReps(entry, 3);
     html += renderCommunitySubgraph(entry, 48);
     html += renderGraphMiningSemantics(entry);
@@ -1296,33 +1358,54 @@ const Render = (function () {
   function renderGraphMiningComparison(entries) {
     const list = (entries || []).filter(Boolean);
     if (list.length < 2) return '';
-    const sameGraph = new Set(list.map(e =>
-      `${e.graph_version}|${e.projection_version}`)).size === 1;
-    const rows = list.map(e => {
+    const graphVersions = [...new Set(list.map(function(e) { return e.graph_version; }).filter(Boolean))];
+    const projectionVersions = [...new Set(list.map(function(e) { return e.projection_version; }).filter(Boolean))];
+    const sameGraph = new Set(list.map(function(e) {
+      return e.graph_version + '|' + e.projection_version;
+    })).size === 1;
+    const rows = list.map(function(e) {
       const m = e.metrics || {};
       const share = m.largest_community_share;
-      return `<tr>
-        <td>${esc(gmAlgorithmLabel(e.algorithm))}</td>
-        <td>${esc(intNum(m.n_communities))}</td>
-        <td>${esc(pct(share, 2))}</td>
-        <td>${esc(fixed(m.modularity, 6))}</td>
-        <td>${esc(intNum(e.elapsed_ms))}</td>
-        <td>${(typeof share === 'number' && share >= 0.9)
+      return '<tr>'
+        + '<td>' + esc(gmAlgorithmLabel(e.algorithm)) + '</td>'
+        + '<td class="sub">' + esc(entryParamsBrief(e)) + '</td>'
+        + '<td>' + esc(intNum(m.n_communities)) + '</td>'
+        + '<td>' + esc(pct(share, 2)) + '</td>'
+        + '<td>' + esc(fixed(m.modularity, 6)) + '</td>'
+        + '<td>' + esc(intNum(e.elapsed_ms)) + '</td>'
+        + '<td>' + ((typeof share === 'number' && share >= 0.9)
           ? '<b>退化为单社区</b>：几乎没有划分信息'
-          : '—'}</td>
-      </tr>`;
+          : '—') + '</td>'
+        + '</tr>';
     }).join('');
-    return `<article class="analysis-entry"><h3>算法对照</h3>
-      ${sameGraph ? '<p class="sub">两算法使用同一图谱版本与同一投影版本，可比。</p>'
-        : '<p class="sub">两算法的图谱/投影版本不同，不可直接比较。</p>'}
-      <div class="table-scroll"><table class="link-table">
-        <thead><tr><th>算法</th><th>社区数</th><th>最大社区占比</th><th>模块度 Q</th><th>耗时 (ms)</th><th>结论提示</th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table></div>
-      <p class="sub">模块度只衡量划分与图结构的吻合程度；社区数多不等于划分更细更有意义，需结合最大社区占比看是否退化。</p>
-    </article>`;
+    const a = list[0].metrics || {};
+    const b = list[1].metrics || {};
+    const diffBits = [];
+    if (typeof a.n_communities === 'number' && typeof b.n_communities === 'number') {
+      diffBits.push('社区数相差 ' + intNum(Math.abs(a.n_communities - b.n_communities)));
+    }
+    if (typeof a.largest_community_share === 'number'
+        && typeof b.largest_community_share === 'number') {
+      diffBits.push('最大社区占比相差 '
+        + pct(Math.abs(a.largest_community_share - b.largest_community_share), 2));
+    }
+    return '<article class="analysis-entry"><h3>算法对照</h3>'
+      + '<p class="sub">输入图谱版本：' + esc(graphVersions.join(' / ') || '—')
+      + '；投影版本：' + esc(projectionVersions.join(' / ') || '—') + '。'
+      + (sameGraph
+        ? '两算法使用同一图谱版本与同一投影版本，可比。'
+        : '两算法的图谱/投影版本不同，不可直接比较。')
+      + '</p>'
+      + '<div class="table-scroll"><table class="link-table">'
+      + '<thead><tr><th>算法</th><th>算法参数</th><th>社区数</th>'
+      + '<th>最大社区占比</th><th>模块度 Q</th><th>耗时 (ms)</th><th>结论提示</th></tr></thead>'
+      + '<tbody>' + rows + '</tbody></table></div>'
+      + (diffBits.length
+        ? '<p class="sub"><b>实际差异：</b>' + esc(diffBits.join('；'))
+          + '。模块度只衡量划分与图结构的吻合程度；社区数多不等于划分更细更有意义，需结合最大社区占比看是否退化。</p>'
+        : '')
+      + '</article>';
   }
-
 
   // ---------- 推荐结果（成员A 的两个模型；这里只重排接口返回值） ----------
   const REC_ALGORITHM_CN = {
@@ -1344,7 +1427,8 @@ const Render = (function () {
   // 两种都原样展示节点与评分，不做任何改写或推断
   function recEvidenceText(ev) {
     if (!ev || typeof ev !== 'object') return '—';
-    const kind = REC_EVIDENCE_CN[ev.evidence_type] || ev.evidence_type || '证据';
+    const kind = (REC_EVIDENCE_CN[ev.evidence_type] || ev.evidence_type || '证据')
+      + (ev.source_record ? '（来源 ' + esc(display(ev.source_record)) + '）' : '');
     if (ev.evidence_type === 'kg_two_hop_path') {
       const path = Array.isArray(ev.path) ? ev.path.join(' → ') : '';
       return `${kind}：<span class="mono">${esc(path || ev.source_node + ' → ' + ev.target_node)}</span>（评分 ${esc(display(ev.weight))}）`;
@@ -1381,40 +1465,66 @@ const Render = (function () {
       <p class="sub">分数是模型原始 logit，只用于同算法内排序；sigmoid 概率受负采样比例影响、未经校准，<b>不是用户真实点击概率</b>；不同算法的 logit 尺度不可直接比较大小。</p>`;
   }
 
+  function entryParamsBrief(entry) {
+    const p = (entry.algorithm_details && entry.algorithm_details.parameters)
+      || entry.parameters || {};
+    const keys = Object.keys(p).sort();
+    if (!keys.length) return '—';
+    return keys.map(function(k) { return k + '=' + JSON.stringify(p[k]); }).join(' · ');
+  }
+
   function renderRecommendationComparison(entries) {
-    const sameGraph = entries.every(e => e.graph_version === entries[0].graph_version);
-    const top = entry => {
-      const recs = ((entry.result || {}).recommendations) || [];
-      return recs;
-    };
-    const topSets = entries.map(e => new Set(top(e).map(r => String(r.movie_id))));
-    const overlap = topSets.length >= 2
-      ? topSets[0].size
-        ? [...topSets[0]].filter(id => topSets.slice(1).every(s => s.has(id))).length
-        : 0
+    const list = (entries || []).filter(Boolean);
+    if (list.length < 2) return '';
+    const graphVersions = [...new Set(list.map(function(e) { return e.graph_version; }).filter(Boolean))];
+    const sameGraph = list.every(function(e) {
+      return e.graph_version && e.graph_version === list[0].graph_version;
+    });
+    function recsOf(entry) {
+      return ((entry.result || {}).recommendations) || [];
+    }
+    const topSets = list.map(function(e) {
+      return new Set(recsOf(e).map(function(r) { return String(r.movie_id); }));
+    });
+    const denom = Math.max.apply(null, topSets.map(function(s) { return s.size; }).concat([0]));
+    const overlap = denom
+      ? [...topSets[0]].filter(function(id) {
+          return topSets.slice(1).every(function(s) { return s.has(id); });
+        }).length
       : null;
-    const rows = entries.map(entry => {
-      const recs = top(entry);
+    const overlapRate = (overlap === null || !denom) ? '—' : pct(overlap / denom, 1);
+    const rows = list.map(function(entry) {
+      const recs = recsOf(entry);
       const first = recs[0] || {};
-      return `<tr>
-        <td>${esc(recAlgorithmLabel(entry.algorithm))}</td>
-        <td class="mono">${esc(display(entry.model_version))}</td>
-        <td class="mono">${esc(display(first.movie_id))}</td>
-        <td>${esc(display(first.title))}</td>
-        <td class="mono">${esc(fixed(first.score, 6))}</td>
-        <td>${esc((recs[0] && (recs[0].evidence || [])[0] || {}).evidence_type || '—')}</td>
-        <td class="mono">${esc(display(entry.result_version))}</td>
-      </tr>`;
+      const ev = (first.evidence || [])[0] || {};
+      const wall = (entry._execution || {}).wall_ms;
+      return '<tr>'
+        + '<td>' + esc(recAlgorithmLabel(entry.algorithm)) + '</td>'
+        + '<td class="sub">' + esc(entryParamsBrief(entry)) + '</td>'
+        + '<td class="mono">' + esc(display(entry.model_version)) + '</td>'
+        + '<td class="mono">' + esc(display(first.movie_id)) + '</td>'
+        + '<td>' + esc(display(first.title)) + '</td>'
+        + '<td class="mono">' + esc(fixed(first.score, 6)) + '</td>'
+        + '<td>' + esc(ev.evidence_type || '—') + '</td>'
+        + '<td class="mono">' + esc(display(entry.result_version)) + '</td>'
+        + '<td class="mono">' + esc(intNum(wall)) + '</td>'
+        + '</tr>';
     }).join('');
-    return `<article class="analysis-entry"><h3>算法对照</h3>
-      ${sameGraph ? '<p class="sub">两个模型使用同一图谱版本，Top-10 名单可直接比较；分数尺度不同，只比较名单与证据，不比较分数大小。</p>'
-        : '<p class="sub">两模型使用的图谱版本不同，名单不可直接比较。</p>'}
-      <div class="table-scroll"><table class="link-table">
-        <thead><tr><th>算法</th><th>模型版本</th><th>Top-1 电影 ID</th><th>Top-1 标题</th><th>Top-1 分数（logit）</th><th>Top-1 证据类型</th><th>结果版本</th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table></div>
-      ${overlap === null ? '' : `<p class="sub">Top-10 名单重合：<b>${esc(overlap)}</b> / ${esc(Math.max(...topSets.map(s => s.size)))} 部（重合高说明两个模型在该用户上判断一致，不代表推荐更准）。</p>`}
-    </article>`;
+    return '<article class="analysis-entry"><h3>算法对照</h3>'
+      + '<p class="sub">输入图谱版本：' + esc(graphVersions.join(' / ') || '—') + '。'
+      + (sameGraph
+        ? '两个模型使用同一图谱版本，Top-10 名单可直接比较；分数尺度不同，只比较名单与证据，不比较分数大小。'
+        : '两模型使用的图谱版本不同，名单不可直接比较。')
+      + '</p>'
+      + '<div class="table-scroll"><table class="link-table">'
+      + '<thead><tr><th>算法</th><th>算法参数</th><th>模型版本</th>'
+      + '<th>Top-1 电影 ID</th><th>Top-1 标题</th><th>Top-1 分数（logit）</th>'
+      + '<th>Top-1 证据类型</th><th>结果版本</th><th>耗时 (ms)</th></tr></thead>'
+      + '<tbody>' + rows + '</tbody></table></div>'
+      + (overlap === null ? '' : '<p class="sub">Top-10 名单重合：<b>' + esc(overlap) + '</b> / '
+          + esc(denom) + ' 部（' + esc(overlapRate) + '）；重合高说明两个模型在该用户上判断一致，不代表推荐更准。</p>')
+      + '<p class="sub">接口未返回离线准确率/召回率，本表不比较模型准确率；耗时来自算法执行信封 wall_ms，不是精确 CPU/内存计量。</p>'
+      + '</article>';
   }
 
     function renderLimitations(limitations) {
@@ -1534,14 +1644,20 @@ const Render = (function () {
   }
 
   function analysisReport(result, entries) {
+    // 结果接口没有单独的 source 字段；显式列出数据来源，数据版本仍单独保留。
+    // 仅当接口给出 data_source/source 时才用接口值，否则用项目数据集名 + 版本标识。
+    const dataSource = result.data_source || result.source
+      || (result.data_version ? 'MovieLens 1M（' + result.data_version + '）' : undefined);
     const versionRows = [
       ['任务 ID', result.task_id],
       ['分析口径版本', result.analysis_version],
+      ['数据来源', dataSource],
       ['数据版本', result.data_version],
       ['画像版本', result.profile_version],
       ['图谱版本', result.graph_version],
       ['投影版本', result.projection_version],
       ['代码版本', result.code_version],
+      ['结果生成时间', result.created_at],
       ['T1', result.T1],
       ['T2', result.T2]
     ].filter(([, v]) => v !== undefined && v !== null && v !== '');

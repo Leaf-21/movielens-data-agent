@@ -65,6 +65,17 @@
       '请给用户 1208 推荐 10 部电影，并给出推荐理由与图谱证据。'
   };
 
+  // 输入区必填/可选说明：字段本身已有默认值时，不把“可选”说成“必填”
+  const TASK_REQUIREMENTS = {
+    cleaning: '必填：自然语言问题；数据版本、规则版本可选（已有默认值）。',
+    classification: '必填：用户 ID + 电影 ID；算法与参数、数据版本可选。',
+    clustering: '必填：至少一个用户 ID；算法与参数、数据版本可选。',
+    dimensionality_reduction: '必填：至少一个用户 ID；算法与参数、画像版本可选。',
+    link_analysis: '必填：目标类型 + 对应目标（电影/用户/主题）；top_k、图谱版本可选；算法留空 = 对照全部登记算法。',
+    graph_mining: '必填：无（不填目标即全图挖掘）；目标电影/社区、图谱版本可选；算法留空 = 对照全部登记算法。',
+    recommendation: '必填：目标用户 ID（仅一个）；top_k、排除电影、图谱版本可选；算法留空 = 对照全部登记模型。'
+  };
+
   // 各任务类型可一键运行的默认参数（取自真实可跑通的拟合用户与已登记算法）
   // 降维 user_ids 留空 = 使用 profile-v1 全部拟合用户（已验证可跑通）；
   // 聚类 user_ids 必填，这里给一组真实存在且有训练期历史的拟合用户。
@@ -371,6 +382,8 @@
     $('#profileVersionField').classList.toggle('hidden', link || gm || rec);
     const movieField = $('#analysisMovieId').closest('label');
     movieField.classList.toggle('hidden', taskType !== 'classification');
+    const req = $('#taskRequirements');
+    if (req) req.textContent = TASK_REQUIREMENTS[taskType] || '';
 
     // 顶栏标题 / 副标题 / 类型徽标 跟随当前类别
     const title = $('#pageTitle');
@@ -689,8 +702,10 @@
     const list = availableAlgorithms[taskType] || FALLBACK_ALGORITHMS[taskType] || [];
     const prev = sel.value;
     // 迭代三类别需要"算法对照"（需求第 7 项）：保留一个空值选项 = 不指定算法，
-    // 由后端按登记顺序跑全部算法做对照。其余类别不提供该选项。
-    const allowAll = taskType === 'link_analysis' || taskType === 'graph_mining';
+    // 由后端按登记顺序跑全部算法做对照。推荐也有两个登记模型，必须能选到该选项；
+    // 其余类别不提供。
+    const allowAll = taskType === 'link_analysis' || taskType === 'graph_mining'
+      || taskType === 'recommendation';
     sel.innerHTML = (allowAll
       ? '<option value="">对照：全部登记算法</option>' : '')
       + list.map(a => `<option value="${a}">${a}</option>`).join('');

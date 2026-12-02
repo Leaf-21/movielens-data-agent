@@ -102,6 +102,7 @@ test('推荐：同类型证据给出共享类型', () => {
   const html = htmlOf('#analysisResults');
   assert.ok(html.includes('同类型证据'), '缺少同类型证据标签');
   assert.ok(html.includes('Comedy'), '应展示共享类型');
+  assert.ok(html.includes('来源 ratings.dat:43946'), '证据来源记录不能被渲染丢掉');
 });
 
 // ---------- 3. 分数语义 ----------
@@ -124,6 +125,10 @@ test('推荐：算法对照给出模型版本与 Top-10 名单重合数', () => 
   assert.ok(html.includes('Top-10 名单重合'), '缺少名单重合说明');
   assert.ok(/Top-10 名单重合：<b>0<\/b> \/ 10/.test(html), '两个模型 Top-10 应完全不重合');
   assert.ok(html.includes('不代表推荐更准'), '重合数不能被解释为准确率');
+  assert.ok(html.includes('算法参数'), '推荐对照也应列出参数');
+  assert.ok(html.includes('输入图谱版本：20261201_002'), '推荐对照应给出输入图谱版本');
+  assert.ok(html.includes('12,635'), '推荐对照应列出执行信封耗时');
+  assert.ok(html.includes('接口未返回离线准确率'), '没有离线准确率时必须如实说明');
 });
 
 // ---------- 5. 样例与报告 ----------
@@ -141,6 +146,14 @@ test('推荐：报告追溯目标用户与模型版本', () => {
   assert.ok(report.includes('推荐目标用户'), '报告缺少目标用户');
   assert.ok(report.includes('算法信封中的模型版本'), '报告缺少模型版本');
   assert.ok(report.includes('20261201_002'), '报告应带图谱版本');
+  assert.ok(report.includes('结果生成时间'), '报告应带结果生成时间');
+});
+
+test('推荐：只选一个算法时不渲染“算法对照”', () => {
+  const one = JSON.parse(JSON.stringify(fixture));
+  one.results = [one.results[0]];
+  Render.analysis(one);
+  assert.ok(!htmlOf('#analysisResults').includes('算法对照'), '单算法没有对照，不应伪造表格');
 });
 
 // ---------- 6. 边界 ----------

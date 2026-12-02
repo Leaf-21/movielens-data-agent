@@ -99,6 +99,8 @@ test('图挖掘：最大社区表给出成员数、主要类型、内部密度�
   assert.ok(/<colgroup>/.test(html), '社区表缺少 colgroup 列宽定义');
   assert.ok(html.includes('table-scroll'), '社区表应放在 table-scroll 容器内');
   assert.ok(html.includes('class="link-table comm-table"'), '社区表应同时具备 link-table 外观类');
+  assert.ok(html.includes('社区摘要'), '接口已有社区 summary，页面不能丢掉');
+  assert.ok(html.includes('社区内边 487865 条'), '社区摘要应原样展示接口 summary');
 });
 
 // ---------- 3. 代表电影卡 ----------
@@ -138,6 +140,10 @@ test('图挖掘：算法对照表说明同图可比并标注退化为单社区',
   assert.ok(html.includes('算法对照'), '缺少算法对照');
   assert.ok(html.includes('同一图谱版本与同一投影版本'), '应说明同一图谱/投影版本');
   assert.ok(html.includes('退化为单社区'), 'LPA 应被标注为单社区退化');
+  assert.ok(html.includes('算法参数'), '对照表应包含算法参数');
+  assert.ok(html.includes('输入图谱版本：20261201_001'), '对照表应显式给出输入图谱版本');
+  assert.ok(html.includes('实际差异'), '对照应给出真实差异摘要');
+  assert.ok(html.includes('社区数相差'), '差异应来自两算法实际指标');
   assert.ok(html.includes('0.000000'), 'LPA 模块度 0 应如实展示');
 });
 

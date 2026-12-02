@@ -1244,6 +1244,8 @@ button.ghost:disabled { opacity: .5; cursor: not-allowed; }
 
 ul.lim-list { margin: 5px 0 0; padding-left: 19px; }
 ul.lim-list li { font-size: 12.5px; margin-bottom: 4px; }
+ul.summary-list { margin: 6px 0 10px; padding-left: 20px; }
+ul.summary-list li { margin: 8px 0; line-height: 1.6; }
 
 details.fold { margin-top: 9px; }
 details.fold summary { cursor: pointer; color: var(--accent-2); font-size: 12px; }
@@ -1601,3 +1603,12 @@ ul.rep-list li { font-size: 12px; }
 .comm-table td:first-child,
 .comm-table td:nth-child(2),
 .comm-table td:nth-child(4) { font-variant-numeric: tabular-nums; }
+
+/* 任务输入区的必填/可选说明：跨满整行，避免挤在单个字段下 */
+.task-requirements {
+  grid-column: 1 / -1;
+  margin: 2px 2px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}

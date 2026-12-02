@@ -198,6 +198,27 @@ test('未知状态阶段容错', () => {
   assert.strictEqual(document.querySelector('#statusBadge').textContent, '运行中');
 });
 
+test('执行失败时原样展示错误码、原因与阶段', () => {
+  Render.status({ task_id: 't4', task_type: 'recommendation', status: 'FAILED',
+                  stage: 'FAILED', message: '执行失败',
+                  error: { code: 'GRAPH_NOT_READY', message: '知识图谱未就绪',
+                           stage: 'VALIDATE' } });
+  const box = document.querySelector('#statusError');
+  assert.ok(!box.classList.contains('hidden'));
+  assert.ok(box.innerHTML.includes('GRAPH_NOT_READY'));
+  assert.ok(box.innerHTML.includes('知识图谱未就绪'));
+  assert.ok(box.innerHTML.includes('VALIDATE'));
+});
+
+test('执行状态展示输入图谱版本', () => {
+  Render.status({ task_id: 't3', task_type: 'recommendation',
+                  status: 'RUNNING', stage: 'GENERATE_RECOMMENDATION',
+                  graph_version: '20261201_002' });
+  const html = document.querySelector('#metaGrid').innerHTML;
+  assert.ok(html.includes('输入图谱版本'));
+  assert.ok(html.includes('20261201_002'));
+});
+
 test('分析任务进度显示画像构建和算法执行阶段', () => {
   Render.status({ task_id: 't2', task_type: 'dimensionality_reduction',
                   status: 'RUNNING', stage: 'PROFILE_BUILD' });
