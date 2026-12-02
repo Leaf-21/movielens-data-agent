@@ -16,7 +16,7 @@
 | 前端：算法对照区 | 已完成 | 两算法并列 + Top-5 交集 + 明确"不能跨算法比较大小" |
 | 前端：推荐区 / 图挖掘区 | 图挖掘区已完成；推荐区未开始 | 图挖掘区展示真实 Louvain/LPA 结果（社区摘要、代表电影、结构统计、算法对照）；推荐区等成员A 的推荐接口返回真实推荐与证据，不做假页面 |
 | 前端：输入区与执行状态 | 已扩展 | 新增链接分析、图挖掘两种任务类型与各自的目标字段、top_k、图谱版本；未就绪时一并禁用 |
-| 测试 | 已完成 | Python 109 用例 + Node 54 用例，全部通过（详见第七节） |
+| 测试 | 已完成 | Python 109 用例 + Node 58 用例，全部通过（详见第七节） |
 | 实验记录 | 已完成（真实图谱） | `reports/iteration3/链接分析实验记录-成员C.md`，数值来自真实图谱；含三种种子入口（电影/用户/主题）与 `restart_prob` 敏感性 |
 | 真实图谱数值 | 已完成 | 本机用成员A 的 `graph_build.py` 重建 `20261201_001`（与 A 的 manifest 计数逐项一致），工具从 `RATED` 边现算协评投影 |
 | 联调记录与演示流程 | 已补 | `docs/迭代三/交付/成员C_联调记录与演示流程.md` |
@@ -164,11 +164,12 @@ RWR 版本：
 | 注册/路由回归 `tests/agent/test_registry_router.py` | 23 | 通过 | 含 `link_analysis_pagerank/random_walk` 在册断言 |
 | 前端渲染（链接分析） `tests/frontend/test_link_render.mjs` | 13 | 通过 | `node tests/frontend/test_link_render.mjs` |
 | 前端渲染（图挖掘） `tests/frontend/test_graph_mining_render.mjs` | 13 | 通过 | `node tests/frontend/test_graph_mining_render.mjs` |
+| 前端接线回归（新增） `tests/frontend/test_app_wiring.mjs` | 4 | 通过 | `node tests/frontend/test_app_wiring.mjs` |
 | 前端回归（既有） | 28 | 通过 | `node tests/frontend/test_render.mjs`、`test_render_contract.mjs` |
 
-合计：**Python 109 用例（含 skipped=2）+ Node 54 用例，全部通过**（2026-12-02 本机）。
+合计：**Python 109 用例（含 skipped=2）+ Node 58 用例，全部通过**（2026-12-02 本机）。
 
-`python tests/run_all.py --only frontend` → **54 用例 0 失败**。
+`python tests/run_all.py --only frontend` → **58 用例 0 失败**。
 
 关于 `--only agent` 的 100 项失败：全部出现在使用 `tempfile.mkdtemp()` 的既有用例上。
 本机处于受限沙箱（低完整性令牌），`tempfile` 以 0700 建的目录连本进程都无法遍历，
