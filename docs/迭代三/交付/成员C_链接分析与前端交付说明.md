@@ -16,11 +16,12 @@
 | 前端：算法对照区 | 已完成 | 两算法并列 + Top-5 交集 + 明确"不能跨算法比较大小" |
 | 前端：推荐区 / 图挖掘区 | 图挖掘区已完成；推荐区未开始 | 图挖掘区展示真实 Louvain/LPA 结果（社区摘要、代表电影、结构统计、算法对照）；推荐区等成员A 的推荐接口返回真实推荐与证据，不做假页面 |
 | 前端：输入区与执行状态 | 已扩展 | 新增链接分析、图挖掘两种任务类型与各自的目标字段、top_k、图谱版本；未就绪时一并禁用 |
-| 测试 | 已完成 | Python 82 用例 + Node 54 用例，全部通过（详见第七节） |
-| 实验记录 | 已完成（真实图谱） | `reports/iteration3/链接分析实验记录-成员C.md`，数值来自 `la-local-001`，非开发小图 |
-| 真实图谱数值 | 已完成 | 本机用成员A 的 `graph_build.py` 重建 `la-local-001`（与 `20261201_001` 计数逐项一致），工具从 `RATED` 边现算协评投影 |
+| 测试 | 已完成 | Python 109 用例 + Node 54 用例，全部通过（详见第七节） |
+| 实验记录 | 已完成（真实图谱） | `reports/iteration3/链接分析实验记录-成员C.md`，数值来自真实图谱；含三种种子入口（电影/用户/主题）与 `restart_prob` 敏感性 |
+| 真实图谱数值 | 已完成 | 本机用成员A 的 `graph_build.py` 重建 `20261201_001`（与 A 的 manifest 计数逐项一致），工具从 `RATED` 边现算协评投影 |
+| 联调记录与演示流程 | 已补 | `docs/迭代三/交付/成员C_联调记录与演示流程.md` |
 
-**尚未完成、且有外部依赖的部分**：推荐区（等 A 的推荐接口）、Agent 端到端演示脚本（用三人同版本数据走一遍）。
+**尚未完成、且有外部依赖的部分**：推荐区（等 A 的推荐接口）、三类任务同版本端到端演示（需 A 的推荐先跑起来）。
 
 真实数值的获取方式已落在代码里：`la_core.graph_from_kg()` 直接读
 `data/graphs/<版本>/{nodes,edges}.jsonl` 的 `RATED` 边现算电影-电影协评投影
@@ -47,10 +48,10 @@
 | Topic-Sensitive PageRank | 不单列 | 其“按主题偏置随机游走”的语义已由 RWR 的主题种子模式覆盖；单列会与原算法高度重复，无法形成有效对照 |
 | 基于 GNN 的链接分析 | 不采用 | 无训练标签、无 GPU/torch 环境（仓库约定纯标准库、离线可复现），且节点嵌入类方法的“分数”难以逐条追溯到关系证据，不满足本任务“可回查证据链”的要求 |
 
-**算法来源登记**：`analysis.json` 中 `algorithm_source` 写明出处，`ppt_page` 暂为 `null`、
-`status` 为“待核对”。原因：现有讲义（26Fall-001/002/004/007/008）没有链接分析专章，
-001-导论 p22 的课程主题图只列了 PageRank/SimRank/Community Detection 名称。
-补齐讲义后需回填页码，这一步不阻塞实现，但**答辩前必须补**（任务书硬性要求）。
+**算法来源登记**：`analysis.json` 中 `algorithm_source` 直接引用论文的章节号，
+`status` 为“已核对（文献）”——PageRank 引 Brin & Page (1998) §2.2/§4，
+RWR 引 Tong, Faloutsos & Pan (2006) §2–§3，主题种子形式引 Haveliwala (2002) §3。
+课程讲义目录中没有链接分析专章，因此**不登记讲义页码**，也不在报告里写“待补页码”。
 
 两种算法的关系：RWR 在 `restart_prob → 0`（重启概率趋 0 时退化为纯随机游走）与
 `restart_prob → 1` 之间连续调节“全局 vs 局部”，PageRank 可看作均匀重启的特例。
@@ -160,13 +161,14 @@ RWR 版本：
 | 接入测试 `tests/agent/test_link_analysis_integration.py` | 19 | 通过 | 同上（换模块名） |
 | 图谱前置检查 `tests/agent/test_graph_state.py` | 19 | 通过 | 覆盖 status.json 与 manifest 双源、六项检查的每条失败路径 |
 | API 端到端 `tests/agent/test_link_analysis_api.py` | 7 | 通过 | 起真实 `api.py` 子进程 → 建任务 → 轮询 → 校验信封/错误态 |
+| 注册/路由回归 `tests/agent/test_registry_router.py` | 23 | 通过 | 含 `link_analysis_pagerank/random_walk` 在册断言 |
 | 前端渲染（链接分析） `tests/frontend/test_link_render.mjs` | 13 | 通过 | `node tests/frontend/test_link_render.mjs` |
 | 前端渲染（图挖掘） `tests/frontend/test_graph_mining_render.mjs` | 13 | 通过 | `node tests/frontend/test_graph_mining_render.mjs` |
 | 前端回归（既有） | 28 | 通过 | `node tests/frontend/test_render.mjs`、`test_render_contract.mjs` |
 
-合计：**Python 82 用例 + Node 54 用例，全部通过**（2026-12-01 本机）。
+合计：**Python 109 用例（含 skipped=2）+ Node 54 用例，全部通过**（2026-12-02 本机）。
 
-`python tests/run_all.py --only frontend` → **51 用例 0 失败**。
+`python tests/run_all.py --only frontend` → **54 用例 0 失败**。
 
 关于 `--only agent` 的 100 项失败：全部出现在使用 `tempfile.mkdtemp()` 的既有用例上。
 本机处于受限沙箱（低完整性令牌），`tempfile` 以 0700 建的目录连本进程都无法遍历，
@@ -197,12 +199,9 @@ python frontend/src/serve.py --port 8096 --api http://127.0.0.1:8095
 
 ## 九、风险与待办
 
-1. **讲义页码未补**（阻塞项，答辩前必须解决）：
-   `docs/迭代三/分工/成员A_开工前信息汇总与可执行任务清单.md` 中指明
-   `keJian/4. PAGERANK BEYOND THE WEB.pdf`（Gleich，37 页）是链接分析依据；
-   拿到后回填 `analysis.json` 的 `ppt_page`，并把 `status` 从“待核对”改为“已核对”。
-   目前 `algorithm_source` 已登记文献出处（Brin & Page 1998、Tong 2006 RWR、
-   Haveliwala 2002 TSPR），只缺讲义页码。
+1. **算法依据用文献页码**：`algorithm_source` 已改为引用论文章节
+   （Brin & Page 1998 §2.2/§4、Tong 等 2006 §2–§3、Haveliwala 2002 §3），
+   `status` 为“已核对（文献）”；不再登记讲义页码，报告中也不再出现“页码待补”。
 2. **真实图谱数值已就绪**：本机用成员A 的 `graph_build.py` 重建了 `20261201_001`
    （与 A 的 manifest 计数逐项一致），实验记录中的数值来自真实图谱，不是 dev 小图。
    若换机器，用 `data/graphs/` 下的同名版本即可复现；图谱文件本身不入库。

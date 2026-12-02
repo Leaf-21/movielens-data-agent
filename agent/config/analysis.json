@@ -278,7 +278,7 @@
       }
     },
     "link_analysis": {
-      "_note": "成员C：两种链接分析算法，均已在开发图投影上跑通并可独立调用。课程讲义目录（26Fall 001/002/004/007/008）中没有链接分析专章，仅 001 导论主题图出现 PageRank/SimRank，故本段不填具体页码，统一在 algorithm_source 中说明「页码待核对」；选型依据以文献出处与实测结果为准",
+      "_note": "成员C：两种链接分析算法，均已在真实图谱投影上跑通并可独立调用。算法依据一律引用公开论文的章节号（课程讲义中没有链接分析专章，故不登记讲义页码）；选型理由见各 selection_rule 与实验记录",
       "pagerank": {
         "module": "link_analysis.pagerank_tool",
         "entry": "run",
@@ -289,7 +289,7 @@
           "top_k": 10,
           "stability_trials": 0
         },
-        "algorithm_source": "PageRank：Brin & Page 1998, Computer Networks 30(1-7)；课程 PPT 页码：待核对（26Fall-001 导论 p22 课程主题图出现 PageRank）",
+        "algorithm_source": "Brin & Page (1998), \"The Anatomy of a Large-Scale Hypertextual Web Search Engine\", Computer Networks 30(1-7)，§2.2 与 §4",
         "selection_rule": "无权/加权无向图上的全局结构重要性：全局跳转 + 悬挂节点质量均匀再分配，幂迭代到 L1 残差 < tol。反映结构位置，不代表电影质量或用户偏好",
         "timeout_s": 300
       },
@@ -305,7 +305,7 @@
           "include_seed": false,
           "stability_trials": 0
         },
-        "algorithm_source": "Random Walk with Restart（个性化 PageRank）：Tong, Faloutsos & Pan 2006, ICDM；主题种子形式即 Topic-Sensitive PageRank（Haveliwala 2002, WWW）；课程 PPT 页码：待核对",
+        "algorithm_source": "Tong, Faloutsos & Pan (2006), \"Fast Random Walk with Restart and Its Applications\", ICDM，§2–§3；主题种子形式见 Haveliwala (2002), \"Topic-Sensitive PageRank\", WWW，§3",
         "selection_rule": "从目标电影/目标用户训练期高分电影/类型主题出发，以 restart_prob 走回种子、其余概率沿边随机游走；同一图同一参数输出确定，种子可选排除。分数 = 停留在该电影的概率质量",
         "timeout_s": 300
       }

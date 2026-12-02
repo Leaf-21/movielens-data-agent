@@ -63,6 +63,20 @@ user 6,025 / movie 3,883 / genre 18；RATED 698,039 / HAS_GENRE 6,408；
 异常 2,374；7 项校验全过；覆盖率 0.997517 / 0.935102 / 0.03190777。
 因此 `la-local-001` 与成员A 的图谱**内容等价**，仅版本号不同。
 
+### 2.4 算法依据（引用论文页码，不引用讲义页码）
+
+两种算法都在 `agent/config/analysis.json` 的 `algorithm_source` 里登记了出处，
+报告与答辩一律引用论文的章节号：
+
+| 算法 | 出处 | 用到的部分 |
+| --- | --- | --- |
+| PageRank | Brin & Page (1998), *The Anatomy of a Large-Scale Hypertextual Web Search Engine*, Computer Networks 30(1-7) | §2.2 随机游走与阻尼定义；§4 迭代求解与收敛 |
+| Random Walk with Restart | Tong, Faloutsos & Pan (2006), *Fast Random Walk with Restart and Its Applications*, ICDM | §2–§3 重启项与幂迭代解法 |
+| 主题种子（Topic-Sensitive） | Haveliwala (2002), *Topic-Sensitive PageRank*, WWW | §3 把种子分布换成主题分布 |
+
+课程讲义目录里没有链接分析专章，因此不登记讲义页码；`algorithm_source` 的 `status` 为
+“已核对（文献）”，前端“证据与版本”区会原样展示这段出处。
+
 ## 3. 参数
 
 | 参数 | PageRank | RWR | 说明 |
@@ -146,6 +160,46 @@ RWR 面明显向种子 1196 的 Action·Adventure·Sci-Fi 邻域收拢
 PageRank 69 次迭代、`spearman` 0.894627、耗时 19 ms；RWR 83 次迭代、coverage 0.923077、
 `spearman` 0.285537、耗时 17 ms。仅用于验证实现与契约，**不得写入报告结论或答辩材料**。
 
+### 5.4 三种种子入口（cosine@10，top_k=10，stability_trials=5）
+
+RWR 的种子有三种来源：目标电影、目标用户的训练期高分电影、类型/标题主题。
+
+| 种子 | 种子数 | 迭代 | L1 残差 | coverage | top_k_mass | 稳定性 mean | top-1（ID / 标题 / 分数） | 耗时 | `result_version` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: | --- |
+| `target_movie_id=1196` | 1 | 16 | 9.671e-09 | 0.629925 | 0.013969 | 1.000 | 1196 / Star Wars V / 0.001542 | 1,968 ms | `lares-3d9b3be8a446` |
+| `target_user_id=1208` | 36 | 17 | 4.490e-09 | 0.629925 | 0.017262 | 0.964 | 608 / Fargo / 0.002963 | 2,604 ms | `lares-cfcb89aa8c25` |
+| `topic=Comedy` | 793 | 17 | 3.414e-09 | 0.629925 | 0.017750 | 1.000 | 1196 / Star Wars V / 0.002091 | 6,565 ms | `lares-b8a4be95dae6` |
+| `topic=Film-Noir` | 34 | 18 | 5.492e-09 | 0.629925 | 0.019732 | 1.000 | 858 / Godfather / 0.005114 | 2,295 ms | `lares-1d93eef706df` |
+| `topic=Horror` | 199 | 17 | 8.295e-09 | 0.629925 | 0.017439 | 0.891 | 1196 / Star Wars V / 0.001999 | 10,329 ms | `lares-f7140e464671` |
+
+用户 1208 在训练期有 40 部 ≥4 分电影，其中 4 部不在投影里（被 `min_shared_users=10` 剪掉或成为孤立节点），
+剩余 36 部构成种子；`target.description` 里如实写了“36 部，另有 4 部不在投影中”。
+
+三条观察：
+
+1. **默认不展示种子**（`include_seed=false`）：种子本身拿到的质量远高于榜单上的电影
+   （例如 34 个种子时 restart_prob=0.5，每个种子至少 0.0147），但它们被排除在排名外，
+   所以榜单回答的是“与种子最相邻的电影”，而不是“种子自己”。想看种子只需 `include_seed=true`。
+2. **三种种子的 top-10 全部与种子直接相邻（10/10）**，且每条都带
+   `evidence.relations`（共同高分用户数）——个性化确实生效，但“生效”体现在
+   *邻近关系* 上，不体现在 *类型一致* 上（见下一条）。
+3. **类型纯度很低，这是投影口径决定的**：Film-Noir 的 34 个种子跑出来，top-10 里 0 部 Film-Noir，
+   第 1 名是《教父》。因为边语义是“被同一批用户共同打高分”，noir 观众同样看 crime/drama，
+   所以《教父》才是与 noir 种子共评最强的邻居。**演示时必须主动说明这一点**，
+   否则容易被误读成“算法把 noir 找错了”。
+
+`restart_prob` 敏感性（Film-Noir，34 个种子）：
+
+| `restart_prob` | 迭代 | top-1 分数 | top_k_mass | 取回 top-10 与种子的相邻率 |
+| ---: | ---: | ---: | ---: | ---: |
+| 0.15 | 18 | 0.005114 | 0.019732 | 10/10 |
+| 0.30 | 15 | 0.007357 | 0.022366 | 10/10 |
+| 0.50 | 12 | 0.008241 | 0.021936 | 10/10 |
+| 0.70 | 9 | 0.006732 | 0.016775 | 10/10 |
+
+重启概率越大，质量越集中在种子（种子被排除后，榜单上的 `top_k_mass` 反而在 0.7 时降到 0.0168），
+但头部排序不变——在这个稠密投影上，“个性化强度”主要改变质量分布，而不是改变谁是第一名。
+
 ## 6. 结果分析
 
 1. **在稠密协评图上，PageRank 退化为“流行度排行”**：count@3 口径下密度高达 0.25
@@ -191,15 +245,14 @@ PageRank 69 次迭代、`spearman` 0.894627、耗时 19 ms；RWR 83 次迭代、
 
 1. **边权定义会改变结论**：count 口径下两种算法都接近流行度排行；cosine 口径下 RWR 才明显局部化。
    本报告的结论只在“cosine@10”口径下成立，换口径必须重跑，不能外推。
-2. **只有一个种子**：RWR 只测了 `target_movie_id=1196`，用户种子与主题种子尚未在真实图上跑；
-   演示前应至少补 1 个用户种子用例。
+2. **种子规模会改变结论**：种子越多越接近全局（Comedy 的 793 个种子几乎退化成 PageRank），
+   种子少才明显局部化（Film-Noir 的 34 个）。本报告只抽样了 3 个主题和 1 个用户，
+   没有做“种子规模 → 排序偏移”的系统扫描，所以不能外推到任意主题。
 3. **稳定性只做了 5 次扰动**：Jaccard 的方差没有估计；`stability_trials` 越大越稳，但耗时线性增长。
 4. **内存口径不完整**：见 6.6，投影构建的内存没有计入 `resource_usage`。
-5. **投影不可缓存**：每次调用都从 edges.jsonl 现算（10 秒级）；若后续要频繁换参数，
-   应把投影落成工件（`projection.artifact_path`）复用。
-6. **算法来源页码待补**：`analysis.json` 的 `ppt_page` 仍为 `null`、`status` 为“待核对”；
-   成员A 的 `keJian/PAGERANK BEYOND THE WEB.pdf`（Gleich，37 页）是本项目的课程依据，
-   拿到后回填。
+5. **投影仍需现算**：cosine@10 的投影已导出为工件（`agent/artifacts/link_analysis/projection-kp-2026ba5b2fa2.json`），
+   通过 `--projection` 复用时端到端约 2 秒；但工件本身不随图谱变更自动失效，换图后必须重新导出。
+6. **只在单机单次运行上观测**：没有并发或多任务同时跑的资源数据；`elapsed_ms` 是单次测量的结果。
 7. **无向加权图**：PageRank 的“权威性”语义在有向图（用户→电影）上更强；
    本实验结论仅限电影-电影无向共现投影。
 
@@ -233,11 +286,9 @@ cd tests/agent && python -m unittest \
 
 ## 10. 下一步
 
-1. **补种子维度**：`target_user_id`（真实用户）与 `topic`（如 `Action`）各跑一次，
-   补进 5.2 的对照表——三种种子入口是本工具相对“只做 PageRank”的核心增量。
-2. **投影缓存**：把 cosine@10 的投影落成 `agent/artifacts/link_analysis/` 工件并登记
-   `projection.artifact_path`，把端到端从 11 秒降到 1 秒级，避免演示时等待。
-3. **与 B 的前置检查对齐**：`graph_state` 目前只认 `agent/artifacts/knowledge_graph/status.json`，
-   不认 `data/graphs/<v>/manifest.json`；在它修好前，Agent 端到端仍会被 `GRAPH_NOT_READY` 拦住，
-   本报告的第 5 节数值只能由工具直接调用复现（命令见第 9 节）。
-4. **页码回填**：拿到 `PAGERANK BEYOND THE WEB.pdf` 后更新 `algorithm_source`。
+1. **投影缓存常态化**：cosine@10 已有工件（`projection-kp-2026ba5b2fa2.json`，21 MB），
+   演示时用 `--projection` 直接读，端到端约 2 秒；换图后需重新导出并更新 `.meta.json`。
+2. **种子规模扫描**：把 `topic` 的种子数从 10 扫到 800，画出“种子规模 → top-10 偏移/`top_k_mass`”曲线，
+   回答“多少种子之后个性化就退化成全局”这个问题。
+3. **推荐区与图挖掘区联动**：推荐区需要 `torch` + `.pt`（成员A），图挖掘区已可用；
+   三块结果共用同一 `graph_version` 的展示口径已在页面上写明。

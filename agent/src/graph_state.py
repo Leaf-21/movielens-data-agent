@@ -237,11 +237,19 @@ def check(requested_version=None, acfg=None):
     st, path = read_status(acfg)
 
     if st is None:
+        graph_cfg = acfg.get('graph') or {}
+        if graph_cfg.get('status_file'):
+            # 显式配置了状态文件：只认它，不回落到 data/graphs（开发/测试常用）
+            message = ('知识图谱尚未构建：显式指定的状态登记文件 %s 不存在，'
+                       '本配置不回落到 %s/<版本>/manifest.json。'
+                       '推荐 / 图挖掘 / 链接分析必须先完成图谱构建与校验。'
+                       % (path, graphs_dir(acfg)))
+        else:
+            message = ('知识图谱尚未构建：未找到状态登记文件 %s，也未找到 %s/<版本>/manifest.json。'
+                       '推荐 / 图挖掘 / 链接分析必须先完成图谱构建与校验。'
+                       % (path, graphs_dir(acfg)))
         raise GraphNotReady(
-            GRAPH_NOT_READY,
-            '知识图谱尚未构建：未找到状态登记文件 %s，也未找到 %s/<版本>/manifest.json。'
-            '推荐 / 图挖掘 / 链接分析必须先完成图谱构建与校验。'
-            % (path, graphs_dir(acfg)),
+            GRAPH_NOT_READY, message,
             {'status_file': path, 'graphs_dir': graphs_dir(acfg),
              'hint': '由成员A 执行图谱构建（graph_build.py）'})
 

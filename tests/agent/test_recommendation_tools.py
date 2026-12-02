@@ -10,35 +10,30 @@ from unittest import mock
 
 import _paths  # noqa: F401
 
-# torch 是推荐模型训练/推理的硬依赖（requirements.txt）。未安装时本模块的
-# 用例无法运行，但**不应让整个文件导入失败**——那会表现为一条
-# "Failed to import test module" 的 ERROR，掩盖真实的功能状态。
-# 这里按依赖缺失跳过，并在跳过原因里写明补装方式。
+# 推荐工具依赖 PyTorch（成员A 的模型实现）。没有 torch 的机器上整类跳过，
+# 避免把“环境缺依赖”记成“代码失败”。装 torch：
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
 try:
-    import torch
-    _TORCH_IMPORT_ERROR = None
-except ImportError as _e:                                   # pragma: no cover
-    torch = None
-    _TORCH_IMPORT_ERROR = str(_e)
+    import torch  # noqa: F401
+    _TORCH_ERROR = None
+except Exception as _exc:  # pragma: no cover - 依赖缺失时
+    _TORCH_ERROR = _exc
 
-from knowledge_graph.errors import (
-    INSUFFICIENT_CANDIDATES,
-    INSUFFICIENT_HISTORY,
-    UNKNOWN_MOVIE,
-    UNKNOWN_USER,
-    VERSION_MISMATCH,
-    GraphError,
-)
-from knowledge_graph.query import GraphView
-
-# recommendation_common 顶层 import torch；torch 缺失时同样降级为"跳过"，
-# 而不是让整个测试文件变成导入错误。
-try:
+if _TORCH_ERROR is None:
+    from knowledge_graph.errors import (
+        INSUFFICIENT_CANDIDATES,
+        INSUFFICIENT_HISTORY,
+        UNKNOWN_MOVIE,
+        UNKNOWN_USER,
+        VERSION_MISMATCH,
+        GraphError,
+    )
+    from knowledge_graph.query import GraphView
     from recommendation import recommendation_common as rec
-except ImportError as _e:                                   # pragma: no cover
-    rec = None
-    if _TORCH_IMPORT_ERROR is None:
-        _TORCH_IMPORT_ERROR = str(_e)
+else:  # pragma: no cover
+    INSUFFICIENT_CANDIDATES = INSUFFICIENT_HISTORY = None
+    UNKNOWN_MOVIE = UNKNOWN_USER = VERSION_MISMATCH = None
+    GraphError = GraphView = rec = None
 
 
 class _Sidecar:
@@ -106,10 +101,7 @@ def _graph():
     }
 
 
-@unittest.skipIf(_TORCH_IMPORT_ERROR is not None,
-                 '依赖 torch 未安装（%s），推荐工具用例跳过；'
-                 '补装：python3 -m pip install -r requirements.txt'
-                 % (_TORCH_IMPORT_ERROR,))
+@unittest.skipUnless(_TORCH_ERROR is None, 'torch 未安装，跳过推荐工具测试')
 class RecommendationToolTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -269,8 +261,8 @@ class RecommendationToolTests(unittest.TestCase):
 
 class Iteration3ReportTests(unittest.TestCase):
     def test_report_uses_current_ablation_without_stale_epoch_claims(self):
-        if _TORCH_IMPORT_ERROR is not None:
-            self.skipTest('依赖 torch 未安装（%s）' % _TORCH_IMPORT_ERROR)
+        if _TORCH_ERROR is not None:
+            self.skipTest('依赖 torch 未安装（%s）' % _TORCH_ERROR)
         from recommendation import train_recommenders as trainer
 
         def metrics(recall, ndcg, popularity, saturation):

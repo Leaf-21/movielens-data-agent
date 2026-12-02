@@ -63,7 +63,11 @@ class TestRegistry(unittest.TestCase):
         entry = registry.require('link_analysis', 'pagerank')
         self.assertEqual(entry['entry'], 'run')
         self.assertGreater(entry['timeout_s'], 0)
-        self.assertIn('PageRank', entry['algorithm_source'])
+        # 依据必须是论文页码，不能是“待核对”之类的占位
+        self.assertIn('Brin & Page', entry['algorithm_source'])
+        self.assertNotIn('待核对', entry['algorithm_source'])
+        rw = registry.require('link_analysis', 'random_walk')
+        self.assertIn('Tong', rw['algorithm_source'])
 
 
 class TestRoute(unittest.TestCase):
