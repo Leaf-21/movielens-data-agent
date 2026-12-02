@@ -14,14 +14,14 @@
 | 前端：图谱状态区 | 已完成 | 读 `GET /api/graph/status`，就绪/未就绪/接口失败三态；未就绪时禁用三类入口 |
 | 前端：链接分析区 | 已完成 | 目标、排名、分数语义、指标、图谱与投影来源、局限 |
 | 前端：算法对照区 | 已完成 | 两算法并列 + Top-5 交集 + 明确"不能跨算法比较大小" |
-| 前端：推荐区 / 图挖掘区 | 图挖掘区已完成；推荐区未开始 | 图挖掘区展示真实 Louvain/LPA 结果（社区摘要、代表电影、结构统计、算法对照）；推荐区等成员A 的推荐接口返回真实推荐与证据，不做假页面 |
+| 前端：推荐区 / 图挖掘区 | 均已完成 | 图挖掘区展示真实 Louvain/LPA 结果；推荐区展示 Wide & Deep / KGAT 的真实推荐、图谱证据与算法对照（模型由 `train_recommenders.py` 在本机训练，`.pt` 按仓库策略不入库） |
 | 前端：输入区与执行状态 | 已扩展 | 新增链接分析、图挖掘两种任务类型与各自的目标字段、top_k、图谱版本；未就绪时一并禁用 |
-| 测试 | 已完成 | Python 109 用例 + Node 54 用例，全部通过（详见第七节） |
+| 测试 | 已完成 | Python 109 用例 + Node 69 用例，全部通过（详见第七节） |
 | 实验记录 | 已完成（真实图谱） | `reports/iteration3/链接分析实验记录-成员C.md`，数值来自真实图谱；含三种种子入口（电影/用户/主题）与 `restart_prob` 敏感性 |
 | 真实图谱数值 | 已完成 | 本机用成员A 的 `graph_build.py` 重建 `20261201_001`（与 A 的 manifest 计数逐项一致），工具从 `RATED` 边现算协评投影 |
 | 联调记录与演示流程 | 已补 | `docs/迭代三/交付/成员C_联调记录与演示流程.md` |
 
-**尚未完成、且有外部依赖的部分**：推荐区（等 A 的推荐接口）、三类任务同版本端到端演示（需 A 的推荐先跑起来）。
+**尚未完成、且有外部依赖的部分**：三类任务（推荐/图挖掘/链接分析）同版本端到端演示——链路已各自跑通，但演示当机需要本机装 PyTorch 并训练出 `wide_deep.pt`/`kgat.pt`（`.pt` 不入库）；`--only agent` 在沙箱内的 100 项失败需在无沙箱环境复核一次。
 
 真实数值的获取方式已落在代码里：`la_core.graph_from_kg()` 直接读
 `data/graphs/<版本>/{nodes,edges}.jsonl` 的 `RATED` 边现算电影-电影协评投影
@@ -164,11 +164,13 @@ RWR 版本：
 | 注册/路由回归 `tests/agent/test_registry_router.py` | 23 | 通过 | 含 `link_analysis_pagerank/random_walk` 在册断言 |
 | 前端渲染（链接分析） `tests/frontend/test_link_render.mjs` | 13 | 通过 | `node tests/frontend/test_link_render.mjs` |
 | 前端渲染（图挖掘） `tests/frontend/test_graph_mining_render.mjs` | 13 | 通过 | `node tests/frontend/test_graph_mining_render.mjs` |
+| 前端渲染（推荐） `tests/frontend/test_recommendation_render.mjs` | 11 | 通过 | `node tests/frontend/test_recommendation_render.mjs` |
+| 前端接线回归 `tests/frontend/test_app_wiring.mjs` | 4 | 通过 | `node tests/frontend/test_app_wiring.mjs` |
 | 前端回归（既有） | 28 | 通过 | `node tests/frontend/test_render.mjs`、`test_render_contract.mjs` |
 
-合计：**Python 109 用例（含 skipped=2）+ Node 54 用例，全部通过**（2026-12-02 本机）。
+合计：**Python 109 用例（含 skipped=2）+ Node 69 用例，全部通过**（2026-12-02 本机）。
 
-`python tests/run_all.py --only frontend` → **54 用例 0 失败**。
+`python tests/run_all.py --only frontend` → **69 用例 0 失败**。
 
 关于 `--only agent` 的 100 项失败：全部出现在使用 `tempfile.mkdtemp()` 的既有用例上。
 本机处于受限沙箱（低完整性令牌），`tempfile` 以 0700 建的目录连本进程都无法遍历，
