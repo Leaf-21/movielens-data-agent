@@ -57,6 +57,10 @@ test('推荐入口走真实 API，并带 top_k/排除项/图谱版本', () => {
     assert(html.includes('id="' + id + '"'), 'index.html 缺少 #' + id);
   }
   assert(html.includes('推荐（图谱 · 用户级）'), '推荐入口说明未更新');
+  assert(app.includes("classList.toggle('analysis-task', analysis)"), '分析类任务未切换到独占一行布局');
+  const css = readFileSync(join(ROOT, 'frontend/public/style.css'), 'utf8');
+  assert(css.includes('.composer-fields.analysis-task > label.field:first-child'), '缺少分析类任务布局样式');
+  assert(/flex:\s*1 1 100%/.test(css), '分析类任务的任务类型应独占一行');
 });
 
 console.log('');

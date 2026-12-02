@@ -357,6 +357,8 @@
     $('#linkFields').classList.toggle('hidden', !link);
     $('#graphMiningFields').classList.toggle('hidden', !gm);
     $('#recommendationFields').classList.toggle('hidden', !rec);
+    // 分析类任务的任务类型独占一行，避免与右侧算法字段底对齐后左上角留白
+    $('#composerFields').classList.toggle('analysis-task', analysis);
     // 链接分析/图挖掘没有"用户画像"输入：隐藏用户 ID 与画像版本，避免误填后被后端忽略
     $('#userIdsField').classList.toggle('hidden', link || gm);
     const uidLabel = $('#userIdsLabelText');

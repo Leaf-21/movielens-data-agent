@@ -1051,6 +1051,9 @@ details.unresolved summary { cursor: pointer; color: var(--warn); font-size: 12.
 }
 .composer-fields.hidden { display: none; }
 
+/* 分析类任务：任务类型独占一行，避免与右侧算法字段底对齐后左上角留白 */
+.composer-fields.analysis-task > label.field:first-child { flex: 1 1 100%; }
+
 .field-row { display: flex; gap: 8px; flex-wrap: wrap; flex: 1 1 auto; }
 .field-row.hidden { display: none; }
 
