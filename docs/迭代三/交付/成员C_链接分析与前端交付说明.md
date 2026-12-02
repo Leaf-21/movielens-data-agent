@@ -1,7 +1,7 @@
 # 成员C 迭代三交付说明：链接分析与前端
 
 - 交付人：成员C
-- 日期：2026-12-01
+- 日期：2026-12-02（补推荐接入与双算法对照）
 - 对应任务书：`docs/迭代三/分工/成员C_链接分析与前端任务书.md`
 - 对应需求：链接分析两种算法、前端 8 个功能区、系统测试与演示
 
@@ -15,13 +15,13 @@
 | 前端：链接分析区 | 已完成 | 目标、排名、分数语义、指标、图谱与投影来源、局限 |
 | 前端：算法对照区 | 已完成 | 两算法并列 + Top-5 交集 + 明确"不能跨算法比较大小" |
 | 前端：推荐区 / 图挖掘区 | 均已完成 | 图挖掘区展示真实 Louvain/LPA 结果；推荐区展示 Wide & Deep / KGAT 的真实推荐、图谱证据与算法对照（模型由 `train_recommenders.py` 在本机训练，`.pt` 按仓库策略不入库） |
-| 前端：输入区与执行状态 | 已扩展 | 新增链接分析、图挖掘两种任务类型与各自的目标字段、top_k、图谱版本；未就绪时一并禁用 |
-| 测试 | 已完成 | Python 109 用例 + Node 69 用例，全部通过（详见第七节） |
+| 前端：输入区与执行状态 | 已扩展 | 新增链接分析、图挖掘两种任务类型与各自的目标字段、top_k、图谱版本；推荐支持目标用户、top_k、排除电影与图谱版本；未就绪时一并禁用 |
+| 测试 | 已完成 | Python 109 用例 + Node 70 用例，全部通过（详见第七节） |
 | 实验记录 | 已完成（真实图谱） | `reports/iteration3/链接分析实验记录-成员C.md`，数值来自真实图谱；含三种种子入口（电影/用户/主题）与 `restart_prob` 敏感性 |
 | 真实图谱数值 | 已完成 | 本机用成员A 的 `graph_build.py` 重建 `20261201_001`（与 A 的 manifest 计数逐项一致），工具从 `RATED` 边现算协评投影 |
 | 联调记录与演示流程 | 已补 | `docs/迭代三/交付/成员C_联调记录与演示流程.md` |
 
-**尚未完成、且有外部依赖的部分**：三类任务（推荐/图挖掘/链接分析）同版本端到端演示——链路已各自跑通，但演示当机需要本机装 PyTorch 并训练出 `wide_deep.pt`/`kgat.pt`（`.pt` 不入库）；`--only agent` 在沙箱内的 100 项失败需在无沙箱环境复核一次。
+**仍属演示级待办**：浏览器手工 NOT_READY 演练与推荐/图挖掘/链接分析三类任务同版本的手工端到端演示。推荐、图挖掘、链接分析三条自动化链路均已跑通；本机已装 PyTorch 2.14.1+cpu 并训练出 `wide_deep.pt`（944 KB）/ `kgat.pt`（3.06 MB），`.pt` 按仓库策略不入库，换机器需重跑 `train_recommenders.py`。自动化测试在 WSL 下为 590 用例 0 失败；历史 Windows 沙箱的 `--only agent` 失败不适用于本环境。
 
 真实数值的获取方式已落在代码里：`la_core.graph_from_kg()` 直接读
 `data/graphs/<版本>/{nodes,edges}.jsonl` 的 `RATED` 边现算电影-电影协评投影
@@ -165,12 +165,12 @@ RWR 版本：
 | 前端渲染（链接分析） `tests/frontend/test_link_render.mjs` | 13 | 通过 | `node tests/frontend/test_link_render.mjs` |
 | 前端渲染（图挖掘） `tests/frontend/test_graph_mining_render.mjs` | 13 | 通过 | `node tests/frontend/test_graph_mining_render.mjs` |
 | 前端渲染（推荐） `tests/frontend/test_recommendation_render.mjs` | 11 | 通过 | `node tests/frontend/test_recommendation_render.mjs` |
-| 前端接线回归 `tests/frontend/test_app_wiring.mjs` | 4 | 通过 | `node tests/frontend/test_app_wiring.mjs` |
+| 前端接线回归 `tests/frontend/test_app_wiring.mjs` | 5 | 通过 | `node tests/frontend/test_app_wiring.mjs` |
 | 前端回归（既有） | 28 | 通过 | `node tests/frontend/test_render.mjs`、`test_render_contract.mjs` |
 
-合计：**Python 109 用例（含 skipped=2）+ Node 69 用例，全部通过**（2026-12-02 本机）。
+合计：**Python 109 用例（含 skipped=2）+ Node 70 用例，全部通过**（2026-12-02 本机）；全量 590 用例 0 失败。
 
-`python tests/run_all.py --only frontend` → **69 用例 0 失败**。
+`python tests/run_all.py --only frontend` → **70 用例 0 失败**。
 
 关于 `--only agent` 的 100 项失败：全部出现在使用 `tempfile.mkdtemp()` 的既有用例上。
 本机处于受限沙箱（低完整性令牌），`tempfile` 以 0700 建的目录连本进程都无法遍历，

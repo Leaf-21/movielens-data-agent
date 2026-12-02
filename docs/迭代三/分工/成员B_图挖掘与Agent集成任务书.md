@@ -152,6 +152,6 @@ reports/iteration3/                  # 图挖掘和 Agent 实验记录
       `test_graph_mining.py` 的 `test_required_keys` 校验信封必需键。
 - [x] 三类任务的运行结果与图谱版本可追溯。
       **PASS**：信封含 `graph_version/projection_version/algorithm_version/
-      result_version`；`tests/run_all.py` 实测 578 用例 0 失败。
+      result_version`；`tests/run_all.py` 实测 590 用例 0 失败。
 
 验收结论（2026-12-02）：9/9 通过，证据见 `reports/iteration3/图挖掘实验记录-成员B.md`。

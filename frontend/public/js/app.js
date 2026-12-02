@@ -104,7 +104,10 @@
     recommendation: {
       userIds: '1208',
       algorithm: '',
-      parameters: ''
+      parameters: '',
+      topK: '10',
+      exclude: '',
+      graphVersion: ''
     }
   };
 
@@ -126,7 +129,7 @@
     dimensionality_reduction: '把 27 维画像压到二维并画出散点图',
     link_analysis: '在图谱投影上比较 PageRank 与带重启随机游走的节点排序与分数',
     graph_mining: '把图谱投影划分成社区，比较 Louvain 与 LPA 的模块度与退化情况',
-    recommendation: '按训练期行为推荐电影，并给出图谱证据（需要已训练的模型检查点）'
+    recommendation: '基于训练期行为与已训练检查点推荐电影，并给出图谱证据'
   };
 
   // 类目图标（内联 SVG，避免任何外部依赖）
@@ -353,8 +356,16 @@
     $('#cleaningFields').classList.toggle('hidden', analysis);
     $('#linkFields').classList.toggle('hidden', !link);
     $('#graphMiningFields').classList.toggle('hidden', !gm);
+    $('#recommendationFields').classList.toggle('hidden', !rec);
     // 链接分析/图挖掘没有"用户画像"输入：隐藏用户 ID 与画像版本，避免误填后被后端忽略
     $('#userIdsField').classList.toggle('hidden', link || gm);
+    const uidLabel = $('#userIdsLabelText');
+    if (uidLabel) {
+      uidLabel.textContent = rec
+        ? '目标用户 ID（推荐必填，仅填一个）' : '用户 ID（逗号分隔）';
+    }
+    const uidInput = $('#analysisUserIds');
+    if (uidInput) uidInput.placeholder = rec ? '例如：1208' : '例如：1000, 2000';
     $('#profileVersionField').classList.toggle('hidden', link || gm || rec);
     const movieField = $('#analysisMovieId').closest('label');
     movieField.classList.toggle('hidden', taskType !== 'classification');
@@ -384,6 +395,11 @@
       // 算法下拉框由 refreshAlgorithmOptions() 统一填充（含默认值），
       // 这里不再单独赋值，否则会覆盖下拉框刚设好的选中项。
       $('#analysisUserIds').value = d.userIds || '';
+      if (rec) {
+        if ($('#recTopK')) $('#recTopK').value = d.topK || '10';
+        if ($('#recExcludeIds')) $('#recExcludeIds').value = d.exclude || '';
+        if ($('#recGraphVersion')) $('#recGraphVersion').value = d.graphVersion || '';
+      }
       renderParamFields();
       if (taskType === 'classification') {
         $('#analysisMovieId').value = d.movieId || '';
@@ -445,7 +461,7 @@
   const GRAPH_TASK_TYPES = [
     ['link_analysis', '链接分析（图谱）'],
     ['graph_mining', '图挖掘（图谱）'],
-    ['recommendation', '推荐（图谱）']
+    ['recommendation', '推荐（图谱 · 用户级）']
   ];
 
   function syncGraphReadiness() {
@@ -454,7 +470,7 @@
       const option = document.querySelector(`#taskType option[value="${value}"]`);
       if (!option) return;
       option.disabled = !ready;
-      option.textContent = ready ? label : label.replace('（图谱）', '（图谱未就绪）');
+      option.textContent = ready ? label : label.replace('（图谱', '（图谱未就绪');
     });
     if (!ready && GRAPH_TASK_TYPES.some(([v]) => v === $('#taskType').value)) {
       $('#taskType').value = 'cleaning';
@@ -514,6 +530,29 @@
     const uid = Number(first);
     if (!Number.isInteger(uid) || uid <= 0) throw new Error('目标用户 ID 必须是正整数');
     payload.user_id = uid;
+
+    let topK = 10;
+    const rawTopK = ($('#recTopK') && $('#recTopK').value.trim()) || '';
+    if (rawTopK) {
+      topK = Number(rawTopK);
+      if (!Number.isInteger(topK) || topK < 1 || topK > 100) {
+        throw new Error('推荐数量 top_k 必须是 1..100 的整数');
+      }
+    }
+    payload.top_k = topK;
+
+    const rawExclude = ($('#recExcludeIds') && $('#recExcludeIds').value.trim()) || '';
+    if (rawExclude) {
+      const ids = rawExclude.split(/[,\s]+/).filter(Boolean).map(Number);
+      if (ids.some(id => !Number.isInteger(id) || id <= 0)) {
+        throw new Error('排除电影 ID 必须是正整数，用逗号分隔');
+      }
+      payload.exclude_movie_ids = Array.from(new Set(ids));
+    }
+
+    const gv = ($('#recGraphVersion') && $('#recGraphVersion').value.trim()) || '';
+    if (gv) payload.graph_version = gv;
+
     const rawParameters = ($('#analysisParameters').textContent || '').trim();
     if (rawParameters && rawParameters !== '{}') {
       const params = JSON.parse(rawParameters);

@@ -167,7 +167,7 @@ networkx 复算两种分区 Q 的误差 < 1e-10。详见 `reports/iteration3/图
 ## 五、测试
 
 ```bash
-python3 tests/run_all.py          # 全套 578 用例，0 失败
+python3 tests/run_all.py          # 全套 590 用例，0 失败
 ```
 
 其中图挖掘 37 项：

@@ -217,7 +217,7 @@ python3 -I agent/tools/graph_mining/lpa_tool.py     --request req-lpa.json     -
 rm -f agent/artifacts/graph_mining/projections/projection-mp-1a5ffca0580d.pkl
 ```
 
-全套测试：`python3 tests/run_all.py`（578 用例，含 37 项图挖掘测试）。
+全套测试：`python3 tests/run_all.py`（590 用例，含 37 项图挖掘测试）。
 
 ## 9. 已知局限（如实登记）
 

@@ -46,6 +46,19 @@ test('index.html 的图谱状态卡有折叠按钮与渲染容器', () => {
   assert(html.includes('id="graphStatusBox"'), '缺少渲染容器');
 });
 
+test('推荐入口走真实 API，并带 top_k/排除项/图谱版本', () => {
+  assert(!/throw\s*\{[^}]*ALGORITHM_NOT_READY/.test(app), 'app.js 仍硬编码 ALGORITHM_NOT_READY 拒绝');
+  assert(app.includes('function buildRecommendationPayload(prompt)'), '缺少推荐请求体构造');
+  assert(app.includes("createAnalysisTask('recommendation'"), '推荐未走分析任务接口');
+  assert(app.includes('payload.top_k = topK'), '推荐请求体缺少 top_k');
+  assert(app.includes('payload.exclude_movie_ids'), '推荐请求体缺少排除电影');
+  assert(app.includes('payload.graph_version = gv'), '推荐请求体缺少图谱版本');
+  for (const id of ['recommendationFields', 'recTopK', 'recExcludeIds', 'recGraphVersion', 'userIdsLabelText']) {
+    assert(html.includes('id="' + id + '"'), 'index.html 缺少 #' + id);
+  }
+  assert(html.includes('推荐（图谱 · 用户级）'), '推荐入口说明未更新');
+});
+
 console.log('');
 console.log('结果：' + passed + ' 通过, ' + failed + ' 失败');
 process.exit(failed === 0 ? 0 : 1);

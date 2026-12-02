@@ -3,16 +3,16 @@
 - 撰写人：成员 C（链接分析与前端）
 - 版本：2026-12-02
 - 依据：`docs/迭代三/分工/迭代三项目分工文档.md` 第 6.4 节“联调记录和演示流程”、第 8 节阶段出口
-- 状态：链接分析、图挖掘、图谱状态三条链路已在本机真实数据上联调通过；推荐区与“三类任务同版本对照”仍依赖成员 A 的模型产物
+- 状态：链接分析、图挖掘、推荐、图谱状态四条链路已在本机真实数据上联调通过；推荐双算法已联调，三类任务同版本的手工对照仍属演示待办（步骤见第三节 B–D）
 
 ## 一、联调环境与前置
 
 | 项 | 值 | 说明 |
 |---|---|---|
-| Python | 3.13.7 | 工具与 Agent 均为纯标准库（无 numpy / 无 torch） |
-| Node.js | v24.20.0 | 仅用于前端渲染测试 |
+| Python | 3.10.12 | 工具与 Agent 主体为纯标准库；推荐算法额外依赖 torch 2.14.1+cpu / numpy 2.2.6（本机已安装） |
+| Node.js | v22.23.2 | 仅用于前端渲染测试 |
 | 清洗快照 | `C:\Users\HP\OneDrive\Desktop\DaShuJu\lab3\_repo\data\movielens-1m-v2-clean-v1` | ratings.dat / movies.dat / users.dat，SHA256 与 `data/DATASETS.md` 登记值一致 |
-| 知识图谱 | `data/graphs/20261201_001/` | 由 `agent/tools/knowledge_graph/graph_build.py` 用上表快照重建；9,926 节点 / 704,447 边，7 项校验全过 |
+| 知识图谱 | `data/graphs/20261201_002/` | 由 `agent/tools/knowledge_graph/graph_build.py` 用上表快照重建；9,926 节点 / 704,447 边，7 项校验全过 |
 | 链接分析投影工件 | `agent/artifacts/link_analysis/projection-kp-a5b00398c20e.json`（count@3，1,883,564 边）<br>`projection-kp-2026ba5b2fa2.json`（cosine@10，833,883 边） | 首次运行自动生成；命中后单算法约 5 s |
 | 演示配置 | `agent/runtime/demo-config.json` | `analysis.json` 的副本，仅把 `input.clean_dir` 改为上面清洗快照的绝对路径 |
 
@@ -20,7 +20,7 @@
 
 ```powershell
 python agent/tools/knowledge_graph/graph_build.py `
-  --graph-version 20261201_001 `
+  --graph-version 20261201_002 `
   --data-dir C:\Users\HP\OneDrive\Desktop\DaShuJu\lab3\_repo\data\movielens-1m-v2-clean-v1 `
   --output agent/runtime/kg_build_out.json
 ```
@@ -40,14 +40,14 @@ python frontend/src/serve.py --port 8010 --agent-url http://127.0.0.1:8090
 start http://127.0.0.1:8010
 ```
 
-注意：先确认左侧底部“Agent 在线”，再刷新一次页面让“知识图谱状态”卡片取到接口数据；卡片显示“已就绪”后才可提交链接分析 / 图挖掘任务。
+注意：先确认左侧底部“Agent 在线”，再刷新一次页面让“知识图谱状态”卡片取到接口数据；卡片显示“已就绪”后才可提交链接分析 / 图挖掘 / 推荐任务。
 
 ## 三、演示脚本
 
 ### A. 图谱状态（约 10 s）
 
 1. 页面顶部出现“知识图谱状态”卡片；
-2. 讲解四行：图谱版本 `20261201_001`、训练截止 `2000-11-22`、实体 3,883 电影 / 6,025 用户 / 18 类型、关系 698,039 评分 + 6,408 类型归属；
+2. 讲解四行：图谱版本 `20261201_002`、训练截止 `2000-11-22`、实体 3,883 电影 / 6,025 用户 / 18 类型、关系 698,039 评分 + 6,408 类型归属；
 3. 展开“校验项”，指出 7 项校验全部通过、校验状态 PASSED；
 4. 强调口径：图谱来自**训练期**评分（`timestamp <= T1`），测试期数据不进入图谱。
 
@@ -80,14 +80,26 @@ start http://127.0.0.1:8010
 
 讲解：社区划分反映“共同高分共现”的聚类，不是电影分类；Louvain 给出细粒度（主社区约 567–919 部），模块度约束 LPA 给出 3 个粗粒度社区（Q 更高但区分度弱），说明算法选择要基于粒度需求与实测，而不是只看 Q。
 
-### D. 失败与边界（每个约 5 s）
+### D. 推荐（约 15–40 s）
+
+输入：任务类型“推荐（图谱 · 用户级）”，目标用户 `1208`，推荐数量 `10`，排除电影与图谱版本留空，算法“对照：全部登记算法”。
+
+预期：未指定算法 → 后端按登记顺序执行 `kgat` + `wide_deep`，各返回 10 部：
+
+- `kgat` top1：932《Affair to Remember, An (1957)》；
+- `wide_deep` top1：1136《Monty Python and the Holy Grail (1974)》；
+- 两算法 Top-10 名单交集为 0，页面如实显示“0 部”，不编造共同推荐；
+- 用户群体 `g3`、图谱 `20261201_002`、训练截止 `2000-11-22`。
+
+讲解：分数只用于同算法内排序；`score_probability` 是 sigmoid 后未校准值，不能跨算法比大小；展开“图谱证据”看历史评分/类型路径；双算法对照只看版本、参数、Top-10 重合与耗时，没有统一离线指标就不写指标。
+
+### E. 失败与边界（每个约 5 s）
 
 | 场景 | 操作 | 预期 |
 |---|---|---|
-| 图谱未就绪 | 用 `agent/runtime/notready-config.json` 启动 API（`ML_ANALYSIS_CONFIG` 指向它），刷新页面 | 状态卡红色“未就绪”，下拉里“链接分析（图谱）/图挖掘（图谱）”置灰为“（图谱未就绪）”，提交被拒绝并提示 `GRAPH_NOT_READY`；页面不出现任何替代数据 |
+| 图谱未就绪 | 用 `agent/runtime/notready-config.json` 启动 API（`ML_ANALYSIS_CONFIG` 指向它），刷新页面 | 状态卡红色“未就绪”，下拉里“链接分析（图谱）/图挖掘（图谱）”置灰为“（图谱未就绪）”，“推荐（图谱 · 用户级）”置灰为“推荐（图谱未就绪 · 用户级）”，提交被拒绝并提示 `GRAPH_NOT_READY`；页面不出现任何替代数据 |
 | 未知电影 | 目标电影 `999999` | 任务 FAILED，`error.code=UNKNOWN_MOVIE`，不显示排名 |
 | 版本不符 | 图谱版本填 `20261201_999` | 创建阶段即失败，`VERSION_MISMATCH`，不生成 task_id |
-| 推荐未接入 | 调“推荐”类（curl 演示） | `ALGORITHM_NOT_READY`，`task_id=null`，不落僵尸任务 |
 
 ## 四、联调记录
 
@@ -99,13 +111,14 @@ start http://127.0.0.1:8010
 | 2026-12-01 | 性能 | 单算法 19–113 s → 5 s | 移除 `tracemalloc`，改进程峰值 RSS | 实验记录 §5.1 |
 | 2026-12-02 | 三种种子 | 电影 / 用户 1208 / 主题 Film-Noir | 36 个种子、稳定性 0.96；主题 top1《教父》 | 实验记录 §5.4 |
 | 2026-12-02 | 未就绪 | `notready-config.json` | 页面禁用入口 + `GRAPH_NOT_READY` | 截图（本机留存） |
-| 2026-12-02 | 回归 | 109 个 Python 用例 + 54 个前端用例 | 全部通过 | 测试报告 |
+| 2026-12-02 | 推荐 | 用户 1208，Top-10，双算法 | `task_20261202_0017` SUCCESS；`kgat`/`wide_deep` 各 10 条 | 推荐表 + 算法对照 |
+| 2026-12-02 | 回归 | 590 个用例（Hadoop 7 / Agent 505 / 前端 70 / 一致性 8） | 全部通过 | 测试报告 |
 
 ## 五、已知缺口（演示时必须说明）
 
-1. **推荐区未接入**：缺 `torch` 与 `agent/artifacts/recommendation/*.pt`，前端也没有推荐渲染分支；调用会返回 `ALGORITHM_NOT_READY`。
-2. **三类任务同版本对照未做**：需要推荐链路可用后，再用同一图谱版本连续跑推荐 / 图挖掘 / 链接分析并列表对照。
-3. **全量 agent 测试需在无沙箱环境重跑**：沙箱下 `tempfile.mkdtemp()` 建的 0700 目录不可遍历，约 100 个既有用例报 `PermissionError`，与本轮改动无关（可用仓库原始 zip 复现）。
+1. **推荐双算法对照已可演示**：checkpoint 不入库；换机器需安装 torch/numpy 并重跑 `agent/tools/recommendation/train_recommenders.py`。
+2. **三类任务同版本对照**：推荐、图挖掘、链接分析均已在 `20261201_002` 跑通；正式演示时按同一版本连续跑三次即可，不依赖额外模型产物。
+3. **全量测试**：当前 WSL 环境 590 用例 0 失败；受限 Windows 沙箱的历史 `tempfile` 失败不适用于本环境。
 4. 图谱 `nodes.jsonl/edges.jsonl` 不入库，换机器演示前需按第一节重建。
 
 ## 六、演示注意事项

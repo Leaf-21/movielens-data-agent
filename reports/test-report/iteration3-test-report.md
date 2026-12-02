@@ -141,14 +141,14 @@ python tests/run_all.py --report reports/test-report/test-report.md
 
 ### 8.5 成员C 追加：推荐区前端与真实 fixture（2026-12-02 13:40）
 
-- 本机装好 PyTorch 2.15.0+cpu（关闭 Smart App Control 后未签名 DLL 才能加载）并训练出
+- 本机装好 PyTorch 2.14.1+cpu（关闭 Smart App Control 后未签名 DLL 才能加载）并训练出
   `wide_deep.pt`（944 KB）/`kgat.pt`（3.06 MB），训练脚本同时写入 `versions.json` 的
   `recommendation_model_versions`。
 - `POST /api/analysis/recommendation/tasks` 实测任务 `task_20261202_0017`：两个算法均 SUCCESS，
   真实响应保存为 `tests/frontend/fixtures/recommendation_task_real.json`（未改字段与数值）。
 - 新增 `tests/frontend/test_recommendation_render.mjs`（11 例）：推荐表、两种证据、分数语义、
   算法对照、样例与报告追溯、空列表、XSS 与阶段条，全部通过。
-- 前端合计由 58 增至 **69 用例 0 失败**（`python tests/run_all.py --only frontend`）；
-  成员C 的 Python 侧仍为 109 用例（含 skipped=2）。本次未重跑 `--only agent` 全量
-  （沙箱下仍会因 `tempfile` 权限失败，需在无沙箱环境复核）。
+- 前端合计由 58 增至 **70 用例 0 失败**（`python tests/run_all.py --only frontend`）；
+  成员C 的 Python 侧仍为 109 用例（含 skipped=2）；全量 `python tests/run_all.py` 为 **590 用例 0 失败**
+  （Hadoop 7 / Agent 505 / 前端 70 / 一致性 8，WSL 本机）。
 - 推荐区的“算法对照”只比较 Top-10 名单与证据，不比较分数大小（两个模型的 logit 尺度不同）。

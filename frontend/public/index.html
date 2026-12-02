@@ -250,7 +250,7 @@
               <option value="dimensionality_reduction">用户画像降维</option>
               <option value="link_analysis">链接分析（图谱）</option>
               <option value="graph_mining">图挖掘（图谱）</option>
-            <option value="recommendation">推荐（图谱 · 需模型检查点）</option>
+            <option value="recommendation">推荐（图谱 · 用户级）</option>
             </select>
           </label>
           <div id="cleaningFields" class="field-row">
@@ -262,7 +262,7 @@
             </label>
           </div>
           <div id="analysisFields" class="field-row hidden">
-            <label class="field" id="userIdsField">用户 ID（逗号分隔）
+            <label class="field" id="userIdsField"><span id="userIdsLabelText">用户 ID（逗号分隔）</span>
               <input id="analysisUserIds" placeholder="例如：1000, 2000" spellcheck="false">
             </label>
             <label class="field">算法
@@ -326,6 +326,19 @@
             </label>
             <label class="field">图谱版本
               <input id="gmGraphVersion" placeholder="留空 = 使用登记版本" spellcheck="false">
+            </label>
+          </div>
+
+          <!-- 迭代三 · 推荐的数量、排除项与图谱版本（算法沿用上方下拉框） -->
+          <div id="recommendationFields" class="field-row hidden">
+            <label class="field">返回数量 top_k
+              <input id="recTopK" type="number" min="1" max="100" value="10">
+            </label>
+            <label class="field">排除电影 ID（可选，逗号分隔）
+              <input id="recExcludeIds" placeholder="例如：1, 2" spellcheck="false">
+            </label>
+            <label class="field">图谱版本
+              <input id="recGraphVersion" placeholder="留空 = 使用登记版本" spellcheck="false">
             </label>
           </div>
         </div>
