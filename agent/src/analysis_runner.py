@@ -514,22 +514,27 @@ def run_task(store, task_id, results_dir):
                  else models.GENERATE_REPORT)
         store.update(task_id, stage=stage, message=models.STAGE_MESSAGES[stage])
         tb = config.time_boundaries(rcfg)
+        # 推荐的 plan 用 user_id（单用户）而不是 user_ids；装配时补进
+        # requested_user_ids，避免结果信封显示“请求用户为空”。
+        requested_user_ids = plan.get('user_ids') or []
+        if not requested_user_ids and plan.get('user_id') is not None:
+            requested_user_ids = [plan['user_id']]
         result = {
             'task_id': task_id,
             'task_type': category,
             'status': models.SUCCESS,
             'analysis_version': acfg['analysis_version'],
             'data_version': plan['data_version'],
-            # 迭代三的图任务 plan 不含 profile_version / user_ids（社区发现与
-            # 推荐不按用户筛选，用户画像只在推荐服务运行时联查），
-            # 一律用 get() 取值，避免图挖掘/链接分析在装配结果阶段 KeyError。
+            # 迭代三图任务的 plan 字段因类别而异：图挖掘/链接分析没有
+            # user_ids，推荐用单数 user_id；一律用 get() 取值，避免装配
+            # 结果阶段因类别差异 KeyError。
             'profile_version': plan.get('profile_version'),
             'graph_version': plan.get('graph_version'),
             'projection_version': plan.get('projection_version'),
             'target': plan.get('target'),
             'T1': tb['T1'], 'T2': tb['T2'],
             'T1_epoch': tb['T1_epoch'], 'T2_epoch': tb['T2_epoch'],
-            'requested_user_ids': plan.get('user_ids') or [],
+            'requested_user_ids': requested_user_ids,
             'results': results,
             'result_versions': {r['algorithm_tool']: r['result_version']
                                 for r in results},

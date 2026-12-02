@@ -127,6 +127,61 @@ def _graph_record(n_communities=60):
             'result': {'task_type': 'graph_mining', 'results': [envelope]}}
 
 
+def _recommendation_record():
+    """迭代三推荐任务：算法产物嵌在 results[i].result 下（回归夹具）。"""
+    payload = {
+        'user_id': '1208',
+        'user_group': 'g3',
+        'recommendations': [{
+            'rank': 1,
+            'movie_id': '932',
+            'title': 'Affair to Remember, An (1957)',
+            'score': 15.858205795288086,
+            'score_probability': 0.9999998703212923,
+            'algorithm': 'kgat',
+            'algorithm_version': '1.0.0',
+            'evidence': [{
+                'evidence_type': 'kg_two_hop_path',
+                'source_node': 'User:1208',
+                'relation': 'RATED',
+                'target_node': 'Movie:2291',
+                'source_record': 'ratings.dat:43946',
+                'path': ['User:1208', 'RATED', 'Movie:2291',
+                         'HAS_GENRE', 'Genre:Romance',
+                         'HAS_GENRE', 'Movie:932'],
+                'weight': 4,
+            }],
+        }],
+        'score_semantics': '分数是模型原始 logit，不是电影质量分。',
+        'limitations': ['score 未经概率校准。'],
+    }
+    envelope = {
+        'algorithm': 'kgat',
+        'algorithm_tool': 'recommendation_kgat',
+        'algorithm_version': '1.0.0',
+        'model_version': 'rm-617c406c0a',
+        'result_version': 'rres-2686fb913a5e',
+        'parameters': {'epochs': 5},
+        'graph_version': '20261201_002',
+        'train_only': True,
+        'result': payload,
+    }
+    return {
+        'task_id': 'task_rec1', 'status': SUCCESS, 'stage': 'COMPLETED',
+        'task_type': 'recommendation', 'message': '',
+        'plan': {'task_type': 'recommendation', 'user_id': 1208},
+        'error': None, 'created_at': '', 'updated_at': '',
+        'result': {
+            'task_id': 'task_rec1', 'task_type': 'recommendation',
+            'status': SUCCESS, 'data_version': 'movielens-1m-v2-clean-v1',
+            'profile_version': 'profile-v1', 'T1': '2000-11-22',
+            'T2': '2000-12-10', 'requested_user_ids': [],
+            'result_versions': {'recommendation_kgat': 'rres-2686fb913a5e'},
+            'results': [envelope],
+        },
+    }
+
+
 class TestNoModel(unittest.TestCase):
     """没有配置大模型时的行为：明确不可用，绝不编造。"""
 
@@ -201,6 +256,24 @@ class TestModelPath(unittest.TestCase):
         self.assertEqual(ids, {1161, 1162})   # 只保留请求用户
         self.assertNotIn(9000, ids)
 
+    def test_analysis_evidence_without_requested_users_keeps_sample(self):
+        """没有请求用户时不能把全量归属塞进 prompt，保留前 50 条并标注总数。"""
+        captured = {}
+        rec = _analysis_record(gap=True)
+        rec['result']['requested_user_ids'] = []
+
+        def fake(q, ev, **kw):
+            captured['ev'] = ev
+            return 'ok'
+
+        with mock.patch.object(explainer.llm, 'answer_question',
+                               side_effect=fake):
+            explainer.answer(rec, '整体情况')
+        algo = captured['ev']['algorithms'][0]
+        self.assertEqual(len(algo['assignments']), 50)
+        self.assertEqual(algo['assignments_truncated'], 452)
+
+
     def test_analysis_evidence_coordinates_sampled(self):
         captured = {}
 
@@ -261,6 +334,34 @@ class TestModelPath(unittest.TestCase):
                          explainer._MAX_REP_MOVIES)
         self.assertEqual(
             algo['communities'][0]['representative_movies_total'], 4)
+
+
+    def test_recommendation_nested_payload_reaches_evidence(self):
+        """追问必须读到本次任务的推荐结果，而不是只看到外层空字段。"""
+        captured = {}
+
+        def fake(q, ev, **kw):
+            captured['ev'] = ev
+            return 'ok'
+
+        with mock.patch.object(explainer.llm, 'answer_question',
+                               side_effect=fake):
+            explainer.answer(_recommendation_record(),
+                             '为什么第一名会被推荐？请引用图谱证据说明。')
+        ev = captured['ev']
+        self.assertEqual(ev['task_type'], 'recommendation')
+        self.assertEqual(ev['requested_user_ids'], ['1208'])
+        algo = ev['algorithms'][0]
+        self.assertEqual(algo['user_id'], '1208')
+        self.assertEqual(algo['recommendations_total'], 1)
+        rec = algo['recommendations'][0]
+        self.assertEqual(rec['rank'], 1)
+        self.assertEqual(rec['movie_id'], '932')
+        self.assertEqual(rec['evidence'][0]['source_record'],
+                         'ratings.dat:43946')
+        self.assertEqual(rec['evidence'][0]['path'][0], 'User:1208')
+        # 每条推荐重复的 parameters 不进入 prompt
+        self.assertNotIn('parameters', rec)
 
 
 class TestStateRecords(unittest.TestCase):

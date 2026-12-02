@@ -205,6 +205,8 @@ _MAX_REP_MOVIES = 3
 #: 全部塞进 prompt 既慢又容易截断；保留前 N 个（按后端已排好的规模序）
 #: 并显式给出总数，足以回答"有几个社区/最大的社区是什么"这类问题。
 _MAX_COMMUNITIES = 10
+_MAX_RECS = 10
+_MAX_REC_EVIDENCE = 3
 
 
 def _slim_metrics(metrics):
@@ -231,16 +233,28 @@ def _slim_summaries(summaries):
 
 def _analysis_evidence(record):
     """
-    迭代二分析任务的只读证据摘录。
+    迭代二/三分析任务的只读证据摘录。
 
-    体积控制（重要）：assignments 只保留**本次请求涉及的**用户，
-    coordinates 只给总数与前 5 条样例 —— 否则 4783 个拟合用户的归属
-    会把上下文撑到几 MB，既慢又容易被截断。
+    迭代三推荐算法把产物放在 results[i].result 中（外层是统一信封），
+    图挖掘/链接分析则把字段平铺在 results[i]。这里统一先读 payload，
+    再回退外层，避免追问时把真实推荐结果读成一堆 null。
+
+    体积控制（重要）：assignments 只保留**本次请求涉及的**用户（没有请求
+    用户时保留前 50 条样例），coordinates 只给总数与前 5 条样例；推荐只保留
+    前 10 条、每条最多 3 条证据。否则会导致上下文过大或关键证据被截断。
     """
     result = record.get('result') or {}
-    wanted = set(result.get('requested_user_ids') or [])
+    plan = record.get('plan') or {}
+    requested = list(result.get('requested_user_ids') or [])
+    plan_user = plan.get('user_id')
+    wanted = set(requested)
+    if not wanted and plan_user is not None:
+        wanted.add(plan_user)
+
     algos = []
+    heard_users = []
     for e in result.get('results') or []:
+        payload = e.get('result') if isinstance(e.get('result'), dict) else {}
         item = {k: e.get(k) for k in (
             'algorithm', 'algorithm_tool', 'algorithm_name', 'model_version',
             'result_version', 'parameters', 'information_retention',
@@ -253,13 +267,26 @@ def _analysis_evidence(record):
             # 链接分析：排名/分数语义/目标种子/图来源（成员C 补充）
             'ranking', 'score_semantics', 'score_meaning', 'target',
             'graph_source')}
+        # 推荐工具的产物在 payload 里；图挖掘/链接分析的字段在外层。
+        # 只覆盖真实存在且非 null 的值，避免 payload 的空值盖掉外层字段。
+        for key in (
+                'recommendations', 'scores', 'ranking', 'target',
+                'score_semantics', 'score_meaning', 'graph_source',
+                'n_communities', 'communities', 'projection_stats',
+                'limitations', 'user_id', 'user_group'):
+            value = payload.get(key)
+            if value is not None:
+                item[key] = value
+
         item['metrics'] = _slim_metrics(e.get('metrics'))
         item['cluster_summaries'] = _slim_summaries(e.get('cluster_summaries'))
         # 图挖掘的 communities 可能多达数百个，每个还带 subgraph；
         # 原样塞进证据会让 prompt 达到数 MB。这里只保留前若干个的摘要字段，
         # 并显式标注总数，让模型能把"显示了多少/共有多少"说清楚。
-        comms = e.get('communities')
+        comms = item.get('communities')
         if isinstance(comms, list) and comms:
+            if item.get('n_communities') is None:
+                item['n_communities'] = len(comms)
             keep = []
             for c in comms[:_MAX_COMMUNITIES]:
                 if not isinstance(c, dict):
@@ -277,21 +304,27 @@ def _analysis_evidence(record):
             item['communities_truncated'] = max(0, len(comms) - len(keep))
         else:
             item.pop('communities', None)
-        assigns = e.get('assignments') or []
-        if wanted:
-            item['assignments'] = [a for a in assigns
-                                   if a.get('user_id') in wanted]
-        else:
-            item['assignments'] = assigns[:50]
-            item['assignments_truncated'] = max(0, len(assigns) - 50)
-        coords = e.get('coordinates') or []
-        if coords:
+
+        # 聚类：assignments 只留请求用户；若没有请求用户（旧任务/匿名），
+        # 保留前 50 条并标注总数，避免把 4783 条归属全塞进 prompt。
+        assignments = e.get('assignments')
+        if isinstance(assignments, list):
+            if wanted:
+                item['assignments'] = [a for a in assignments
+                                       if isinstance(a, dict)
+                                       and a.get('user_id') in wanted]
+            else:
+                item['assignments'] = assignments[:50]
+                item['assignments_truncated'] = max(0, len(assignments) - 50)
+        coords = e.get('coordinates')
+        if isinstance(coords, list) and coords:
             item['coordinates_count'] = len(coords)
             item['coordinates_sample'] = coords[:5]
             item.pop('coordinates', None)
+
         # 链接分析的 ranking 可能有 top_k 条、每条带 relations 证据，
         # 只保留前 10 条并压缩证据，避免 prompt 过长（成员C）。
-        ranking = e.get('ranking')
+        ranking = item.get('ranking')
         if isinstance(ranking, list) and ranking:
             slim = []
             for row in ranking[:10]:
@@ -311,16 +344,64 @@ def _analysis_evidence(record):
             item['ranking'] = slim
             item['ranking_total'] = len(ranking)
             item['ranking_truncated'] = max(0, len(ranking) - len(slim))
+
+        # 推荐：只保留排序与证据，不把每条都重复的 parameters 塞进 prompt。
+        recs = item.get('recommendations')
+        if isinstance(recs, list) and recs:
+            slim = []
+            for row in recs[:_MAX_RECS]:
+                if not isinstance(row, dict):
+                    continue
+                ev = row.get('evidence')
+                if isinstance(ev, list):
+                    ev = ev[:_MAX_REC_EVIDENCE]
+                slim.append({
+                    'rank': row.get('rank'),
+                    'movie_id': row.get('movie_id'),
+                    'title': row.get('title'),
+                    'score': row.get('score'),
+                    'score_probability': row.get('score_probability'),
+                    'algorithm': row.get('algorithm'),
+                    'algorithm_version': row.get('algorithm_version'),
+                    'evidence': ev,
+                })
+            item['recommendations'] = slim
+            item['recommendations_total'] = len(recs)
+            item['recommendations_truncated'] = max(0, len(recs) - len(slim))
+
+        uid = item.get('user_id')
+        if uid is not None:
+            heard_users.append(uid)
         algos.append(item)
+
+    if not requested:
+        seen = set()
+        for uid in heard_users:
+            key = str(uid)
+            if key not in seen:
+                seen.add(key)
+                requested.append(uid)
+    if not requested and plan_user is not None:
+        requested = [plan_user]
+
+    target = result.get('target')
+    if target is None:
+        for a in algos:
+            if a.get('target') is not None:
+                target = a.get('target')
+                break
+
     return {
         'task_id': record.get('task_id'),
-        'task_type': result.get('task_type'),
+        'task_type': (result.get('task_type') or plan.get('task_type')
+                      or record.get('task_type')),
         'status': record.get('status'),
         'data_version': result.get('data_version'),
         'profile_version': result.get('profile_version'),
         'analysis_version': result.get('analysis_version'),
         'T1': result.get('T1'), 'T2': result.get('T2'),
-        'requested_user_ids': result.get('requested_user_ids'),
+        'requested_user_ids': requested,
+        'target': target,
         'result_versions': result.get('result_versions'),
         'algorithms': algos,
     }
