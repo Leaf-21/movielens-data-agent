@@ -424,7 +424,7 @@
     } catch (err) {
       graphStatus = { status: 'UNKNOWN', error: err };
     }
-    if (window.Render && Render.graphStatus) {
+    if (typeof Render !== 'undefined' && Render.graphStatus) {
       Render.graphStatus(graphStatus);
       // 渲染函数在但没写进任何内容 → 多半是浏览器缓存了旧 render.js
       if (boxEl && /正在读取图谱状态/.test(String(boxEl.innerHTML || ''))) {
@@ -433,7 +433,7 @@
       }
     } else if (boxEl) {
       boxEl.innerHTML = '<div style="font-size:12.5px;color:#a12626">'
-        + 'render.js 未加载到图谱状态渲染函数：请强制刷新页面（Ctrl+F5）。</div>';
+        + '没有找到 Render.graphStatus：render.js 可能还是旧版本，请按 Ctrl+F5 强制刷新。</div>';
     }
     const panel = $('#graphStatusPanel');
     if (panel) show(panel);
