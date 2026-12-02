@@ -1315,10 +1315,10 @@ const Render = (function () {
     return `<article class="analysis-entry"><h3>算法对照</h3>
       ${sameGraph ? '<p class="sub">两算法使用同一图谱版本与同一投影版本，可比。</p>'
         : '<p class="sub">两算法的图谱/投影版本不同，不可直接比较。</p>'}
-      <table class="link-table">
+      <div class="table-scroll"><table class="link-table">
         <thead><tr><th>算法</th><th>社区数</th><th>最大社区占比</th><th>模块度 Q</th><th>耗时 (ms)</th><th>结论提示</th></tr></thead>
         <tbody>${rows}</tbody>
-      </table>
+      </table></div>
       <p class="sub">模块度只衡量划分与图结构的吻合程度；社区数多不等于划分更细更有意义，需结合最大社区占比看是否退化。</p>
     </article>`;
   }

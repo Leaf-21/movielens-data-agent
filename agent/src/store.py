@@ -22,7 +22,10 @@ reports/quality-report/{task_id}.json 使用同一标识，三个环节天然对
 import datetime
 import json
 import os
+import shutil
 import threading
+import time
+import uuid
 
 try:
     from models import (PENDING, RUNNING, SUCCESS, FAILED, is_terminal,
@@ -35,10 +38,41 @@ except ImportError:  # pragma: no cover
 
 
 def _atomic_write_json(path, obj):
-    tmp = path + '.tmp'
-    with open(tmp, 'w', encoding='utf-8') as f:
-        json.dump(obj, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, path)
+    """原子写任务记录。
+
+    两个坑（Windows 实测）：
+      1. 固定用 `<path>.tmp` 时，API 线程与调度线程同时更新同一任务会互相
+         截断同一个临时文件，后写者的 os.replace 可能拿到 WinError 5/32；
+      2. 仓库放在 OneDrive 同步目录下，同步进程会短暂占用文件，
+         os.replace 偶发 `[WinError 5] 拒绝访问`。
+    所以每次用唯一临时文件名，并对 replace 做短暂重试。
+    """
+    tmp = '%s.tmp.%d.%s' % (path, os.getpid(), uuid.uuid4().hex[:8])
+    try:
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(obj, f, ensure_ascii=False, indent=2)
+        last = None
+        for attempt in range(8):
+            try:
+                os.replace(tmp, path)
+                return
+            except OSError as exc:
+                last = exc
+                if getattr(exc, 'winerror', None) not in (5, 32) and attempt < 4:
+                    raise
+                time.sleep(0.02 * (attempt + 1))
+        # 极端情况下目标文件被长期占用：退回"先写临时文件再复制"，
+        # 保证记录不丢（非原子，但内容完整）。
+        shutil.copyfile(tmp, path)
+        os.remove(tmp)
+        if last is not None:
+            return
+    finally:
+        if os.path.exists(tmp):
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
 
 
 class TaskStore(object):

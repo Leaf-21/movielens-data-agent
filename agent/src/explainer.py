@@ -249,7 +249,10 @@ def _analysis_evidence(record):
             # 迭代三图任务的字段（图挖掘/推荐/链接分析）
             'graph_version', 'projection_version', 'train_only',
             'n_communities', 'communities', 'projection_stats',
-            'algorithm_source', 'recommendations', 'scores', 'scope')}
+            'algorithm_source', 'recommendations', 'scores', 'scope',
+            # 链接分析：排名/分数语义/目标种子/图来源（成员C 补充）
+            'ranking', 'score_semantics', 'score_meaning', 'target',
+            'graph_source')}
         item['metrics'] = _slim_metrics(e.get('metrics'))
         item['cluster_summaries'] = _slim_summaries(e.get('cluster_summaries'))
         # 图挖掘的 communities 可能多达数百个，每个还带 subgraph；
@@ -286,6 +289,28 @@ def _analysis_evidence(record):
             item['coordinates_count'] = len(coords)
             item['coordinates_sample'] = coords[:5]
             item.pop('coordinates', None)
+        # 链接分析的 ranking 可能有 top_k 条、每条带 relations 证据，
+        # 只保留前 10 条并压缩证据，避免 prompt 过长（成员C）。
+        ranking = e.get('ranking')
+        if isinstance(ranking, list) and ranking:
+            slim = []
+            for row in ranking[:10]:
+                if not isinstance(row, dict):
+                    continue
+                ev = row.get('evidence') if isinstance(row.get('evidence'), dict) else {}
+                rels = ev.get('relations') if isinstance(ev.get('relations'), list) else []
+                slim.append({
+                    'rank': row.get('rank'),
+                    'node_id': row.get('node_id'),
+                    'title': row.get('title'),
+                    'score': row.get('score'),
+                    'is_seed': ev.get('is_seed'),
+                    'adjacent_to_seed': ev.get('adjacent_to_seed'),
+                    'relations': rels[:3],
+                })
+            item['ranking'] = slim
+            item['ranking_total'] = len(ranking)
+            item['ranking_truncated'] = max(0, len(ranking) - len(slim))
         algos.append(item)
     return {
         'task_id': record.get('task_id'),

@@ -1500,9 +1500,9 @@ ul.rep-list li { font-size: 12px; }
   font-size: 12.5px; line-height: 1.65;
 }
 
-/* 链接分析排名表 */
-.link-table td, .link-table th { white-space: nowrap; }
-.link-table td.sub { white-space: normal; min-width: 180px; }
+/* 链接分析排名表：片名与证据允许换行，避免撑破卡片 */
+.link-table td, .link-table th { white-space: normal; word-break: break-word; }
+.link-table td.sub { min-width: 180px; }
 
 /* 图挖掘：社区代表电影卡片（迭代三 · 成员C） */
 .comm-grid {
@@ -1550,7 +1550,39 @@ ul.rep-list li { font-size: 12px; }
 
 /* 社区表：固定列宽 + 单元内换行，避免长电影名把表格撑出卡片（成员C） */
 .table-scroll { max-width: 100%; }
-.comm-table { table-layout: fixed; width: 100%; min-width: 640px; }
+
+/* 结果区表格统一成"真表格"外观：表头底色 + 行分隔线 + 斑马纹 + 悬停（成员C） */
+.link-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  border: 1px solid var(--border);
+  background: var(--panel);
+}
+.link-table th,
+.link-table td {
+  padding: 8px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--border-soft);
+  border-right: 1px solid var(--border-soft);
+}
+.link-table th:last-child,
+.link-table td:last-child { border-right: 0; }
+.link-table thead th {
+  background: var(--panel-2);
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 11.5px;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.link-table tbody tr:nth-child(even) { background: var(--panel-2); }
+.link-table tbody tr:hover { background: rgba(255, 255, 255, .05); }
+.link-table tbody tr:last-child td { border-bottom: 0; }
+
+.comm-table { table-layout: fixed; min-width: 640px; }
 .comm-table col.ct-id { width: 8%; }
 .comm-table col.ct-size { width: 11%; }
 .comm-table col.ct-genre { width: 27%; }
@@ -1563,3 +1595,6 @@ ul.rep-list li { font-size: 12px; }
   vertical-align: top;
 }
 .comm-table td { line-height: 1.55; }
+.comm-table td:first-child,
+.comm-table td:nth-child(2),
+.comm-table td:nth-child(4) { font-variant-numeric: tabular-nums; }

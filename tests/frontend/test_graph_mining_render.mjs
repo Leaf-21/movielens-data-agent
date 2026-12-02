@@ -98,6 +98,7 @@ test('图挖掘：最大社区表给出成员数、主要类型、内部密度�
   assert.ok(html.includes('class="link-table comm-table"'), '社区表缺少 comm-table 类');
   assert.ok(/<colgroup>/.test(html), '社区表缺少 colgroup 列宽定义');
   assert.ok(html.includes('table-scroll'), '社区表应放在 table-scroll 容器内');
+  assert.ok(html.includes('class="link-table comm-table"'), '社区表应同时具备 link-table 外观类');
 });
 
 // ---------- 3. 代表电影卡 ----------
