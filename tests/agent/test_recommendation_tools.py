@@ -8,18 +8,31 @@ import unittest
 from unittest import mock
 
 import _paths  # noqa: F401
-import torch
 
-from knowledge_graph.errors import (
-    INSUFFICIENT_CANDIDATES,
-    INSUFFICIENT_HISTORY,
-    UNKNOWN_MOVIE,
-    UNKNOWN_USER,
-    VERSION_MISMATCH,
-    GraphError,
-)
-from knowledge_graph.query import GraphView
-from recommendation import recommendation_common as rec
+# 推荐工具依赖 PyTorch（成员A 的模型实现）。没有 torch 的机器上整类跳过，
+# 避免把“环境缺依赖”记成“代码失败”。装 torch：
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+try:
+    import torch  # noqa: F401
+    _TORCH_ERROR = None
+except Exception as _exc:  # pragma: no cover - 依赖缺失时
+    _TORCH_ERROR = _exc
+
+if _TORCH_ERROR is None:
+    from knowledge_graph.errors import (
+        INSUFFICIENT_CANDIDATES,
+        INSUFFICIENT_HISTORY,
+        UNKNOWN_MOVIE,
+        UNKNOWN_USER,
+        VERSION_MISMATCH,
+        GraphError,
+    )
+    from knowledge_graph.query import GraphView
+    from recommendation import recommendation_common as rec
+else:  # pragma: no cover
+    INSUFFICIENT_CANDIDATES = INSUFFICIENT_HISTORY = None
+    UNKNOWN_MOVIE = UNKNOWN_USER = VERSION_MISMATCH = None
+    GraphError = GraphView = rec = None
 
 
 class _Sidecar:
@@ -87,6 +100,7 @@ def _graph():
     }
 
 
+@unittest.skipUnless(_TORCH_ERROR is None, 'torch 未安装，跳过推荐工具测试')
 class RecommendationToolTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
