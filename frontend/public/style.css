@@ -1533,3 +1533,17 @@ ul.rep-list li { font-size: 12px; }
   margin: 6px 0 4px; background: #0d141c; border: 1px solid #223040; border-radius: 8px; }
 .comm-graph .edges line { stroke: #4a6fa5; opacity: .45; }
 .comm-graph .nodes circle { fill: #7fb2e5; stroke: #0d141c; stroke-width: 1; }
+
+/* 迭代三：知识图谱状态卡可折叠（成员C） */
+.turn-toggle {
+  margin-left: auto; padding: 2px 10px; font-size: 12px; cursor: pointer;
+  border: 1px solid var(--border); border-radius: 999px;
+  background: var(--surface-2); color: var(--text-2);
+}
+.turn-toggle:hover { border-color: var(--accent); color: var(--accent); }
+.turn-card.collapsed > *:not(.turn-head) { display: none !important; }
+.turn-card.collapsed .turn-head { margin-bottom: 0; }
+
+/* 诊断用：未渲染时的占位与版本号 */
+.ui-hint { font-size: 12.5px; color: #888; }
+.ui-version { margin-left: 10px; font-size: 11px; color: #999; }

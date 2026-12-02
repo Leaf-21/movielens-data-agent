@@ -1,0 +1,51 @@
+// 前端接线检查（成员C）：防止「render.js 是顶层 const、window.Render 永远为空」这类接线错
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(HERE, '..', '..');
+const app = readFileSync(join(ROOT, 'frontend/public/js/app.js'), 'utf8');
+const render = readFileSync(join(ROOT, 'frontend/public/js/render.js'), 'utf8');
+const html = readFileSync(join(ROOT, 'frontend/public/index.html'), 'utf8');
+
+let passed = 0;
+let failed = 0;
+function test(name, fn) {
+  try {
+    fn();
+    passed += 1;
+    console.log('ok   ' + name);
+  } catch (e) {
+    failed += 1;
+    console.log('FAIL ' + name + ' -> ' + e.message);
+  }
+}
+function assert(cond, msg) {
+  if (!cond) throw new Error(msg);
+}
+
+test('render.js 用顶层 const 暴露 Render（不是 window.Render）', () => {
+  assert(/^const Render = \(function/m.test(render), 'render.js 顶层应声明 const Render');
+  assert(!/window\.Render\s*=/.test(render), 'render.js 不应赋值 window.Render');
+});
+
+test('app.js 判断 Render 时不能用 window.Render', () => {
+  assert(!/window\.Render\s*&&/.test(app), 'app.js 里出现了 window.Render && ...，顶层 const 不会挂在 window 上');
+  assert(/typeof Render !== 'undefined'/.test(app), 'app.js 应通过 typeof Render 判断渲染层是否加载');
+});
+
+test('index.html 三支脚本都带版本参数（避免缓存旧文件）', () => {
+  for (const f of ['js/api.js', 'js/render.js', 'js/app.js']) {
+    assert(new RegExp('<script src="' + f.replace('.', '\\.') + '\\?v=').test(html), f + ' 缺少 ?v= 版本参数');
+  }
+});
+
+test('index.html 的图谱状态卡有折叠按钮与渲染容器', () => {
+  assert(html.includes('id="graphStatusToggle"'), '缺少折叠按钮');
+  assert(html.includes('id="graphStatusBox"'), '缺少渲染容器');
+});
+
+console.log('');
+console.log('结果：' + passed + ' 通过, ' + failed + ' 失败');
+process.exit(failed === 0 ? 0 : 1);

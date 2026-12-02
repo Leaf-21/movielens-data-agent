@@ -60,7 +60,9 @@
       '给出排名、分数和两种算法的对照。',
     // 图挖掘（迭代三）：只出现社区划分的词，避免被判成聚类
     graph_mining:
-      '请对知识图谱做社区划分，用 Louvain 和 LPA 两种算法对照，说明划分结果与模块度差异。'
+      '请对知识图谱做社区划分，用 Louvain 和 LPA 两种算法对照，说明划分结果与模块度差异。',
+    recommendation:
+      '请给用户 1208 推荐 10 部电影，并给出推荐理由与图谱证据。'
   };
 
   // 各任务类型可一键运行的默认参数（取自真实可跑通的拟合用户与已登记算法）
@@ -98,6 +100,11 @@
       parameters: '',
       targetMovie: '',
       targetCommunity: ''
+    },
+    recommendation: {
+      userIds: '1208',
+      algorithm: '',
+      parameters: ''
     }
   };
 
@@ -108,7 +115,8 @@
     clustering: '用户聚类',
     dimensionality_reduction: '用户画像降维',
     link_analysis: '链接分析',
-    graph_mining: '图挖掘'
+    graph_mining: '图挖掘',
+    recommendation: '推荐'
   };
 
   const TASK_SUBS = {
@@ -117,7 +125,8 @@
     clustering: '按训练期观影偏好把用户划分成若干群体',
     dimensionality_reduction: '把 27 维画像压到二维并画出散点图',
     link_analysis: '在图谱投影上比较 PageRank 与带重启随机游走的节点排序与分数',
-    graph_mining: '把图谱投影划分成社区，比较 Louvain 与 LPA 的模块度与退化情况'
+    graph_mining: '把图谱投影划分成社区，比较 Louvain 与 LPA 的模块度与退化情况',
+    recommendation: '按训练期行为推荐电影，并给出图谱证据（需要已训练的模型检查点）'
   };
 
   // 类目图标（内联 SVG，避免任何外部依赖）
@@ -127,8 +136,26 @@
     clustering: '<circle cx="7" cy="7" r="2.4"/><circle cx="17" cy="7" r="2.4"/><circle cx="7" cy="17" r="2.4"/><circle cx="17" cy="17" r="2.4"/>',
     dimensionality_reduction: '<path d="M4 20V4M4 20h16"/><circle cx="9" cy="14" r="1.6"/><circle cx="14" cy="9" r="1.6"/><circle cx="18" cy="15" r="1.6"/>',
     link_analysis: '<circle cx="6" cy="6" r="2.2"/><circle cx="18" cy="7" r="2.2"/><circle cx="7" cy="18" r="2.2"/><circle cx="17" cy="17" r="2.2"/><path d="M8.2 6.3 15.8 6.9M7 8.2l.6 7.6M17.4 9.2l-.9 5.6M9.2 17.8 14.8 17.2"/>',
-    graph_mining: '<circle cx="7" cy="7" r="2.2"/><circle cx="16" cy="6" r="2.2"/><circle cx="6" cy="16" r="2.2"/><circle cx="17" cy="17" r="2.2"/><path d="M9 7.4 13.9 6.5M6.6 9 6.2 13.8M8.2 15.4 14.9 16.4M15.6 8.2 16.6 14.8"/>'
+    graph_mining: '<circle cx="7" cy="7" r="2.2"/><circle cx="16" cy="6" r="2.2"/><circle cx="6" cy="16" r="2.2"/><circle cx="17" cy="17" r="2.2"/><path d="M9 7.4 13.9 6.5M6.6 9 6.2 13.8M8.2 15.4 14.9 16.4M15.6 8.2 16.6 14.8"/>',
+    recommendation: '<path d="m12 3 2.6 5.6 6.1.8-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.2 6.1-.8z"/>'
   };
+
+  // 前端异常兜底：把错误直接写到图谱状态卡里，避免"卡片空白且无提示"
+  window.addEventListener('error', function (e) {
+    var box = document.getElementById('graphStatusBox');
+    if (box) {
+      box.innerHTML = '<div style="color:#a12626;font-size:12.5px;line-height:1.6">'
+        + '前端脚本报错：' + String((e && e.message) || e) + '<br>'
+        + '（文件：' + String((e && e.filename) || '?') + ' 行 ' + String((e && e.lineno) || '?') + '）</div>';
+    }
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    var box = document.getElementById('graphStatusBox');
+    if (box && /正在读取图谱状态/.test(box.innerHTML || '')) {
+      box.innerHTML = '<div style="color:#a12626;font-size:12.5px">请求图谱状态失败：'
+        + String((e && e.reason && (e.reason.message || e.reason)) || '未知错误') + '</div>';
+    }
+  });
 
   // ---------- 初始化 ----------
   document.addEventListener('DOMContentLoaded', () => {
@@ -205,6 +232,22 @@
     const shellEl = document.querySelector('.app-shell');
     if (shellEl) shellEl.classList.add('with-files');
     initFilePanel();
+
+    // 知识图谱状态卡：可折叠；展开时若内容为空则重新拉一次
+    const gsToggle = $('#graphStatusToggle');
+    if (gsToggle) {
+      gsToggle.addEventListener('click', function () {
+        const panel = $('#graphStatusPanel');
+        if (!panel) return;
+        const collapsed = panel.classList.toggle('collapsed');
+        gsToggle.textContent = collapsed ? '展开' : '收起';
+        gsToggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        if (!collapsed) {
+          const box = $('#graphStatusBox');
+          if (box && !String(box.innerHTML || '').trim()) loadGraphStatus();
+        }
+      });
+    }
   });
 
   // ---------- 输入区折叠 ----------
@@ -305,13 +348,14 @@
     const analysis = taskType !== 'cleaning';
     const link = taskType === 'link_analysis';
     const gm = taskType === 'graph_mining';
+    const rec = taskType === 'recommendation';
     $('#analysisFields').classList.toggle('hidden', !analysis);
     $('#cleaningFields').classList.toggle('hidden', analysis);
     $('#linkFields').classList.toggle('hidden', !link);
     $('#graphMiningFields').classList.toggle('hidden', !gm);
     // 链接分析/图挖掘没有"用户画像"输入：隐藏用户 ID 与画像版本，避免误填后被后端忽略
     $('#userIdsField').classList.toggle('hidden', link || gm);
-    $('#profileVersionField').classList.toggle('hidden', link || gm);
+    $('#profileVersionField').classList.toggle('hidden', link || gm || rec);
     const movieField = $('#analysisMovieId').closest('label');
     movieField.classList.toggle('hidden', taskType !== 'classification');
 
@@ -371,12 +415,26 @@
 
   // 知识图谱状态：成功/未就绪都如实渲染；未就绪时禁用三类分析入口
   async function loadGraphStatus() {
+    const boxEl = $('#graphStatusBox');
+    if (boxEl && !String(boxEl.innerHTML || '').trim()) {
+      boxEl.innerHTML = '<div style="font-size:12.5px;color:#888">正在读取图谱状态…</div>';
+    }
     try {
       graphStatus = await AgentApi.graphStatus();
     } catch (err) {
       graphStatus = { status: 'UNKNOWN', error: err };
     }
-    if (window.Render && Render.graphStatus) Render.graphStatus(graphStatus);
+    if (typeof Render !== 'undefined' && Render.graphStatus) {
+      Render.graphStatus(graphStatus);
+      // 渲染函数在但没写进任何内容 → 多半是浏览器缓存了旧 render.js
+      if (boxEl && /正在读取图谱状态/.test(String(boxEl.innerHTML || ''))) {
+        boxEl.innerHTML = '<div style="font-size:12.5px;color:#a12626">'
+          + '图谱状态未渲染：浏览器可能缓存了旧版 render.js，请按 Ctrl+F5 强制刷新。</div>';
+      }
+    } else if (boxEl) {
+      boxEl.innerHTML = '<div style="font-size:12.5px;color:#a12626">'
+        + '没有找到 Render.graphStatus：render.js 可能还是旧版本，请按 Ctrl+F5 强制刷新。</div>';
+    }
     const panel = $('#graphStatusPanel');
     if (panel) show(panel);
     syncGraphReadiness();
@@ -386,7 +444,8 @@
   // 不影响清洗/聚类/降维/分类（它们不依赖图谱）。
   const GRAPH_TASK_TYPES = [
     ['link_analysis', '链接分析（图谱）'],
-    ['graph_mining', '图挖掘（图谱）']
+    ['graph_mining', '图挖掘（图谱）'],
+    ['recommendation', '推荐（图谱 · 需模型检查点）']
   ];
 
   function syncGraphReadiness() {
@@ -677,6 +736,13 @@
                   stage: ge.stage || 'GRAPH_CHECK' };
         }
         created = await AgentApi.createAnalysisTask('graph-mining', buildGraphMiningPayload(prompt));
+      } else if (taskType === 'recommendation') {
+        // 推荐工具已登记算法，但本机缺 torch 与 .pt 产物，执行器接入前不建任务：
+        // 直接给出可读原因，避免"跑两分钟再失败"。
+        throw { code: 'ALGORITHM_NOT_READY',
+                message: '推荐链路已接通（成员A），但当前环境缺运行条件：①未安装 PyTorch；②agent/artifacts/recommendation/ 下没有 wide_deep.pt 与 kgat.pt，需先运行 agent/tools/recommendation/train_recommenders.py 训练。补齐后即可提交。'
+                       + '本轮不生成任何推荐结果，也不会创建注定失败的任务。',
+                stage: 'PARSE_REQUEST' };
       } else {
         const rawIds = $('#analysisUserIds').value.trim();
         const userIds = rawIds ? rawIds.split(/[,\s]+/).filter(Boolean) : [];
