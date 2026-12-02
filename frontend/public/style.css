@@ -1547,3 +1547,19 @@ ul.rep-list li { font-size: 12px; }
 /* 诊断用：未渲染时的占位与版本号 */
 .ui-hint { font-size: 12.5px; color: #888; }
 .ui-version { margin-left: 10px; font-size: 11px; color: #999; }
+
+/* 社区表：固定列宽 + 单元内换行，避免长电影名把表格撑出卡片（成员C） */
+.table-scroll { max-width: 100%; }
+.comm-table { table-layout: fixed; width: 100%; min-width: 640px; }
+.comm-table col.ct-id { width: 8%; }
+.comm-table col.ct-size { width: 11%; }
+.comm-table col.ct-genre { width: 27%; }
+.comm-table col.ct-density { width: 12%; }
+.comm-table col.ct-movies { width: 42%; }
+.comm-table th, .comm-table td {
+  white-space: normal !important;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+.comm-table td { line-height: 1.55; }

@@ -1184,10 +1184,11 @@ const Render = (function () {
       </tr>`;
     }).join('');
     return `<h4>规模最大的社区 <span class="sub">（共 ${esc(intNum(all.length))} 个；按成员数降序显示前 ${communities.length} 个）</span></h4>
-      <table class="link-table">
+      <div class="table-scroll"><table class="link-table comm-table">
+        <colgroup><col class="ct-id"><col class="ct-size"><col class="ct-genre"><col class="ct-density"><col class="ct-movies"></colgroup>
         <thead><tr><th>社区</th><th>成员数</th><th>主要类型 Top3</th><th>内部密度</th><th>代表电影（社区内加权度最高）</th></tr></thead>
         <tbody>${rows}</tbody>
-      </table>`;
+      </table></div>`;
   }
 
   function renderCommunityReps(entry, topN) {

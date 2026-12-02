@@ -93,6 +93,11 @@ test('图挖掘：最大社区表给出成员数、主要类型、内部密度�
   assert.ok(html.includes('Comedy 34.9%'), '主要类型应来自接口 genre_distribution');
   assert.ok(html.includes('0.4525'), '内部密度应按 4 位小数展示');
   assert.ok(html.includes('Star Wars: Episode V'), '缺少真实代表电影');
+  // 回归：社区表必须用固定列宽的 comm-table + 横向滚动容器，
+  // 否则长片名会把表格撑出卡片（2026-12-02 浏览器实测）
+  assert.ok(html.includes('class="link-table comm-table"'), '社区表缺少 comm-table 类');
+  assert.ok(/<colgroup>/.test(html), '社区表缺少 colgroup 列宽定义');
+  assert.ok(html.includes('table-scroll'), '社区表应放在 table-scroll 容器内');
 });
 
 // ---------- 3. 代表电影卡 ----------
