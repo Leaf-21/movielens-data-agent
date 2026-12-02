@@ -11,6 +11,8 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 
 import _paths  # noqa: F401
@@ -66,6 +68,18 @@ a = p.parse_args()
 bad = json.loads(%r); bad.pop('metrics')
 json.dump(bad, open(a.output, 'w'))
 """,
+    'large_output': """
+import argparse, json, sys
+p = argparse.ArgumentParser(); p.add_argument('--request'); p.add_argument('--output')
+a = p.parse_args()
+sys.stdout.write('o' * 300000); sys.stdout.flush()
+sys.stderr.write('e' * 300000); sys.stderr.flush()
+json.dump(%s, open(a.output, 'w'))
+""",
+    'sleep': """
+import time
+time.sleep(60)
+""",
 }
 
 
@@ -113,6 +127,40 @@ class TestSubprocessProtocol(unittest.TestCase):
         self.assertEqual(env['_execution']['attempt'], 1)
         self.assertEqual(env['algorithm_tool'], 'clustering_fake')
         self.assertIn('第1次尝试成功', log[0])
+
+    def test_large_stdout_and_stderr_do_not_deadlock(self):
+        """输出超过管道容量时也必须正常结束，而不是父子进程互相等待。"""
+        self._script('large_output')
+        env, _ = self._run('large_output')
+        self.assertEqual(env['_execution']['attempt'], 1)
+
+    def test_timeout_kills_child_and_retries_once(self):
+        self._script('sleep')
+        log = []
+        started = time.monotonic()
+        with self.assertRaises(AnalysisError) as cm:
+            analysis_runner._run_tool_subprocess(
+                {'timeout_s': 0.25}, 'fake', 'test_timeout',
+                {'user_ids': [1], 'parameters': {}}, log)
+        self.assertLess(time.monotonic() - started, 5)
+        self.assertEqual(cm.exception.code, 'ALGORITHM_ERROR')
+        self.assertIn('超时', cm.exception.message)
+        self.assertEqual(sum('超时' in line for line in log), 2)
+
+    def test_cancel_kills_running_child_without_retry(self):
+        self._script('sleep')
+        task_id = 'test_cancel_subprocess'
+        analysis_runner.clear_cancel(task_id)
+        timer = threading.Timer(0.5, analysis_runner.cancel_task, (task_id,))
+        timer.start()
+        try:
+            with self.assertRaises(analysis_runner.TaskCancelled):
+                analysis_runner._run_tool_subprocess(
+                    {'timeout_s': 60}, 'fake', task_id,
+                    {'user_ids': [1], 'parameters': {}}, [])
+        finally:
+            timer.cancel()
+            analysis_runner.clear_cancel(task_id)
 
     def test_semantic_failure_no_retry(self):
         self._script('semantic_fail')
@@ -218,6 +266,29 @@ class TestToolSubprocessEnv(unittest.TestCase):
             else:
                 os.environ['ML_CLEAN_DIR'] = orig
         self.assertEqual(env['ML_CLEAN_DIR'], '/explicit/choice')
+
+    def test_tool_env_defaults_to_single_thread_and_preserves_override(self):
+        names = ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS',
+                 'NUMEXPR_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS',
+                 'BLIS_NUM_THREADS')
+        original = {name: os.environ.get(name) for name in names}
+        try:
+            for name in names:
+                os.environ.pop(name, None)
+            env = analysis_runner.tool_env()
+            for name in names:
+                self.assertEqual(env[name], '1')
+
+            os.environ['OMP_NUM_THREADS'] = '7'
+            env = analysis_runner.tool_env()
+            self.assertEqual(env['OMP_NUM_THREADS'], '7')
+            self.assertEqual(env['OPENBLAS_NUM_THREADS'], '1')
+        finally:
+            for name, value in original.items():
+                if value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = value
 
     def test_child_can_import_user_site_package(self):
         """端到端：`-I` 子进程里能否 import numpy（缺依赖则跳过，不伪装通过）。"""

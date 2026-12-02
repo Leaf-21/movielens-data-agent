@@ -24,6 +24,7 @@ import re
 import site as _site
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -159,7 +160,13 @@ def tool_command(tool_file, *args):
 
 
 def tool_env():
-    """工具子进程环境：按 analysis.json 统一清洗快照路径（显式 env 优先）。"""
+    """工具子进程环境：统一清洗快照路径，并限制并发任务的线性代数线程数。
+
+    WSL/容器里 os.cpu_count() 可能是整台宿主机（本机为 32），NumPy/PyTorch
+    默认会按 CPU 数创建 BLAS/OpenMP 线程。多个分析任务并发时，线程会严重
+    超卖并表现为长时间无输出甚至看似挂死。这里只设置默认值；调用方显式
+    配置的线程环境变量始终优先。
+    """
     env = dict(os.environ)
     if not env.get('ML_CLEAN_DIR'):
         try:
@@ -169,6 +176,10 @@ def tool_env():
         if p and os.path.isdir(p):
             env['ML_CLEAN_DIR'] = p
     env.setdefault('PYTHONIOENCODING', 'utf-8')
+    for name in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS',
+                 'NUMEXPR_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS',
+                 'BLIS_NUM_THREADS'):
+        env.setdefault(name, '1')
     return env
 
 
@@ -240,6 +251,15 @@ def _task_workdir(task_id):
     return d
 
 
+def _read_stream_tail(stream, limit=256 * 1024):
+    """读取临时捕获文件的末尾，避免异常工具用无限日志耗尽内存。"""
+    stream.flush()
+    stream.seek(0, os.SEEK_END)
+    end = stream.tell()
+    stream.seek(max(0, end - limit))
+    return stream.read()
+
+
 def _run_tool_subprocess(entry, algo, task_id, payload, log_lines,
                          category='clustering'):
     """子进程执行一个工具，含崩溃/超时重试一次。返回信封 dict。"""
@@ -262,34 +282,45 @@ def _run_tool_subprocess(entry, algo, task_id, payload, log_lines,
         # 每次尝试前清掉旧输出，避免把残留/半截文件误当本轮结果
         if os.path.exists(out_path):
             os.remove(out_path)
-        # 用 Popen 而非 run：可在等待期间轮询取消请求并杀掉子进程。
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, text=True,
-                                env=child_env)
-        _register_proc(task_id, proc)
-        # 分段 communicate：每 0.2s 检查一次，取消/超时能及时打断长任务，
-        # 而不是死等 t-SNE 跑完 495s。
-        deadline = time.time() + timeout
-        timed_out = False
+        # 用临时文件而不是 PIPE：Popen.poll() 不会排空管道，子进程输出超过
+        # 管道缓冲区后会永久阻塞，父进程却仍在等它退出。临时文件没有容量
+        # 上限，轮询期间不需要额外读者线程，也不会与取消/超时逻辑竞争。
+        stdout_file = tempfile.TemporaryFile(mode='w+', encoding='utf-8',
+                                              errors='replace', dir=work)
+        stderr_file = tempfile.TemporaryFile(mode='w+', encoding='utf-8',
+                                              errors='replace', dir=work)
         try:
-            while True:
-                if is_cancelled(task_id):
-                    # cancel_task() 已 terminate 子进程；这里兜底再 kill
-                    if proc.poll() is None:
+            # 用 Popen 而非 run：可在等待期间轮询取消请求并杀掉进程。
+            proc = subprocess.Popen(cmd, stdout=stdout_file, stderr=stderr_file,
+                                    text=True, env=child_env)
+            _register_proc(task_id, proc)
+            # 每 0.2s 检查一次，取消/超时能及时打断长任务，而不是死等
+            # t-SNE 跑完 495s。
+            deadline = time.time() + timeout
+            timed_out = False
+            try:
+                while True:
+                    if is_cancelled(task_id):
+                        # cancel_task() 已 terminate 子进程；这里兜底再 kill
+                        if proc.poll() is None:
+                            proc.kill()
+                        proc.wait()
+                        raise TaskCancelled()
+                    if proc.poll() is not None:
+                        break
+                    if time.time() >= deadline:
                         proc.kill()
-                    stdout, stderr = proc.communicate()
-                    raise TaskCancelled()
-                if proc.poll() is not None:
-                    stdout, stderr = proc.communicate()
-                    break
-                if time.time() >= deadline:
-                    proc.kill()
-                    stdout, stderr = proc.communicate()
-                    timed_out = True
-                    break
-                time.sleep(0.2)
+                        proc.wait()
+                        timed_out = True
+                        break
+                    time.sleep(0.2)
+            finally:
+                _unregister_proc(task_id, proc)
+            stdout = _read_stream_tail(stdout_file)
+            stderr = _read_stream_tail(stderr_file)
         finally:
-            _unregister_proc(task_id, proc)
+            stdout_file.close()
+            stderr_file.close()
         if timed_out:
             last = ('超时(%.0fs)' % timeout, -1, stderr)
             log_lines.append('%s 第%d次尝试超时' % (algo, attempt))

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Focused tests for iteration-three recommendation training and serving."""
 
+import json
 import os
 import sys
 import tempfile
@@ -264,6 +265,119 @@ class RecommendationToolTests(unittest.TestCase):
             self._invoke('kgat', {'user_id': 1, 'top_k': 1},
                          graph=mismatched)
         self.assertEqual(mismatch.exception.code, VERSION_MISMATCH)
+
+
+class Iteration3ReportTests(unittest.TestCase):
+    def test_report_uses_current_ablation_without_stale_epoch_claims(self):
+        if _TORCH_IMPORT_ERROR is not None:
+            self.skipTest('依赖 torch 未安装（%s）' % _TORCH_IMPORT_ERROR)
+        from recommendation import train_recommenders as trainer
+
+        def metrics(recall, ndcg, popularity, saturation):
+            return {
+                'recall_at_10': recall,
+                'ndcg_at_10': ndcg,
+                'serving_recall_at_10': recall,
+                'serving_ndcg_at_10': ndcg,
+                'serving_success_rate': 1.0,
+                'evidence_candidate_coverage': 0.95,
+                'evidence_relevant_item_coverage': 0.98,
+                'mean_candidate_score_std': 2.0,
+                'score_probability_saturation_rate': saturation,
+                'evaluated_users': 100,
+                'relevant_items': 500,
+                'genre_catalog_coverage': 1.0,
+                'mean_train_popularity_percentile_at_10': popularity,
+            }
+
+        graph_version = 'graph-report-v1'
+        graph = {
+            'graph_version': graph_version,
+            'manifest': {
+                'dataset_version': 'dataset-v1',
+                'rule_version': 'rule-v1',
+                'T1': '2000-01-01',
+                'T2': '2000-02-01',
+                'T1_epoch': 1,
+                'T2_epoch': 2,
+                'validation': {'passed': True, 'checks': []},
+            },
+        }
+        base_metrics = metrics(0.020, 0.080, 0.900, 0.20)
+        ablation_variants = [
+            {
+                'label': 'current_checkpoint',
+                'parameters': {'epochs': 5},
+                'validation_metrics': base_metrics,
+            },
+            {
+                'label': 'epochs_5',
+                'parameters': {'epochs': 5},
+                'validation_metrics': dict(base_metrics),
+            },
+            {
+                'label': 'history_64',
+                'parameters': {'epochs': 5},
+                'validation_metrics': metrics(0.019, 0.081, 0.910, 0.18),
+            },
+            {
+                'label': 'refresh_negative_each_epoch',
+                'parameters': {'epochs': 5},
+                'validation_metrics': metrics(0.030, 0.090, 0.920, 0.22),
+            },
+        ]
+        result = {
+            'graph_version': graph_version,
+            'dataset_version': 'dataset-v1',
+            'rule_version': 'rule-v1',
+            'T1': '2000-01-01',
+            'T2': '2000-02-01',
+            'T1_epoch': 1,
+            'T2_epoch': 2,
+            'algorithms': {
+                'wide_deep': {
+                    'artifact': 'wide_deep.pt',
+                    'parameters': {'epochs': 1},
+                    'training_metrics': {'train_loss': [1.0, 0.5]},
+                    'validation_metrics': metrics(0.040, 0.160, 0.980, 0.0),
+                    'runtime_seconds': 1.0,
+                },
+                'kgat': {
+                    'artifact': 'kgat.pt',
+                    'parameters': {'epochs': 5},
+                    'training_metrics': {'train_loss': [1.0, 0.8]},
+                    'validation_metrics': metrics(0.020, 0.080, 0.900, 0.20),
+                    'runtime_seconds': 2.0,
+                },
+            },
+        }
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with mock.patch.object(trainer.config, 'REPO_DIR', temp_dir):
+                report_dir = os.path.join(temp_dir, 'reports', 'iteration3')
+                os.makedirs(report_dir)
+                with open(os.path.join(report_dir, 'kgat-ablation.json'),
+                          'w', encoding='utf-8') as output:
+                    json.dump({'graph_version': graph_version,
+                               'variants': ablation_variants}, output)
+                trainer._write_iteration3_reports(graph, result)
+                trainer._write_kgat_ablation_report(
+                    graph_version, ablation_variants)
+
+            with open(os.path.join(report_dir, 'recommendation-experiment.md'),
+                      encoding='utf-8') as source:
+                report = source.read()
+            with open(os.path.join(report_dir, 'kgat-ablation.md'),
+                      encoding='utf-8') as source:
+                ablation_report = source.read()
+
+        self.assertIn('仅作固定种子重复性检查', report)
+        self.assertIn('`history_64` 呈混合变化', report)
+        self.assertIn(
+            '`refresh_negative_each_epoch` 同时提高两项服务指标', report)
+        self.assertIn('不是 epoch 数消融', ablation_report)
+        self.assertNotIn('2→5', report)
+        self.assertNotIn('20261201_001', report)
 
 
 if __name__ == '__main__':

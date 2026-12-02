@@ -6,6 +6,7 @@ import argparse
 import datetime
 import hashlib
 import json
+import math
 import os
 import sys
 import time
@@ -248,29 +249,43 @@ def run_kgat_ablation(graph_version=None):
             'variants': rows}
 
 
+def _load_kgat_ablation(report_dir):
+    """读取最近一次消融快照；报告生成阶段允许该文件尚未存在。"""
+    path = os.path.join(report_dir, 'kgat-ablation.json')
+    try:
+        with open(path, encoding='utf-8') as source:
+            payload = json.load(source)
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(payload, dict):
+        return {}
+    return payload
+
+
+def _finite_metric(metrics, key):
+    """返回可格式化的有限数值；缺失或非数值指标返回 None。"""
+    value = (metrics or {}).get(key)
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    value = float(value)
+    return value if math.isfinite(value) else None
+
+
+def _metric_delta(candidate, baseline, key):
+    candidate_value = _finite_metric(candidate, key)
+    baseline_value = _finite_metric(baseline, key)
+    if candidate_value is None or baseline_value is None:
+        return None
+    return candidate_value - baseline_value
+
+
+def _format_delta(value):
+    return '指标缺失' if value is None else '%+.6f' % value
+
+
 def _write_kgat_ablation_report(graph_version, rows):
     report_dir = os.path.join(config.REPO_DIR, 'reports', 'iteration3')
     os.makedirs(report_dir, exist_ok=True)
-    ablation_path = os.path.join(report_dir, 'kgat-ablation.json')
-    ablation_graph_version = '未登记'
-    ablation_baseline_pop = float('nan')
-    ablation_epochs5_pop = float('nan')
-    ablation_baseline_ndcg = float('nan')
-    ablation_epochs5_ndcg = float('nan')
-    if os.path.exists(ablation_path):
-        try:
-            with open(ablation_path, encoding='utf-8') as fh:
-                ablation_payload = json.load(fh)
-            ablation_graph_version = ablation_payload.get('graph_version', '未登记')
-            variants = {item.get('label'): item for item in ablation_payload.get('variants', [])}
-            base_v = (variants.get('current_checkpoint') or {}).get('validation_metrics') or {}
-            e5_v = (variants.get('epochs_5') or {}).get('validation_metrics') or {}
-            ablation_baseline_pop = base_v.get('mean_train_popularity_percentile_at_10', float('nan'))
-            ablation_epochs5_pop = e5_v.get('mean_train_popularity_percentile_at_10', float('nan'))
-            ablation_baseline_ndcg = base_v.get('serving_ndcg_at_10', float('nan'))
-            ablation_epochs5_ndcg = e5_v.get('serving_ndcg_at_10', float('nan'))
-        except (OSError, ValueError):
-            pass
     output = {
         'graph_version': graph_version,
         'validation_sampling':
@@ -286,10 +301,23 @@ def _write_kgat_ablation_report(graph_version, rows):
         % graph_version,
         '- 原始检查点作为基线；每个变体仅改动一项，其他参数保持不变。',
         '- 服务指标按线上证据约束的候选池计算；全目录指标作对照。',
+    ]
+    baseline_parameters = rows[0].get('parameters', {}) if rows else {}
+    epochs_variant = next(
+        (row for row in rows if row.get('label') == 'epochs_5'), {})
+    epochs_parameters = epochs_variant.get('parameters', {})
+    if (baseline_parameters.get('epochs') is not None
+            and baseline_parameters.get('epochs')
+            == epochs_parameters.get('epochs')):
+        lines.append(
+            '- `epochs_5` 与基线检查点的 epoch 数同为 `%s`，该行是固定种子'
+            '复跑/可重复性检查，不是 epoch 数消融。'
+            % baseline_parameters.get('epochs'))
+    lines.extend([
         '',
         '| 变体 | epochs | history_size | negative_sampling | Recall@10 全目录 | NDCG@10 全目录 | Recall@10 服务池（成功用户） | NDCG@10 服务池（成功用户） | 服务成功率 | 证据候选覆盖 | 平均候选 logit 标准差 | sigmoid 饱和率 | 用户 | 相关项 | 秒 |',
         '|---|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|',
-    ]
+    ])
     for row in rows:
         params = row['parameters']
         metrics = row['validation_metrics']
@@ -394,6 +422,121 @@ def _write_iteration3_reports(graph, result):
               encoding='utf-8') as output:
         output.write('\n'.join(graph_report))
 
+    ablation = _load_kgat_ablation(report_dir)
+    ablation_graph_version = ablation.get('graph_version') or '未登记'
+    ablation_variants = {}
+    for variant in ablation.get('variants') or []:
+        if isinstance(variant, dict) and variant.get('label'):
+            ablation_variants[variant['label']] = variant
+
+    ablation_base = ablation_variants.get('current_checkpoint') or {}
+    ablation_epochs = ablation_variants.get('epochs_5') or {}
+    ablation_history = ablation_variants.get('history_64') or {}
+    ablation_refresh = ablation_variants.get(
+        'refresh_negative_each_epoch') or {}
+    ablation_base_metrics = ablation_base.get('validation_metrics') or {}
+    ablation_epochs_metrics = ablation_epochs.get('validation_metrics') or {}
+    ablation_history_metrics = ablation_history.get('validation_metrics') or {}
+    ablation_refresh_metrics = ablation_refresh.get('validation_metrics') or {}
+    same_ablation_graph = ablation_graph_version == result['graph_version']
+    baseline_epochs = (ablation_base.get('parameters') or {}).get('epochs')
+    epoch_variant_epochs = (ablation_epochs.get('parameters') or {}).get(
+        'epochs')
+    epochs_is_repeat = (baseline_epochs is not None
+                        and baseline_epochs == epoch_variant_epochs)
+
+    def shift_text(variant_metrics):
+        return '服务池 Recall@10 %s、NDCG@10 %s' % (
+            _format_delta(_metric_delta(
+                variant_metrics, ablation_base_metrics, 'serving_recall_at_10')),
+            _format_delta(_metric_delta(
+                variant_metrics, ablation_base_metrics, 'serving_ndcg_at_10')))
+
+    def direction_text(variant_metrics):
+        recall_delta = _metric_delta(
+            variant_metrics, ablation_base_metrics, 'serving_recall_at_10')
+        ndcg_delta = _metric_delta(
+            variant_metrics, ablation_base_metrics, 'serving_ndcg_at_10')
+        if recall_delta is None or ndcg_delta is None:
+            return '无法判断变化方向'
+        if recall_delta > 0 and ndcg_delta > 0:
+            return '同时提高两项服务指标'
+        if recall_delta < 0 and ndcg_delta < 0:
+            return '同时降低两项服务指标'
+        return '呈混合变化'
+
+    if not ablation_variants:
+        ablation_summary = (
+            '本次生成报告时未读取到 KGAT 验证期消融快照；不对消融方向作结论。')
+    elif not same_ablation_graph:
+        ablation_summary = (
+            'KGAT 验证期消融记录的是图谱 `%s`，与本报告正式图谱 `%s` 不同，'
+            '只能作历史方向性参考，不能外推到当前图谱的绝对指标。'
+            % (ablation_graph_version, result['graph_version']))
+    else:
+        summary_parts = [
+            'KGAT 验证期单因素消融与正式指标使用同一图谱 `%s`。'
+            % ablation_graph_version]
+        if epochs_is_repeat:
+            summary_parts.append(
+                '`current_checkpoint` 已是 `%s` epoch，`epochs_5` 与其参数'
+                '相同，仅作固定种子重复性检查（%s）。'
+                % (baseline_epochs, shift_text(ablation_epochs_metrics)))
+        elif epoch_variant_epochs is not None:
+            summary_parts.append(
+                '`epochs_5` 相对基线 %s 的 %s。'
+                % (baseline_epochs, shift_text(ablation_epochs_metrics)))
+        if ablation_history_metrics:
+            summary_parts.append(
+                '`history_64` %s，%s。'
+                % (direction_text(ablation_history_metrics),
+                   shift_text(ablation_history_metrics)))
+        if ablation_refresh_metrics:
+            summary_parts.append(
+                '`refresh_negative_each_epoch` %s，%s。'
+                % (direction_text(ablation_refresh_metrics),
+                   shift_text(ablation_refresh_metrics)))
+        summary_parts.append(
+            '上述差异只代表该固定种子验证子集上的观测，不等同于统计显著或'
+            '普遍因果结论。')
+        ablation_summary = ''.join(summary_parts)
+
+    def popularity_fragment(label, variant_metrics):
+        value = _finite_metric(
+            variant_metrics, 'mean_train_popularity_percentile_at_10')
+        delta = _metric_delta(
+            variant_metrics, ablation_base_metrics,
+            'mean_train_popularity_percentile_at_10')
+        if value is None:
+            return '`%s` 热门度分位指标缺失' % label
+        if delta is None:
+            return '`%s` 热门度分位 %.3f' % (label, value)
+        return '`%s` 热门度分位 %.3f（%+.3f）' % (label, value, delta)
+
+    if same_ablation_graph and ablation_base_metrics:
+        popularity_fragments = [
+            popularity_fragment('current_checkpoint', ablation_base_metrics),
+            popularity_fragment('history_64', ablation_history_metrics),
+            popularity_fragment(
+                'refresh_negative_each_epoch', ablation_refresh_metrics),
+        ]
+        ablation_popularity_text = (
+            '同一图谱筛查中，%s。' % '；'.join(popularity_fragments))
+        ablation_boundary_text = (
+            '- 当前图谱固定种子筛查中，`history_64` %s，'
+            '`refresh_negative_each_epoch` %s；热门度分位同时随配置变化。'
+            '因此不能把单次筛查结果解释为“牺牲排序换热门”的因果证据；'
+            '该裁决仅基于验证期筛查子集。'
+            % (direction_text(ablation_history_metrics),
+               direction_text(ablation_refresh_metrics)))
+    else:
+        ablation_popularity_text = (
+            '当前消融文件未提供与本报告同一图谱的热门度对照，'
+            '因此不把历史消融幅度外推到当前版本。')
+        ablation_boundary_text = (
+            '- 消融文件与正式图谱版本不同或缺少可比指标，'
+            '不据此判断热门度与排序之间是否存在权衡。')
+
     recommendation_lines = [
         '# 迭代三推荐模型实验报告',
         '',
@@ -412,12 +555,16 @@ def _write_iteration3_reports(graph, result):
         '服务成功率、候选证据覆盖、相关项证据覆盖、类型覆盖和热门度分位数。',
         '- 训练样本：评分 `>=4` 作为正反馈；Wide & Deep 使用未评分电影负采样'
         '与二元交叉熵，KGAT 使用 BPR 成对损失，当前每个正例配 1 个固定随机'
-        '未评分电影负例。验证期单因素消融显示，5 epoch 有收益；逐 epoch 重采'
-        '负例在该筛查子集上未改善指标。',
-        '- 版本口径：本表正式指标均基于最终图谱 `%s`；`kgat-ablation.md` / '
-        '`kgat-ablation.json` 是在 `%s` 上完成的固定种子验证期筛查，仅用于'
-        '判断参数方向，不能直接外推到最终图谱的绝对指标。'
-        % (result['graph_version'], ablation_graph_version),
+        '未评分电影负例。' + ablation_summary,
+        ('- 版本口径：本表正式指标均基于最终图谱 `%s`；`kgat-ablation.md` / '
+         '`kgat-ablation.json` 记录同一图谱 `%s` 的固定种子验证期筛查，'
+         '与正式全量验证使用同一版本，但筛查结果不能替代全量评价。'
+         % (result['graph_version'], ablation_graph_version))
+        if same_ablation_graph else
+        ('- 版本口径：本表正式指标均基于最终图谱 `%s`；`kgat-ablation.md` / '
+         '`kgat-ablation.json` 记录图谱 `%s`，两者版本不同，消融结果仅作'
+         '方向性参考，不能外推到当前图谱的绝对指标。'
+         % (result['graph_version'], ablation_graph_version)),
         '',
         '## 算法依据与实现',
         '',
@@ -430,7 +577,7 @@ def _write_iteration3_reports(graph, result):
         '`Movie-HAS_GENRE->Genre` 与用户训练历史 `User-RATED->Movie`，'
         '以 BPR 优化排序。',
         '- 本实验未使用测试集。训练超参数固定；KGAT 的 epoch/history/负样本'
-        '消融筛查见 `kgat-ablation.md`（图谱 `%s`，历史筛查）。'
+        '消融筛查见 `kgat-ablation.md`（图谱 `%s`）。'
         % ablation_graph_version,
         '',
         '## 实验结果',
@@ -479,9 +626,9 @@ def _write_iteration3_reports(graph, result):
             '## 验证解读',
             '',
             '- KGAT 在全量验证集上达到 Wide & Deep 的 Recall@10 **%.1f%%**、'
-            'NDCG@10 **%.1f%%**；5 epoch 相比原 2 epoch 筛查基线有明显改善，'
-            '但仍未追平 Wide & Deep。逐 epoch 重采负例没有实质提升。'
-            '消融是固定随机种子的验证期筛查，不代表统计显著或普遍因果结论。'
+            'NDCG@10 **%.1f%%**，当前验证期仍未同时追平 Wide & Deep 的两项'
+            '指标。模型对比基于全量验证集；参数消融只使用确定性的筛查子集，'
+            '不代表统计显著或普遍因果结论。'
             % (100.0 * kgat_metrics['recall_at_10']
                / max(wide_metrics['recall_at_10'], 1e-12),
                100.0 * kgat_metrics['ndcg_at_10']
@@ -504,30 +651,19 @@ def _write_iteration3_reports(graph, result):
             '`score_probability` 仅作未校准辅助值，所以该饱和不再制造排序并列。'
             % (100.0 * kgat_metrics['score_probability_saturation_rate'],
                100.0 * wide_metrics['score_probability_saturation_rate']),
-            '- 训练轮次增加也伴随热门度变化：当前全量结果中 KGAT 的训练期热门度'
-            '分位为 **%.3f**，Wide & Deep 为 **%.3f**；%s 消融子集上 2→5 epoch '
-            '由 %.3f 升至 %.3f。两者图谱版本不同，不能把消融幅度直接外推到 '
-            '`%s`。本轮没有测试期评价，也没有声称 KGAT 已追平 Wide & Deep。'
+            '- 当前全量结果中 KGAT 的训练期热门度分位为 **%.3f**，Wide & Deep '
+            '为 **%.3f**。%s本轮没有测试期评价，也没有声称 KGAT 已追平 '
+            'Wide & Deep。'
             % (kgat_metrics['mean_train_popularity_percentile_at_10'],
                wide_metrics['mean_train_popularity_percentile_at_10'],
-               ablation_graph_version,
-               ablation_baseline_pop,
-               ablation_epochs5_pop,
-               result['graph_version']),
+               ablation_popularity_text),
             '',
             '## 热门度与多样性的边界裁决',
             '',
             '结论：**在“排序质量优先”的本轮验收口径下接受当前训练配置，但不把热门度'
             '或多样性结论外推到测试期。**',
             '',
-            '- %s 消融中 2→5 epoch 的热门度分位上升与 NDCG 上升同向'
-            '（%.3f→%.3f；%.4f→%.4f），不是“牺牲排序换热门”；该裁决仅基于'
-            '当时的筛查子集。'
-            % (ablation_graph_version,
-               ablation_baseline_pop,
-               ablation_epochs5_pop,
-               ablation_baseline_ndcg,
-               ablation_epochs5_ndcg),
+            ablation_boundary_text,
             '- 当前全量 `%s` 结果中，KGAT 热门度分位 **%.3f** 低于 Wide & Deep '
             '的 **%.3f**，因此最终版本没有出现“KGAT 比 Wide & Deep 更热门”的'
             '现象；但不能由此推断用户级多样性更好。'
