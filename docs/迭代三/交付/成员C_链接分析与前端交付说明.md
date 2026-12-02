@@ -30,7 +30,7 @@
 
 跨模块阻塞已在本仓库工作区修好（需成员B review）：`graph_state.py` 改为
 "`status.json` 与 `data/graphs/<版本>/manifest.json` 双源"，接受 `SUCCESS`/`PUBLISHED`；
-`analysis.json` 的 `graph_version` 对齐到 `20261201_001`。真实图谱上已验证
+`analysis.json` 的 `graph_version` 对齐到 `20261201_002`（001 的实验数据保留为历史快照）。真实图谱上已验证
 `GET /api/graph/status` 返回 `SUCCESS`，链接分析与图挖掘任务都能建成功并跑完。
 改动清单与验证方式见本文件第五、七节。
 
@@ -213,9 +213,11 @@ python frontend/src/serve.py --port 8096 --api http://127.0.0.1:8095
    早期用 `tracemalloc` 统计，会把百万级边的迭代放慢 20 倍以上，已移除。
 5. **对照语义**：两种算法的分数不可跨算法比较大小，前端已声明；
    报告中也只能用“差异/排序相关性”描述，不能写“A 比 B 高 0.05 所以更好”。
-6. **图挖掘的投影口径**：Graph Mining 工具从清洗快照重建投影，链接分析从知识图谱
-   的 `RATED` 边现算，两者边权口径（共同用户数）+ 阈值（≥3 / ≥10）一致时
-   `projection_version` 才可比；页面对“版本不同”的情况已提示“不可直接比较”。
+6. **图挖掘的投影口径**：Graph Mining 工具与链接分析现在都直接从成员A 的知识图谱
+   `RATED` 边构建投影（不再从清洗快照重建）；同一 `graph_version=20261201_002`、
+   同一阈值下两者**边集逐条相等**（1,883,564 条、权重一致）。节点口径不同：图挖掘只
+   保留有高分记录的电影（3,443），链接分析保留全部 Movie 节点（3,883，含 760 部
+   孤立电影），因此社区规模 / 排名数量不可直接比较，页面与信封均已声明。
 7. **合并冲突已处理**：`analysis.json`、`tests/agent/test_registry_router.py`
    与成员A 的提交合并时人工解决；`test_registry_router.py` 里“不存在
    `link_analysis_*` 工具”的占位断言已改为“必须存在 `link_analysis_pagerank`/

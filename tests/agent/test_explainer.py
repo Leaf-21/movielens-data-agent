@@ -82,6 +82,51 @@ def _analysis_record(gap=False):
             'created_at': '', 'updated_at': ''}
 
 
+def _graph_record(n_communities=60):
+    """最小可用的迭代三图挖掘任务记录（用于验证追问取证链路）。"""
+    communities = []
+    for i in range(n_communities):
+        communities.append({
+            'community_id': i,
+            'size': 10 + i,
+            'movie_ids': list(range(i * 10, i * 10 + 5)),
+            'movie_ids_truncated': 5,
+            'genre_distribution': {'Drama': 0.5},
+            'representative_movies': [
+                {'movie_id': 1, 'title': 'A', 'genres': ['Drama'],
+                 'internal_weighted_degree': 99},
+                {'movie_id': 2, 'title': 'B', 'genres': ['Comedy'],
+                 'internal_weighted_degree': 88},
+                {'movie_id': 3, 'title': 'C', 'genres': ['Action'],
+                 'internal_weighted_degree': 77},
+                {'movie_id': 4, 'title': 'D', 'genres': ['War'],
+                 'internal_weighted_degree': 66},
+            ],
+            'summary': '摘要%d' % i,
+            'summary_basis': '代表电影=社区内加权度最高',
+            'structure_stats': {'n_members': 10 + i, 'internal_edges': 5},
+            'subgraph': {'nodes': [1, 2], 'edges': [], 'truncated': 0},
+        })
+    envelope = {
+        'algorithm_version': 'graph_mining-v1',
+        'graph_version': '20261201_002',
+        'projection_version': 'mp-1a5ffca0580d',
+        'train_only': True,
+        'result_version': 'gmres-x',
+        'parameters': {'resolution': 1.0},
+        'metrics': {'modularity': 0.0816, 'n_communities': n_communities,
+                    'n_assigned_movies': 3443, 'largest_community_share': 0.26,
+                    'definitions': {'modularity': 'Q 的定义长文本'}},
+        'projection_stats': {'n_nodes': 3443, 'n_edges': 1883564},
+        'communities': communities,
+        'algorithm_source': 'Blondel 2008',
+    }
+    return {'task_id': 'task_gm1', 'status': SUCCESS, 'stage': 'COMPLETED',
+            'task_type': 'graph_mining', 'message': '', 'plan': {'notes': []},
+            'error': None, 'created_at': '', 'updated_at': '',
+            'result': {'task_type': 'graph_mining', 'results': [envelope]}}
+
+
 class TestNoModel(unittest.TestCase):
     """没有配置大模型时的行为：明确不可用，绝不编造。"""
 
@@ -188,6 +233,34 @@ class TestModelPath(unittest.TestCase):
         # 证据瘦身：metrics 里的说明性长文本不进 prompt（否则 prompt 过大、响应变慢）
         for prose in ('definition', 'k_selection_rule'):
             self.assertNotIn(prose, algo['metrics'])
+
+    def test_graph_mining_evidence_keeps_versions_and_trims_communities(self):
+        """迭代三图挖掘结果可追问：版本字段保留，社区按上限裁剪并标注总数。"""
+        captured = {}
+
+        def fake(q, ev, **kw):
+            captured['ev'] = ev
+            return 'ok'
+
+        with mock.patch.object(explainer.llm, 'answer_question', side_effect=fake):
+            explainer.answer(_graph_record(), '最大的社区是哪个')
+        ev = captured['ev']
+        self.assertEqual(ev['task_type'], 'graph_mining')
+        algo = ev['algorithms'][0]
+        self.assertEqual(algo['graph_version'], '20261201_002')
+        self.assertEqual(algo['projection_version'], 'mp-1a5ffca0580d')
+        self.assertTrue(algo['train_only'])
+        self.assertEqual(algo['communities_total'], 60)
+        self.assertEqual(len(algo['communities']), explainer._MAX_COMMUNITIES)
+        self.assertEqual(algo['communities_truncated'], 50)
+        # 子图与说明性长文本不进 prompt
+        self.assertNotIn('subgraph', algo['communities'][0])
+        self.assertNotIn('definition', algo['metrics'])
+        # 代表电影按 _MAX_REP_MOVIES 裁剪并给出原始数量
+        self.assertEqual(len(algo['communities'][0]['representative_movies']),
+                         explainer._MAX_REP_MOVIES)
+        self.assertEqual(
+            algo['communities'][0]['representative_movies_total'], 4)
 
 
 class TestStateRecords(unittest.TestCase):

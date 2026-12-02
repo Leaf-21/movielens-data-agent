@@ -5,8 +5,8 @@
 
 算法类别：凝聚式 / 模块度最大化（Graph Mining 经典方法）
 出处：Blondel et al., "Fast unfolding of communities in large networks",
-      J. Stat. Mech. 2008；**课程 PPT 章节/页码待团队核对后登记**
-      （按项目纪律，未核对前不声称"来自课程 PPT"）
+      J. Stat. Mech. 2008；**课程 Graph Mining PPT 未登记该算法，页码：无**
+      （按项目纪律，不声称"来自课程 PPT"）
 
 为什么选它：
   · 模块度 Q 是社区发现最常用的目标函数，可跨算法横向比较；
@@ -44,8 +44,8 @@ from common import AnalysisError                            # noqa: E402
 
 METHOD = 'louvain'
 ALGORITHM_NAME = 'Louvain（模块度最大化，多层级 + 图聚合）'
-ALGORITHM_SOURCE = ('Blondel et al. 2008, J. Stat. Mech.；'
-                    '课程 PPT 章节/页码待团队核对后登记（不凭惯例声称）')
+ALGORITHM_SOURCE = ('Blondel et al. 2008, J. Stat. Mech.（模块度最大化）；'
+                    '课程 Graph Mining PPT 未登记，页码：无')
 
 DEFAULT_PARAMS = {
     'resolution': 1.0,
@@ -341,7 +341,8 @@ def run(payload, acfg=None, rcfg=None, quiet=True):
     # ---- 1) 构建/复用投影（同一 graph_version + 同参数 -> 同一 projection_version）----
     proj_params = payload.get('projection_parameters') or {}
     proj = proj_mod.build_projection(acfg=acfg, rcfg=rcfg,
-                                     params=proj_params, quiet=quiet)
+                                     params=proj_params, quiet=quiet,
+                                     graph_version=gv)
 
     # 请求若指定 projection_version，必须与派生值一致（防混用不同投影）
     req_pv = payload.get('projection_version')

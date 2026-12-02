@@ -1,12 +1,13 @@
 # -*- coding: utf-8 -*-
 """迭代三图挖掘测试（成员B）：投影、两种社区发现算法、结果信封。
 
-不依赖真实清洗快照的部分（可离线跑）：投影定义与参数校验、算法正确性
-（用合成小图）、信封契约、版本派生。
+不依赖真实知识图谱的部分（可离线跑）：投影定义与参数校验、算法正确性
+（用合成小图）、信封契约、版本派生、图谱未就绪的错误映射。
 
-依赖清洗快照的部分（@skipUnless）：真实投影与社区数量级。
+依赖知识图谱的部分（@skipUnless）：真实投影、KG 来源字段与社区数量级。
 """
 
+import json
 import os
 import sys
 import unittest
@@ -28,6 +29,13 @@ from common import AnalysisError                  # noqa: E402
 _HAS_SNAPSHOT = os.path.exists(os.path.join(
     config.resolve_repo_path(config.load_analysis()['input']['clean_dir']),
     'ratings.dat'))
+
+_GRAPH_CFG = config.load_analysis().get('graph') or {}
+_KG_ROOT = os.path.join(
+    config.resolve_repo_path(_GRAPH_CFG.get('graphs_dir') or 'data/graphs'),
+    _GRAPH_CFG.get('graph_version') or '')
+_HAS_KG = all(os.path.exists(os.path.join(_KG_ROOT, n))
+              for n in ('manifest.json', 'nodes.jsonl', 'edges.jsonl'))
 
 
 def _synthetic_proj():
@@ -75,6 +83,14 @@ class TestProjectionParams(unittest.TestCase):
     def test_non_integer_rejected(self):
         with self.assertRaises(AnalysisError):
             proj_mod.validate_params({'min_rating': 'high'})
+
+    def test_graph_not_ready_is_analysis_error(self):
+        """图谱前置校验失败必须转成统一错误码，不能静默降级成空图。"""
+        acfg = json.loads(json.dumps(config.load_analysis()))
+        acfg['graph']['status_file'] = '.test-tmp/no-such-status.json'
+        with self.assertRaises(AnalysisError) as cm:
+            proj_mod.build_projection(acfg=acfg)
+        self.assertEqual(cm.exception.code, 'GRAPH_NOT_READY')
 
     def test_projection_version_is_deterministic(self):
         spec = {'a': 1, 'b': 2}
@@ -184,11 +200,28 @@ class TestLpaAlgorithm(unittest.TestCase):
         b = lpa_tool.detect(self.proj)
         self.assertEqual(a['community'], b['community'])
 
-    def test_modularity_for_comparison_not_optimized(self):
+    def test_modularity_is_optimization_target(self):
         res = lpa_tool.detect(self.proj)
         self.assertIsNotNone(res.get('modularity'))
-        note = res.get('modularity_note') or ''
-        self.assertIn('不是 LPA 的优化目标', note)
+        self.assertIn('局部最优', res.get('modularity_note') or '')
+        self.assertEqual(res.get('variant'),
+                         'modularity-constrained LPA (Barber & Clark 2009)')
+        self.assertEqual(res.get('resolution'), 1.0)
+
+    def test_resolution_validation(self):
+        self.assertEqual(lpa_tool.validate_params({'resolution': 1.5}),
+                         {'resolution': 1.5})
+        for bad in (0.01, 'high', True):
+            with self.assertRaises(AnalysisError) as cm:
+                lpa_tool.detect(self.proj, {'resolution': bad})
+            self.assertEqual(cm.exception.code, 'INVALID_PARAMETER')
+
+    def test_resolution_controls_granularity(self):
+        # γ=10 时任何合并都会让 Q 下降，节点保持单例（min_size=1 才会保留）
+        fine = lpa_tool.detect(self.proj, {'resolution': 10.0,
+                                           'min_community_size': 1})
+        self.assertEqual(fine['n_communities'], 6)
+        self.assertEqual(fine['resolution'], 10.0)
 
     def test_min_community_size_filters(self):
         res = lpa_tool.detect(self.proj, {'min_community_size': 5})
@@ -264,7 +297,7 @@ class TestResultEnvelope(unittest.TestCase):
         self.assertIn('edges_total_note', sub)
 
 
-@unittest.skipUnless(_HAS_SNAPSHOT, '清洗快照不可用')
+@unittest.skipUnless(_HAS_KG, '知识图谱不可用')
 class TestRealProjection(unittest.TestCase):
 
     @classmethod
@@ -280,14 +313,39 @@ class TestRealProjection(unittest.TestCase):
 
     def test_only_train_window(self):
         tb = G.time_bounds()
-        self.assertEqual(self.proj['source_stats']['T1_epoch'], tb['T1_epoch'])
-        self.assertLessEqual(self.proj['source_stats']['train_rows'], 700148)
+        src = self.proj['source_stats']
+        self.assertEqual(src['T1_epoch'], tb['T1_epoch'])
+        self.assertEqual(src['rated_edges_after_t1'], 0)
+        self.assertLessEqual(src['train_rows'], 700148)
+        self.assertLessEqual(src['rated_edges_high_rating'], src['train_rows'])
+
+    def test_projection_records_kg_source(self):
+        src = self.proj['source_stats']
+        self.assertIn('knowledge_graph', src['source'])
+        self.assertEqual(self.proj['graph_version'],
+                         config.load_analysis()['graph']['graph_version'])
+        self.assertEqual(src['kg_status'], 'PUBLISHED')
+        self.assertTrue(src['kg_validation_passed'])
+        self.assertTrue(src['kg_input_fingerprint'])
+        self.assertIn(src['cache'], ('hit', 'miss'))
 
     def test_louvain_on_real_graph(self):
         res = louvain_tool.detect(self.proj)
         self.assertGreater(res['n_communities'], 1)
         self.assertGreater(res['modularity'], 0.0)
         self.assertTrue(res['monotone'])
+
+    def test_lpa_on_real_graph(self):
+        env = lpa_tool.run({'graph_version':
+                            config.load_analysis()['graph']['graph_version']})
+        m = env['metrics']
+        self.assertGreaterEqual(m['n_communities'], 2)
+        self.assertGreater(m['modularity'], 0.0)
+        self.assertTrue(m['converged'])
+        self.assertEqual(m['variant'],
+                         'modularity-constrained LPA (Barber & Clark 2009)')
+        self.assertEqual(m['n_assigned_movies'] + m['isolated_count'],
+                         env['projection_stats']['n_nodes'])
 
 
 if __name__ == '__main__':

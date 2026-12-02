@@ -660,11 +660,12 @@ def _load_kg_cached(kg_dir, min_rating, min_shared_users, weighting,
     return graph
 
 
-def graph_from_build(acfg=None, rcfg=None, params=None):
+def graph_from_build(acfg=None, rcfg=None, params=None, graph_version=None):
     """
     调用成员B 的投影构建器（唯一真源，保证 projection_version 与图挖掘一致）。
 
-    需要迭代一清洗快照 hadoop/output/clean；缺失时由投影层抛 DATA_UNAVAILABLE。
+    投影由成员B 从已校验知识图谱 data/graphs/<graph_version> 构建：
+    图谱未就绪时抛 GRAPH_NOT_READY，图谱文件缺失时抛 DATA_UNAVAILABLE。
     """
     acfg = acfg or config.load_analysis()
     rcfg = rcfg or config.load_rules()
@@ -678,7 +679,8 @@ def graph_from_build(acfg=None, rcfg=None, params=None):
         raise AnalysisError(DATA_UNAVAILABLE,
                             '无法加载成员B 的图投影模块: %s' % e,
                             {'path': path})
-    proj = mod.build_projection(acfg=acfg, rcfg=rcfg, params=params or {}, quiet=True)
+    proj = mod.build_projection(acfg=acfg, rcfg=rcfg, params=params or {},
+                                quiet=True, graph_version=graph_version)
     adj = {int(u): {int(v): float(w) for v, w in nbrs.items()}
            for u, nbrs in proj['adjacency'].items()}
     return Graph(
@@ -693,8 +695,9 @@ def graph_from_build(acfg=None, rcfg=None, params=None):
         limitations=proj.get('limitations') or [],
         kind=proj.get('kind') or KIND,
         dev=False,
-        graph_source={'type': 'built_from_clean_snapshot',
-                      'clean_dir': acfg['input']['clean_dir']},
+        graph_source={'type': 'built_from_knowledge_graph',
+                      'kg_dir': (proj.get('source_stats') or {}).get('kg_dir'),
+                      'graph_version': proj['graph_version']},
     )
 
 
@@ -707,7 +710,7 @@ def load_graph(payload, acfg=None, rcfg=None):
       2b) 由 graph_version 直接定位 data/graphs/<版本>（成员A 的发布目录）；
       3) analysis.json 里登记的投影工件 projection.artifact_path
          （已导出并校验过的图，直接复用，不重复构建）；
-      4) 成员B 的投影构建器（生产路径，从清洗快照现建）。
+      4) 成员B 的投影构建器（生产路径，从已校验知识图谱现建）。
 
     顺序的意义：有工件就复用同一份图（保证 graph_version /
     projection_version 与图谱校验一致），没有才现建；两者都不失败才报
@@ -757,7 +760,8 @@ def load_graph(payload, acfg=None, rcfg=None):
         artifact = config.resolve_repo_path(artifact)
         if os.path.isfile(artifact):
             return graph_from_projection_json(artifact)
-    return graph_from_build(acfg=acfg, rcfg=rcfg, params=proj_params)
+    return graph_from_build(acfg=acfg, rcfg=rcfg, params=proj_params,
+                            graph_version=want_gv)
 
 
 def export_projection(graph, out_dir, note=None):

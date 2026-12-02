@@ -20,7 +20,11 @@
       },
       "_note": "投影定义细节见 agent/tools/graph_mining/projection.py 的 SPEC；改动 SPEC 会改变 projection_version",
       "artifacts_dir": "agent/artifacts/link_analysis",
-      "_artifacts_note": "链接分析投影工件缓存目录：命中 projection-kp-<hash>.json 时直接复用；未命中则从 data/graphs/<graph_version> 现算并落盘（键 = 图谱版本 + 投影口径）"
+      "_artifacts_note": "链接分析投影工件缓存目录：命中 projection-kp-<hash>.json 时直接复用；未命中则从 data/graphs/<graph_version> 现算并落盘（键 = 图谱版本 + 投影口径）",
+      "cache_enabled": true,
+      "cache_dir": "agent/artifacts/graph_mining/projections",
+      "_source_note": "图挖掘投影来源：已校验知识图谱 data/graphs/<graph_version> 的 Movie 节点与训练期 RATED 关系；构建前先过 graph_state.check 前置校验，失败直接报 GRAPH_NOT_READY，不降级",
+      "_cache_note": "图挖掘投影缓存：键 = projection_version（已含 graph_version 与投影口径），并核对图谱 manifest 指纹；命中约 0.6 秒，冷构建约 20-30 秒。修改构建口径须改 SPEC 使 projection_version 变化，或清空缓存目录"
     }
   },
   "profile_version": "profile-v1",
@@ -203,10 +207,11 @@
         "entry": "run",
         "parameters": {
           "max_iter": 50,
-          "min_community_size": 2
+          "min_community_size": 2,
+          "resolution": 1.0
         },
-        "algorithm_source": "Raghavan, Albert & Kumara 2007, Phys. Rev. E 76（标签传播）；课程 PPT 页码：无",
-        "selection_rule": "确定性序（节点 id 升序）标签传播：每节点取邻居标签权重和最大者，平手取较小标签；一轮无变化即收敛。固定顺序以换取可复现",
+        "algorithm_source": "Barber & Clark 2009, Phys. Rev. E 80, 026130（模块度约束的标签传播）；原始 LPA：Raghavan, Albert & Kumara 2007, Phys. Rev. E 76；课程 PPT 页码：无",
+        "selection_rule": "确定性序（节点 id 升序）标签传播，移动判据为模块度增量 ΔQ（resolution γ 可调）：ΔQ=(k_i,c'-k_i,c)/m - γ[((tot_c'+k_i)²-tot_c'²)+((tot_c-k_i)²-tot_c²)]/(4m²)，仅接受 ΔQ>0 的移动，平手取较小标签；一轮无变化即收敛。经典无约束 LPA 在本投影上退化为单社区（Q=0），故采用模块度约束版本，详见 lpa_tool.py 文档字符串与实验记录",
         "timeout_s": 600
       }
     },
@@ -414,6 +419,10 @@
       "min_community_size": [
         1,
         100
+      ],
+      "resolution": [
+        0.1,
+        10.0
       ]
     },
     "pagerank": {

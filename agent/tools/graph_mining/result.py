@@ -169,7 +169,7 @@ def community_metrics(communities, algorithm_metrics):
             'modularity': '加权无向图模块度 Q = Σ_c [内部权重/m - γ(总度_c/2m)²]；'
                           '范围约 [-0.5,1]，越高说明划分越贴合图的社区结构',
             'largest_community_share': '最大社区成员数 / 已归属成员总数；'
-                                       '接近 1 说明退化为单社区（LPA 常见）',
+                                       '接近 1 说明该划分退化为单社区，社区发现失去区分度',
             'note': '以上仅描述图划分的结构质量，不代表电影质量、流行度或用户偏好',
         },
     })

@@ -1,27 +1,36 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-社区发现算法二：标签传播 Label Propagation（LPA）
+社区发现算法二：模块度约束标签传播（Modularity-constrained LPA）
 
-算法类别：基于节点相似度/邻域共识的社区发现（Graph Mining 经典方法）
-出处：Raghavan, Albert & Kumara, "Near linear time algorithm to detect
-      community structures in large-scale networks", Phys. Rev. E 76, 2007；
-      **课程 PPT 章节/页码待团队核对后登记**（按项目纪律，未核对前不声称"来自课程 PPT"）
+算法类别：基于节点邻域共识的社区发现（Graph Mining 经典方法）
+出处：Barber & Clark, "Detecting network communities by propagating labels
+      under constraints", Phys. Rev. E 80, 026130, 2009；
+      原始 LPA：Raghavan, Albert & Kumara, Phys. Rev. E 76, 2007；
+      **课程 Graph Mining PPT 未登记该算法，页码：无**（按项目纪律，不声称"来自课程 PPT"）
 
-为什么选它（与 Louvain 形成互补）：
-  · Louvain 直接优化模块度（全局目标）；LPA 只做局部多数投票，
-    不依赖任何目标函数，两者机理不同，对照更有意义；
-  · LPA 复杂度接近 O(m)，本投影百万级边秒级完成；
-  · LPA 天然会把高密度区域吞成巨型社区——正好与 Louvain 的
-    resolution limit 形成可对比的两种失效模式。
+为什么不是"教科书版"经典 LPA：
+  经典 LPA 每个节点只按"邻居标签的权重和最大"投票，没有目标函数。
+  在本项目的电影协评投影上（3,443 节点 / 188 万边，平均度 1,094，
+  密度 0.318），这种局部多数投票会迅速把所有节点染成同一个标签：
+  实测最终只剩 1 个社区（覆盖全部 3,123 个有边节点），模块度 Q=0，
+  相当于没有做社区发现（见 reports/iteration3 实验记录）。
+  因此本工具采用 Barber & Clark 的**模块度约束**版本：节点只移动到
+  "使模块度 Q 严格增大"的邻居标签，既保留 LPA 的局部、近线性机理，
+  又让结果有可检验的优化目标。该口径与 Louvain 的 Q 同式（resolution 可调），
+  两种算法的结果因此可以横向比较。
 
 实现要点（纯标准库）：
-  1. 每个节点以自身 id 为初始标签；
-  2. 按固定顺序（id 升序，**确定性**）逐节点更新为「邻居标签中权重和最大者」；
-  3. 平手时取标签值较小的，保证同图同参数结果确定；
-  4. 一轮内无任何标签变化即收敛；达 max_iter 亦停止并如实标注未收敛。
+  1. 每节点以自身 id 为初始标签，维护各社区的总度 tot；
+  2. 按固定顺序（id 升序，**确定性**）逐节点计算候选标签的模块度增量
+       ΔQ = (k_i,c' - k_i,c)/m
+            - γ[((tot_c'+k_i)^2 - tot_c'^2) + ((tot_c-k_i)^2 - tot_c^2)]/(4m^2)
+     只在 ΔQ > 1e-15 的候选中取最大者；平手取标签值较小者；
+  3. 一轮内没有任何移动即收敛；达 max_iter 亦停止并如实标注未收敛；
+  4. resolution(γ)=1.0 为标准模块度；γ>1 偏向更多更小的社区，
+     γ<1 偏向更少更大的社区（与 Louvain resolution 同义）。
 
-注意：经典 LPA 通常异步随机顺序更新以保证收敛。本实现改为**确定性顺序**，
+注意：经典 LPA 通常异步随机顺序更新。本实现改为**确定性顺序**，
 牺牲部分收敛速度以换取可复现（同一图同一参数必得同一结果），
 该取舍记录于 limitations 与 selection_rule。
 """
@@ -39,31 +48,41 @@ import gm_common as G                                       # noqa: E402
 from common import AnalysisError                            # noqa: E402
 
 METHOD = 'lpa'
-ALGORITHM_NAME = 'Label Propagation（标签传播，确定性序）'
-ALGORITHM_SOURCE = ('Raghavan, Albert & Kumara 2007, Phys. Rev. E 76；'
-                    '课程 PPT 章节/页码待团队核对后登记（不凭惯例声称）')
+ALGORITHM_NAME = 'Modularity-constrained Label Propagation（模块度约束标签传播，确定性序）'
+ALGORITHM_SOURCE = ('Barber & Clark 2009, Phys. Rev. E 80, 026130'
+                    '（模块度约束的标签传播）；原始 LPA：Raghavan, Albert & '
+                    'Kumara 2007, Phys. Rev. E 76；课程 PPT 页码：无')
+VARIANT = 'modularity-constrained LPA (Barber & Clark 2009)'
 
 DEFAULT_PARAMS = {
     'max_iter': 50,
     'min_community_size': 2,
+    'resolution': 1.0,
 }
 
 ALLOWED_PARAMS = {
     'max_iter': [1, 500],
     'min_community_size': [1, 100],
+    'resolution': [0.1, 10.0],
 }
 
 LIMITATIONS = [
-    '标签传播没有目标函数，结果依赖更新顺序；本实现固定 id 升序以换取可复现，'
+    '模块度约束 LPA 仍是局部最优：每个节点只接受使 ΔQ 严格增大的移动，'
+    '不保证找到全局最大模块度的划分；Q 与 Louvain 可比但不代表"最优"。',
+    '结果依赖更新顺序；本实现固定 id 升序以换取可复现，'
     '因此不会出现经典随机 LPA 的「每次结果不同」现象。',
-    'LPA 倾向把高密度区域吞成巨型社区（本数据实测最大社区占绝大多数节点），'
-    '这是算法固有行为，不是实现缺陷。',
+    '经典（无约束）LPA 在本数据上会退化为单个巨型社区（实测 1 个社区、Q=0），'
+    '故采用 Barber & Clark 的模块度约束版本；这是有意的算法口径选择，'
+    '不是把 LPA 偷换成 Louvain——移动仍是单节点局部更新，不做社区折叠。',
+    'resolution>1 会得到更多、更小的社区，resolution<1 会得到更少、更大的社区；'
+    '默认 1.0 与 Louvain 的 Q 口径一致。',
     'min_community_size 过滤出的「小社区」会被归入未归属名单，如实统计不隐藏。',
     '社区归属描述「该投影 + 该算法」下的结构分组，不代表电影的真实类别。',
 ]
 
 
 def validate_params(params):
+    """参数白名单校验：未登记参数或越界 -> INVALID_PARAMETER（不静默忽略）。"""
     out = {}
     for k, v in (params or {}).items():
         if k not in ALLOWED_PARAMS:
@@ -72,17 +91,35 @@ def validate_params(params):
                                 % (k, sorted(ALLOWED_PARAMS)),
                                 {'allowed': sorted(ALLOWED_PARAMS)})
         lo, hi = ALLOWED_PARAMS[k]
-        if not isinstance(v, int) or isinstance(v, bool) or not (lo <= v <= hi):
+        if k == 'resolution':
+            if not isinstance(v, (int, float)) or isinstance(v, bool):
+                raise AnalysisError(G.INVALID_PARAMETER,
+                                    '参数 %s=%r 必须是 [%s, %s] 内的数值'
+                                    % (k, v, lo, hi),
+                                    {'allowed': ALLOWED_PARAMS})
+            v = float(v)
+        else:
+            if not isinstance(v, int) or isinstance(v, bool):
+                raise AnalysisError(G.INVALID_PARAMETER,
+                                    '参数 %s=%r 必须是 [%s, %s] 内的整数'
+                                    % (k, v, lo, hi),
+                                    {'allowed': ALLOWED_PARAMS})
+        if not (lo <= v <= hi):
             raise AnalysisError(G.INVALID_PARAMETER,
-                                '参数 %s=%r 必须是 [%s, %s] 内的整数' % (k, v, lo, hi))
+                                '参数 %s=%r 超出允许范围 [%s, %s]'
+                                % (k, v, lo, hi),
+                                {'allowed': ALLOWED_PARAMS})
         out[k] = v
     return out
 
 
 def _modularity_of(adj, community):
     """
-    在给定划分上计算加权无向图模块度（与 louvain_tool 同一公式），
-    仅用于跨算法横向对照；LPA 本身并不优化该指标。
+    在给定划分上计算加权无向图模块度（与 louvain_tool 同一公式）。
+
+    本实现（resolution=1.0）正是用该式的增量做移动判据，因此这里既是
+    横向对照口径，也是算法自身的目标函数；resolution != 1.0 时该值
+    仍按标准 Q 计算，便于跨参数对比（此时它不是算法优化的精确目标）。
     """
     m2 = sum(sum(nb.values()) for nb in adj.values())
     if m2 <= 0:
@@ -105,15 +142,18 @@ def _modularity_of(adj, community):
 
 def detect(proj, params=None):
     """
-    在投影上运行标签传播。
+    在投影上运行模块度约束标签传播。
 
     返回 {'community': {movie: cid}, 'iterations': [...], 'n_communities': int,
-          'converged': bool, 'params': {...}, 'dropped_small': [...]}
+          'converged': bool, 'params': {...}, 'modularity': float,
+          'modularity_note': str, 'variant': str, 'resolution': float,
+          'unassigned': [...], 'isolated_nodes': [...], ...}
     """
     p = dict(DEFAULT_PARAMS)
     p.update(validate_params(params))
     max_iter = int(p['max_iter'])
     min_size = int(p['min_community_size'])
+    gamma = float(p['resolution'])
 
     adj = proj['adjacency']
     if not adj:
@@ -126,33 +166,55 @@ def detect(proj, params=None):
                             '投影中所有节点均为孤立节点，无法进行社区发现',
                             {'isolated_count': len(adj)})
 
+    deg = {u: float(sum(nb.values())) for u, nb in adj.items()}
+    two_m = sum(deg.values())
+    if two_m <= 0:
+        raise AnalysisError(G.EMPTY_PROJECTION,
+                            '投影总权重为 0，无法进行社区发现')
+    m = two_m / 2.0
+
     label = {u: u for u in adj}
-    order = list(active)                     # 固定升序，确定性
+    tot = dict(deg)                          # 社区总度；初始每节点一社区
+    order = list(active)
     iterations = []
     converged = False
 
     for it in range(1, max_iter + 1):
-        changed = 0
+        moved = 0
         for u in order:
-            # 统计邻居标签的权重和
-            score = {}
+            cu = label[u]
+            ku = deg[u]
+            # 邻居标签权重和（候选社区）
+            weight_by_label = {}
             for v, w in adj[u].items():
                 lv = label[v]
-                score[lv] = score.get(lv, 0.0) + w
-            if not score:
+                weight_by_label[lv] = weight_by_label.get(lv, 0.0) + w
+            if not weight_by_label:
                 continue
-            # 权重最大者胜；平手取标签值较小（确定性）
-            best_lab, best_w = None, -1.0
-            for lab, w in score.items():
-                if w > best_w or (w == best_w and (best_lab is None or lab < best_lab)):
-                    best_lab, best_w = lab, w
-            if best_lab != label[u]:
+            k_cu = weight_by_label.get(cu, 0.0)
+            best_lab, best_dq = cu, 0.0
+            tot_cu = tot.get(cu, 0.0)
+            # 升序遍历候选标签：严格更优才替换，平手保留较小标签，保证确定性
+            for lab in sorted(weight_by_label):
+                if lab == cu:
+                    continue
+                ku_c = weight_by_label[lab]
+                tot_lab = tot.get(lab, 0.0)
+                dq = ((ku_c - k_cu) / m
+                      - gamma * (((tot_lab + ku) ** 2 - tot_lab ** 2)
+                                 + ((tot_cu - ku) ** 2 - tot_cu ** 2))
+                      / (4.0 * m * m))
+                if dq > best_dq + 1e-15:
+                    best_dq, best_lab = dq, lab
+            if best_lab != cu:
+                tot[cu] = tot_cu - ku
+                tot[best_lab] = tot.get(best_lab, 0.0) + ku
                 label[u] = best_lab
-                changed += 1
+                moved += 1
         n_comm = len({label[u] for u in active})
-        iterations.append({'iteration': it, 'changed': changed,
+        iterations.append({'iteration': it, 'changed': moved,
                            'n_communities': n_comm})
-        if changed == 0:
+        if moved == 0:
             converged = True
             break
 
@@ -173,10 +235,7 @@ def detect(proj, params=None):
 
     dropped_nodes = [u for mem in dropped.values() for u in mem]
 
-    # 模块度不是 LPA 的优化目标，但为了与 Louvain 横向对照，
-    # 用同一公式在最终划分上计算一次 Q，并明确标注其含义。
-    # 注意：final 只含达到 min_community_size 的社区；未归属节点与孤立节点
-    # 需各自单列，否则 _modularity_of 会因缺 key 而失败。
+    # 用同一公式在最终划分上算 Q（含未归属/孤立节点，避免缺 key）。
     full_partition = dict(final)
     offset = (max(final.values()) + 1) if final else 0
     for i, u in enumerate(sorted(dropped_nodes)):
@@ -188,8 +247,12 @@ def detect(proj, params=None):
     return {
         'community': final,
         'modularity': round(q, 10),
-        'modularity_note': ('模块度不是 LPA 的优化目标，此值仅为与其它算法'
-                            '横向对照而在最终划分上事后再算'),
+        'modularity_note': ('本实现以模块度增量为移动判据（resolution=%g），'
+                            'modularity 即算法直接优化的量，可与 Louvain 的 Q '
+                            '横向比较；该值为局部最优，不保证全局最大' % gamma),
+        'variant': VARIANT,
+        'objective': 'modularity delta, resolution=%g' % gamma,
+        'resolution': gamma,
         'iterations': iterations,
         'n_communities': len(ordered),
         'converged': converged,
@@ -280,7 +343,8 @@ def run(payload, acfg=None, rcfg=None, quiet=True):
     # ---- 1) 构建/复用投影（同一 graph_version + 同参数 -> 同一 projection_version）----
     proj_params = payload.get('projection_parameters') or {}
     proj = proj_mod.build_projection(acfg=acfg, rcfg=rcfg,
-                                     params=proj_params, quiet=quiet)
+                                     params=proj_params, quiet=quiet,
+                                     graph_version=gv)
 
     # 请求若指定 projection_version，必须与派生值一致（防混用不同投影）
     req_pv = payload.get('projection_version')
@@ -317,9 +381,18 @@ def run(payload, acfg=None, rcfg=None, quiet=True):
     if raw.get('monotone') is not None:
         metrics['modularity_monotone'] = raw['monotone']
         metrics['levels'] = raw.get('levels')
+    if raw.get('isolated_nodes'):
+        metrics['isolated_count'] = len(raw['isolated_nodes'])
+        metrics['isolated_note'] = (
+            '度为 0 的电影不参与标签传播，未归入任何社区；'
+            '已在 projection_stats.isolated_sample 中列出')
     if raw.get('unassigned'):
         metrics['unassigned_count'] = len(raw['unassigned'])
         metrics['unassigned_reason'] = raw.get('unassigned_reason')
+    if raw.get('variant'):
+        metrics['variant'] = raw['variant']
+        metrics['resolution'] = raw.get('resolution')
+        metrics['objective'] = raw.get('objective')
 
     versions = G.versions_block(
         METHOD, acfg, tb, proj['graph_version'], proj['projection_version'],
@@ -353,7 +426,7 @@ def write_envelope_file(res, out_path):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description='标签传播社区发现工具（独立运行 / 子进程协议）')
+    ap = argparse.ArgumentParser(description='模块度约束标签传播社区发现工具（独立运行 / 子进程协议）')
     ap.add_argument('--request', default=None, help='payload JSON（调度器模式）')
     ap.add_argument('--output', default=None, help='信封输出 JSON（调度器模式）')
     ap.add_argument('--target-movie', type=int, default=None)
