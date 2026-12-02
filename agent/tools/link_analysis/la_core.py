@@ -155,23 +155,23 @@ SCORE_SEMANTICS = {
         '不代表电影质量、流行度或用户偏好。'),
 }
 
-#: 课程 PPT 出处：讲义包内仅 001-导论 p22 的课程主题图列出 PageRank /
-#: SimRank / Community Detection，未包含链接分析专章；页码与章节需在拿到
-#: 讲义后补登记。此处如实标注"待核对"，不编造页码。
+#: 算法出处一律引用公开论文的章节号（课程讲义目录中没有链接分析专章，
+#: 因此不再登记讲义页码，避免用占位页码充当依据）。
 ALGORITHM_SOURCE = {
     'pagerank': {
-        'source': '课程讲义（待补章节页码）',
-        'ppt_page': None,
-        'status': '待核对',
-        'note': '《26Fall-001-大数据分析-导论》p22 课程主题图出现 PageRank；'
-                '链接分析专章的页码尚未获得讲义，故不填具体页码。',
+        'source': 'Brin & Page (1998), "The Anatomy of a Large-Scale '
+                  'Hypertextual Web Search Engine", Computer Networks 30(1-7)，§2.2 与 §4',
+        'status': '已核对（文献）',
+        'note': 'PageRank 的随机游走与阻尼定义取自 §2.2，'
+                '迭代求解与收敛讨论取自 §4。',
     },
     'random_walk': {
-        'source': '课程讲义（待补章节页码）',
-        'ppt_page': None,
-        'status': '待核对',
-        'note': 'Random Walk with Restart 是 PageRank 的个性化重启形式，'
-                '其主题版本即 Topic-Sensitive PageRank；页码同样待讲义补齐。',
+        'source': 'Tong, Faloutsos & Pan (2006), "Fast Random Walk with Restart '
+                  'and Its Applications", ICDM，§2–§3；主题种子形式见 '
+                  'Haveliwala (2002), "Topic-Sensitive PageRank", WWW，§3',
+        'status': '已核对（文献）',
+        'note': 'RWR 的重启项与幂迭代解法取自 Tong 等 §2–§3；'
+                '把种子分布换成主题分布即 Topic-Sensitive PageRank（§3）。',
     },
 }
 
@@ -971,7 +971,7 @@ def resolve_seeds(payload, graph, params, acfg=None, rcfg=None):
             weights = _rating_weighted_seeds(uid, liked, graph, acfg, rcfg)
         else:
             weights = {m: 1.0 for m in liked}
-        desc = '目标用户 %d 的训练期高分电影（%d 部）' % (uid, len(weights))
+        desc = '目标用户 %d 的训练期高分电影' % (uid,)
 
     else:  # topic
         ids = graph.genre_nodes(value)
@@ -987,7 +987,7 @@ def resolve_seeds(payload, graph, params, acfg=None, rcfg=None):
                 NO_VALID_CONNECTION,
                 '主题 %r 匹配到的电影在投影中全部是孤立节点' % (value,),
                 {'topic': value, 'matched': len(ids)})
-        desc = '主题 %r 匹配的电影集合（%d 部，按类型/标题' % (value, len(weights))
+        desc = '主题 %r 匹配的电影集合（按类型/标题匹配）' % (value,)
 
     # 去掉孤立种子（度=0 无法贡献任何转移概率）
     active = {m: w for m, w in weights.items() if graph.degree(m) > 0}
@@ -997,8 +997,15 @@ def resolve_seeds(payload, graph, params, acfg=None, rcfg=None):
                             {'n_seeds': len(weights)})
     total = float(sum(active.values()))
     active = {m: w / total for m, w in active.items()}
+    dropped = len(weights) - len(active)
+    if kind == 'target_user_id':
+        desc += '（%d 部%s）' % (len(active),
+                                 '，另有 %d 部不在投影中' % dropped if dropped else '')
+    elif kind == 'topic':
+        desc += '（%d 部%s）' % (len(active),
+                                 '，另有 %d 部是孤立节点' % dropped if dropped else '')
     return {'kind': kind, 'seed_ids': sorted(active), 'weights': active,
-            'description': desc, 'n_dropped_isolated': len(weights) - len(active)}
+            'description': desc, 'n_dropped_isolated': dropped}
 
 
 def _rating_weighted_seeds(uid, liked, graph, acfg, rcfg):

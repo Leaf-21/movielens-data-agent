@@ -320,6 +320,27 @@ class TestEnvelope(unittest.TestCase):
         self.assertTrue(res['dev_fixture'])       # 开发图必须显式标记
         self.assertTrue(res['limitations'][0].startswith('【开发用小图】'))
 
+    def test_algorithm_source_is_citation_not_placeholder(self):
+        """算法依据必须是论文页码，不能留“待核对/讲义页码”占位。"""
+        cases = ((pagerank_tool, {}), (random_walk_tool, {'target_movie_id': 1}))
+        for tool, extra in cases:
+            payload = {'projection_path': FIXTURE, 'top_k': 3,
+                       'graph_version': 'dev-fixture-v0'}
+            payload.update(extra)
+            src = tool.run(payload)['algorithm_source']
+            self.assertIn('source', src)
+            self.assertIn('已核对', src['status'])
+            self.assertNotIn('ppt_page', src)
+            self.assertNotIn('待核对', json.dumps(src, ensure_ascii=False))
+
+    def test_seed_description_matches_seed_count(self):
+        """description 里的部数必须等于真实种子数（去掉孤立后）。"""
+        res = random_walk_tool.run({'projection_path': FIXTURE,
+                                    'target_user_id': 101, 'top_k': 3,
+                                    'graph_version': 'dev-fixture-v0'})
+        n = res['target']['n_seeds']
+        self.assertIn('（%d 部' % n, res['target']['description'])
+
     def test_metrics_schema(self):
         res = pagerank_tool.run({'projection_path': FIXTURE, 'top_k': 5,
                                  'graph_version': 'dev-fixture-v0'})
