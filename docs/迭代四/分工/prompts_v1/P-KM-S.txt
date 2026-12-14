@@ -1,0 +1,25 @@
+任务：K-means 专项聚类评估（Action）
+
+请使用运行环境提供的工具接口，完成动作片（Action）偏好用户的 18 维画像 K-means 专项聚类评估。
+
+实验固定参数：
+- genre: Action
+- data_version: {{DATA_VERSION}}
+- profile_version: {{PROFILE_VERSION}}
+- split_id: {{SPLIT_ID}}
+- t1: {{T1}}
+
+执行要求：
+1. 必须通过单类型工具 evaluate_kmeans_for_genre 完成评估，调用入参为：
+   {"genre": "Action", "data_version": "{{DATA_VERSION}}", "profile_version": "{{PROFILE_VERSION}}", "split_id": "{{SPLIT_ID}}", "t1": {{T1}}}
+   experiment_run_id 与 output_uri 由运行环境在工具调用时自动绑定本次实验（output_uri 规则为 reports/iter4/<experiment_run_id>/evaluate_kmeans_for_genre/Action），不得自行改写。
+2. 本次任务只调用 evaluate_kmeans_for_genre 一次，且只传入一种电影类型；不得传入多个类型，不得改用其他工具，不得自行计算或替代工具。
+3. 所有数值必须原样来自工具返回结果与报告文件，不得估算、补造或修改；若 status 不是 SUCCESS，如实说明状态、错误信息和原因。
+
+最终回答须包含以下内容（均取自工具返回的 status、summary、report_uri 与 detail_uri）：
+- status、report_uri、detail_uri
+- 拟合、验证、测试三组人数
+- 候选 K=2、3、4、5、6 各自的有效状态及验证平均轮廓系数
+- 选定 K、验证平均轮廓系数、测试平均轮廓系数、测试平均平方簇心距离
+- 各簇人数、占比，以及每簇权重最高的三个电影类型及实际权重
+- 需核查人数、抽查人数、最差抽查用户 UserID 及其个人轮廓系数

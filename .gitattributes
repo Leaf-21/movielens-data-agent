@@ -54,3 +54,6 @@ agent/artifacts/** -text
 *.jpeg binary
 *.ico  binary
 *.pdf  binary
+
+# 迭代四 Prompt 冻结件：哈希与逐字对照按 LF 字节核验
+docs/迭代四/分工/prompts_v1/*.txt text eol=lf

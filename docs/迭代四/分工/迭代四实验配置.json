@@ -1,0 +1,232 @@
+{
+  "_status": "FROZEN - 2026-12-14 直接确认全部 16 项 M0 决策（免会议，按提议默认值冻结）",
+  "_frozen_at": "2026-12-14",
+  "_note": "本文件为迭代四实验冻结配置。正式运行 E1-E8 前不得修改；如确需修改，必须记录问题/原因并评估是否重跑受影响实验对。",
+  "freeze": {
+    "selected_directions": [
+      "dimensionality_reduction_pca",
+      "clustering_kmeans"
+    ],
+    "excluded_directions": [
+      "classification"
+    ],
+    "data": {
+      "data_version": "movielens-1m-v2-clean-v1",
+      "raw_data_version": "movielens-1m-v2",
+      "clean_dir": "hadoop/output/clean",
+      "input_sha256": {
+        "ratings.dat": "82be75a4cf84249e2f4747cc720078c410730e2461b916fdf1c1380667bfa0fd",
+        "movies.dat": "7ffe7c6a59340a131b42b2aabaf057bdf6078dec4950b070d549129486d91daa",
+        "users.dat": "9497271cb958f70ceacf7d32dee1f0a019457aaa2484302e6d2083ad50c14b23"
+      },
+      "t1": 974862386,
+      "t1_display": "2000-11-22",
+      "t2": 976422054,
+      "t2_display": "2000-12-10"
+    },
+    "profile": {
+      "profile_version": "profile-iter4-v1",
+      "denominator_option": "A",
+      "formula": "x(u,g) = count(Timestamp<=T1 and Rating>=4 and movie includes genre g) / count(Timestamp<=T1 and Rating>=4)",
+      "min_ratings": 20,
+      "need_at_least_one_high_rating": true,
+      "high_rating_threshold": 4,
+      "multi_genre_counting": "分子按类型分别计数；分母为用户高分评分次数（不随类型重复）",
+      "standardization": "none",
+      "user_domain": "users.dat（孤儿评分排除并在报告登记）",
+      "feature_order": [
+        "Action", "Adventure", "Animation", "Children's", "Comedy", "Crime",
+        "Documentary", "Drama", "Fantasy", "Film-Noir", "Horror", "Musical",
+        "Mystery", "Romance", "Sci-Fi", "Thriller", "War", "Western"
+      ],
+      "eligibility_precheck": {
+        "eligible_users": 4727,
+        "fit": 3025,
+        "validation": 756,
+        "test": 946
+      }
+    },
+    "split": {
+      "split_id": "split-iter4-v1",
+      "rule": "UserID ascending -> Python random.Random(42).shuffle -> cuts at floor(0.64N), floor(0.80N)",
+      "seed": 42,
+      "reimplementation_note": "不得改用 numpy RandomState；如需变更必须记录原因并重跑受影响实验"
+    },
+    "tools": {
+      "pca": {
+        "name": "evaluate_pca_for_genre",
+        "candidate_dimensions": [2, 4, 6, 8, 10, 12],
+        "max_audit_users": 32,
+        "single_genre_only": true
+      },
+      "kmeans": {
+        "name": "evaluate_kmeans_for_genre",
+        "k_candidates": [2, 3, 4, 5, 6],
+        "params": {
+          "init": "k-means++",
+          "random_state": 42,
+          "n_init": 20,
+          "max_iter": 300,
+          "tol": 0.0001,
+          "algorithm": "lloyd"
+        },
+        "tie_tolerance": 1e-12,
+        "max_audit_users": 32,
+        "single_genre_only": true
+      },
+      "shared_input_fields": [
+        "genre", "data_version", "profile_version", "split_id", "t1",
+        "experiment_run_id", "output_uri"
+      ],
+      "adapter_injected_fields": [
+        "experiment_run_id", "output_uri"
+      ],
+      "adapter_injection_note": "模型/程序入参不包含 experiment_run_id 与 output_uri（避免配对实验 Prompt 出现运行期差异），由 Harness 适配器按本次实验运行上下文注入；工具内部必须校验二者必填。",
+      "status_values": [
+        "SUCCESS", "PARTIAL", "INSUFFICIENT_DATA",
+        "DATA_UNAVAILABLE", "INVALID_INPUT", "FAILED"
+      ],
+      "output_uri_template": "reports/iter4/{experiment_run_id}/{tool_name}/{genre}",
+      "report_file_name": "report.json",
+      "detail_file_name": "detail.json"
+    },
+    "batch_genre_order": [
+      "Action", "Adventure", "Animation", "Comedy", "Crime", "Drama",
+      "Horror", "Romance", "Sci-Fi", "Thriller"
+    ],
+    "llm": {
+      "model_selection": "不预先规定模型或服务商；每组元数据记录实际模型 ID、服务商与请求参数，同一对照对必须一致",
+      "request_params": "运行前确定并记录实际请求体（含 temperature/max_tokens 等）；配对实验保持一致",
+      "session_isolation": "每组实验新建独立会话，不继承上一组对话历史",
+      "token_usage_source": "服务端 usage（不估算）",
+      "usage_field_mapping": "按所选模型服务实际返回的 usage 字段登记；OpenAI 兼容接口参考映射：input_tokens←prompt_tokens、output_tokens←completion_tokens、total_tokens←total_tokens、request_id←response.id",
+      "preserve_usage_details": [
+        "原始 usage 中的缓存/推理等子字段（如 prompt_tokens_details、completion_tokens_details）"
+      ]
+    },
+    "prompts": {
+      "P-PCA-S": {
+        "file": "docs/迭代四/分工/prompts_v1/P-PCA-S.txt",
+        "sha256": "31f8ec58835e95b27c30b82d888066fd55327d89ecb8f7146dbd005299285c4b"
+      },
+      "P-PCA-B": {
+        "file": "docs/迭代四/分工/prompts_v1/P-PCA-B.txt",
+        "sha256": "1a7f02936e1545f1161441edf88d6775db9598b806f9737056005da7b305393d"
+      },
+      "P-KM-S": {
+        "file": "docs/迭代四/分工/prompts_v1/P-KM-S.txt",
+        "sha256": "2d507dc09e428f117487efd6c1a9f1ed950b757c8dd508de15fbbfb07bee8640"
+      },
+      "P-KM-B": {
+        "file": "docs/迭代四/分工/prompts_v1/P-KM-B.txt",
+        "sha256": "e3e828011cf53264c3f0703d170beb09e6c6c63946fed94659befd1698d4a5dc"
+      }
+    }
+  },
+  "experiments": [
+    {
+      "experiment_id": "E1",
+      "task": "PCA 专项 Action",
+      "direction": "pca",
+      "task_scope": "special",
+      "tool_name": "evaluate_pca_for_genre",
+      "mode": "STANDARD",
+      "genres": ["Action"],
+      "expected_tool_calls": 1,
+      "prompt_id": "P-PCA-S",
+      "run_id": null,
+      "status": "未开始"
+    },
+    {
+      "experiment_id": "E2",
+      "task": "PCA 专项 Action",
+      "direction": "pca",
+      "task_scope": "special",
+      "tool_name": "evaluate_pca_for_genre",
+      "mode": "PTC",
+      "genres": ["Action"],
+      "expected_tool_calls": 1,
+      "prompt_id": "P-PCA-S",
+      "run_id": null,
+      "status": "未开始"
+    },
+    {
+      "experiment_id": "E3",
+      "task": "PCA 十类型批量",
+      "direction": "pca",
+      "task_scope": "batch",
+      "tool_name": "evaluate_pca_for_genre",
+      "mode": "STANDARD",
+      "genres": ["Action", "Adventure", "Animation", "Comedy", "Crime", "Drama", "Horror", "Romance", "Sci-Fi", "Thriller"],
+      "expected_tool_calls": 10,
+      "prompt_id": "P-PCA-B",
+      "run_id": null,
+      "status": "未开始"
+    },
+    {
+      "experiment_id": "E4",
+      "task": "PCA 十类型批量",
+      "direction": "pca",
+      "task_scope": "batch",
+      "tool_name": "evaluate_pca_for_genre",
+      "mode": "PTC",
+      "genres": ["Action", "Adventure", "Animation", "Comedy", "Crime", "Drama", "Horror", "Romance", "Sci-Fi", "Thriller"],
+      "expected_tool_calls": 10,
+      "prompt_id": "P-PCA-B",
+      "run_id": null,
+      "status": "未开始"
+    },
+    {
+      "experiment_id": "E5",
+      "task": "K-means 专项 Action",
+      "direction": "kmeans",
+      "task_scope": "special",
+      "tool_name": "evaluate_kmeans_for_genre",
+      "mode": "STANDARD",
+      "genres": ["Action"],
+      "expected_tool_calls": 1,
+      "prompt_id": "P-KM-S",
+      "run_id": null,
+      "status": "未开始"
+    },
+    {
+      "experiment_id": "E6",
+      "task": "K-means 专项 Action",
+      "direction": "kmeans",
+      "task_scope": "special",
+      "tool_name": "evaluate_kmeans_for_genre",
+      "mode": "PTC",
+      "genres": ["Action"],
+      "expected_tool_calls": 1,
+      "prompt_id": "P-KM-S",
+      "run_id": null,
+      "status": "未开始"
+    },
+    {
+      "experiment_id": "E7",
+      "task": "K-means 十类型批量",
+      "direction": "kmeans",
+      "task_scope": "batch",
+      "tool_name": "evaluate_kmeans_for_genre",
+      "mode": "STANDARD",
+      "genres": ["Action", "Adventure", "Animation", "Comedy", "Crime", "Drama", "Horror", "Romance", "Sci-Fi", "Thriller"],
+      "expected_tool_calls": 10,
+      "prompt_id": "P-KM-B",
+      "run_id": null,
+      "status": "未开始"
+    },
+    {
+      "experiment_id": "E8",
+      "task": "K-means 十类型批量",
+      "direction": "kmeans",
+      "task_scope": "batch",
+      "tool_name": "evaluate_kmeans_for_genre",
+      "mode": "PTC",
+      "genres": ["Action", "Adventure", "Animation", "Comedy", "Crime", "Drama", "Horror", "Romance", "Sci-Fi", "Thriller"],
+      "expected_tool_calls": 10,
+      "prompt_id": "P-KM-B",
+      "run_id": null,
+      "status": "未开始"
+    }
+  ]
+}

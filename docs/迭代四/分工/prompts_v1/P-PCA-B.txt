@@ -1,0 +1,29 @@
+任务：PCA 十类型批量降维与近邻验收
+
+请使用运行环境提供的工具接口，对十种电影类型的偏好用户依次执行 PCA 降维评估。
+
+实验固定参数：
+- data_version: {{DATA_VERSION}}
+- profile_version: {{PROFILE_VERSION}}
+- split_id: {{SPLIT_ID}}
+- t1: {{T1}}
+
+类型顺序固定为：
+Action、Adventure、Animation、Comedy、Crime、Drama、Horror、Romance、Sci-Fi、Thriller
+
+执行要求：
+1. 必须通过单类型工具 evaluate_pca_for_genre 完成评估；按上述固定顺序共调用十次，每个类型调用一次。
+2. 每次调用只传入一个电影类型，入参为：
+   {"genre": "<当前类型>", "data_version": "{{DATA_VERSION}}", "profile_version": "{{PROFILE_VERSION}}", "split_id": "{{SPLIT_ID}}", "t1": {{T1}}}
+   experiment_run_id 与 output_uri 由运行环境在每次工具调用时自动绑定本次实验（output_uri 规则为 reports/iter4/<experiment_run_id>/evaluate_pca_for_genre/<当前类型>），不得自行改写。
+3. 不得跳过任何类型，不得用一次调用代替多个类型，不得改用其他工具或自行计算；每种类型独立评估。
+4. 若某个类型返回的 status 不是 SUCCESS，保留该类型的真实状态与错误原因并继续处理后续类型（运行环境整体不可用时除外）。
+5. 所有数值必须原样来自工具返回结果与报告文件，不得估算、补造或修改。
+
+最终回答须给出十行汇总表（每个类型一行），每行包含以下内容（均取自对应类型工具返回的 status 与 summary）：
+- 类型、status
+- 拟合、验证、测试三组人数
+- 推荐维数、压缩比例
+- 测试近邻保留率、测试重构 RMSE、验收状态
+- 回退候选数、抽查人数、最差用户 UserID、最差用户保留近邻数
+- 如有非 SUCCESS 的类型，附该类型的错误原因
