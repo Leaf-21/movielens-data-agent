@@ -363,6 +363,75 @@ class TestModelPath(unittest.TestCase):
         # 每条推荐重复的 parameters 不进入 prompt
         self.assertNotIn('parameters', rec)
 
+    def test_failed_task_conversation_uses_model_with_error_evidence(self):
+        captured = {}
+
+        def fake(q, ev, **kw):
+            captured['ev'] = ev
+            return '模型解释失败原因'
+
+        rec = {'task_id': 't_fail', 'task_type': 'clustering',
+               'status': FAILED, 'stage': 'CLUSTER_FIT',
+               'message': '聚类失败', 'prompt': '对用户 1 聚类',
+               'plan': {'task_type': 'clustering', 'notes': ['模型选择 kmeans']},
+               'error': {'code': 'ALGORITHM_ERROR', 'message': '样本不足',
+                         'stage': 'CLUSTER_FIT'},
+               'result': None, 'created_at': '', 'updated_at': ''}
+        with mock.patch.object(explainer.llm, 'answer_question',
+                               side_effect=fake) as m:
+            text, source = explainer.answer(rec, '为什么失败？怎么处理？')
+        self.assertTrue(m.called)
+        self.assertEqual(source, 'llm')
+        self.assertEqual(text, '模型解释失败原因')
+        ev = captured['ev']
+        self.assertEqual(ev['status'], FAILED)
+        self.assertEqual(ev['stage'], 'CLUSTER_FIT')
+        self.assertEqual(ev['error']['code'], 'ALGORITHM_ERROR')
+        self.assertIn('样本不足', ev['error']['message'])
+        self.assertIn('failure_guidance', ev)
+
+    def test_failed_task_with_partial_result_includes_evidence(self):
+        captured = {}
+        base = _success_record()
+        rec = dict(base, status=FAILED,
+                   error={'code': 'QUALITY_SCORE_ERROR',
+                          'message': '清洗后评分失败', 'stage': 'AFTER_SCORE'})
+
+        def fake(q, ev, **kw):
+            captured['ev'] = ev
+            return '部分结果仍然有效'
+
+        with mock.patch.object(explainer.llm, 'answer_question',
+                               side_effect=fake):
+            text, source = explainer.answer(rec, '哪些结果还有效？')
+        self.assertEqual(source, 'llm')
+        self.assertIn('partial_result', captured['ev'])
+        self.assertEqual(captured['ev']['partial_result']['before_score'],
+                         BEFORE_SCORES)
+
+    def test_running_and_pending_conversation_uses_model(self):
+        for status, stage in ((RUNNING, 'CLUSTER_FIT'), (PENDING, None)):
+            with self.subTest(status=status):
+                captured = {}
+
+                def fake(q, ev, **kw):
+                    captured['ev'] = ev
+                    return '当前状态回答'
+
+                rec = {'task_id': 't', 'task_type': 'clustering',
+                       'status': status, 'stage': stage,
+                       'message': '执行中', 'plan': {'notes': ['理解']},
+                       'error': None, 'result': None,
+                       'created_at': '', 'updated_at': ''}
+                with mock.patch.object(explainer.llm, 'answer_question',
+                                       side_effect=fake) as m:
+                    text, source = explainer.answer(rec, '现在到哪一步了？')
+                self.assertTrue(m.called)
+                self.assertEqual(source, 'llm')
+                self.assertEqual(text, '当前状态回答')
+                self.assertEqual(captured['ev']['status'], status)
+                self.assertEqual(captured['ev']['stage'], stage)
+
 
 class TestStateRecords(unittest.TestCase):
     """未完成 / 已失败：如实报告状态，不消耗模型调用。"""

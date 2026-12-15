@@ -99,6 +99,11 @@ const AgentApi = (function () {
       return request('GET', '/api/tasks/' + encodeURIComponent(taskId) + '/result');
     },
 
+    // 读取某任务已持久化的对话历史
+    getDialog(taskId) {
+      return request('GET', '/api/tasks/' + encodeURIComponent(taskId) + '/dialog');
+    },
+
     // 结果追问（接口规范第 6.2 节）
     // 追问。history 传同一任务此前的问答，用于多轮上下文理解；
     // 不传则等价于单轮提问（服务端会按形状校验后截断）。
@@ -107,6 +112,14 @@ const AgentApi = (function () {
       if (Array.isArray(history) && history.length) body.history = history;
       return request('POST', '/api/tasks/' + encodeURIComponent(taskId) + '/ask',
                      body);
+    },
+
+    // 统一对话入口：由大模型判断"继续当前对话"还是"发起新任务"
+    chat(taskId, query, history) {
+      const body = { query };
+      if (taskId) body.task_id = taskId;
+      if (Array.isArray(history) && history.length) body.history = history;
+      return request('POST', '/api/agent/chat', body);
     },
 
     // 用户主动终止任务

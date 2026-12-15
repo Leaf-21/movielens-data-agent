@@ -27,8 +27,17 @@
   const taskTimers = new Map();   // task_id -> timeout handle
   const taskStartedAt = new Map();  // task_id -> 提交时间（显示“已运行”用）
   // 每个任务各自的对话记录：task_id -> [{who, text, source}]
-  // 切换任务时按这份记录重绘对话区，历史不会丢。
+  // 切换任务时按这份记录重绘对话区，历史不会丢；后端也会持久化。
   const dialogs = new Map();
+  const dialogLoaded = new Set();
+  const CURRENT_TASK_KEY = 'ml-current-task';
+
+  function rememberCurrentTask(id) {
+    try {
+      if (id) localStorage.setItem(CURRENT_TASK_KEY, id);
+      else localStorage.removeItem(CURRENT_TASK_KEY);
+    } catch (_) { /* 忽略存储异常 */ }
+  }
 
   const $ = s => document.querySelector(s);
   const show = el => el.classList.remove('hidden');
@@ -191,17 +200,24 @@
     const linkKind = $('#linkTargetKind');
     if (linkKind) linkKind.addEventListener('change', updateLinkTargetFields);
     loadGraphStatus();
-    $('#askBtn').addEventListener('click', ask);
-    $('#askInput').addEventListener('keydown', e => { if (e.key === 'Enter') ask(); });
 
     // 输入框：Enter 发送、Shift+Enter 换行；随内容自动增高
     const ta = $('#prompt');
-    ta.addEventListener('input', () => autoGrow(ta));
+    ta.addEventListener('input', () => {
+      autoGrow(ta);
+      syncPrimaryButton();
+    });
     ta.addEventListener('keydown', e => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
         e.preventDefault();
-        // 与按钮同一套分派：有已完成任务时 Enter 是续聊，不新建任务
-        onPrimaryClick();
+        // 有当前任务时，主输入框 Enter 优先作为该任务的追问，
+        // 无论任务处于 PENDING/RUNNING/SUCCESS/FAILED；
+        // 没有当前任务时才提交新任务。终止任务仍通过按钮点击触发。
+        if (currentTaskId && ta.value.trim()) {
+          continueConversation();
+          return;
+        }
+        if (!isBusy()) onPrimaryClick();
       }
     });
     autoGrow(ta);
@@ -245,8 +261,13 @@
     checkHealth();
     updateTaskFields(true);
 
-    // 恢复左侧任务列表（页面刷新后仍能看到进行中/历史任务）
-    refreshTaskList();
+    // 恢复左侧任务列表（页面刷新后仍能看到进行中/历史任务），
+    // 并恢复刷新前正在查看的任务及其对话。
+    refreshTaskList().then(() => {
+      let saved = null;
+      try { saved = localStorage.getItem(CURRENT_TASK_KEY); } catch (_) {}
+      if (saved && tasks.has(saved)) switchToTask(saved);
+    });
 
     // 右侧文件面板：默认展开，读取真实目录结构
     const shellEl = document.querySelector('.app-shell');
@@ -802,6 +823,7 @@
     hide($('#resultPanel'));
     hide($('#analysisResultPanel'));
     show($('#statusPanel'));
+    show($('#chatPanel'));
     scrollToBottom();
 
     try {
@@ -871,80 +893,95 @@
             ? 'dimensionality-reduction' : taskType,
           payload);
       }
-      // 新任务立即登记到左侧列表，并成为当前查看对象
-      currentTaskId = created.task_id;
-      // 新任务从空对话开始（每个任务的对话相互独立）
-      dialogs.set(created.task_id, []);
-      renderDialog(created.task_id);
-      upsertTask({
-        id: created.task_id,
-        title: prompt,
-        type: created.task_type || taskType,
-        status: created.status || 'PENDING',
-        stage: created.stage || null,
-        created_at: new Date().toISOString()
-      });
-      show($('#taskPanel'));
-      taskStartedAt.set(created.task_id, Date.now());
-      Render.status({ task_id: created.task_id, task_type: created.task_type,
-        status: created.status, message: created.message },
-        taskStartedAt.get(created.task_id));
-
-            // 展示 Agent 对需求的解析说明（接口附加字段，可缺省）
-      //
-      // 两条接口的字段形状不同，必须都兼容：
-      //   · POST /api/tasks（清洗）                        -> understanding 是数组
-      //   · POST /api/analysis/{category}/tasks（分析）    -> understanding 是字符串
-      //     （来自 router.plan['notes']）
-      // 早期实现直接调 created.understanding.map()，字符串没有 map，
-      // 导致聚类/降维/分类一提交就抛 "created.understanding.map is not a function"，
-      // 并显示成 UNKNOWN 任务失败——实际任务已建好且在跑。
-      const uBox = $('#understandingBox');
-      const u = created.understanding;
-      let uItems = null;
-      if (Array.isArray(u)) {
-        uItems = u.filter(x => x !== null && x !== undefined && x !== '');
-      } else if (typeof u === 'string' && u.trim()) {
-        uItems = [u.trim()];
-      }
-      const toolCalls = Array.isArray(created.tool_calls) ? created.tool_calls : [];
-      let uHtml = '';
-      if (uItems && uItems.length) {
-        uHtml += '<b>Agent 需求解析：</b><ul style="margin:6px 0 0;padding-left:20px">' +
-          uItems.map(t => `<li>${escapeHtml(t)}</li>`).join('') + '</ul>';
-      }
-      if (toolCalls.length) {
-        const items = toolCalls.map(tc => {
-          let argsText = '';
-          try {
-            argsText = JSON.stringify(tc.arguments || {});
-          } catch (_) {
-            argsText = String(tc.arguments || '');
-          }
-          if (argsText.length > 240) argsText = argsText.slice(0, 240) + '…';
-          return `<code>${escapeHtml(tc.name || 'tool')}</code>` +
-            (argsText && argsText !== '{}'
-              ? `<span style="opacity:.75"> ${escapeHtml(argsText)}</span>` : '');
-        });
-        uHtml += '<b style="display:block;margin-top:8px">Agent 调用工具：</b>' +
-          '<ul style="margin:6px 0 0;padding-left:20px">' +
-          items.map(t => `<li>${t}</li>`).join('') + '</ul>';
-      }
-      if (uHtml) {
-        uBox.innerHTML = uHtml;
-        show(uBox);
-      } else {
-        hide(uBox);
-      }
-
-      // 提交成功后按钮进入"终止任务"态（当前任务在跑），
-      // 同时用户仍可输入并提交新任务（并行）。
-      syncPrimaryButton();
-      pollTask(currentTaskId);
+      activateCreatedTask(created, prompt, taskType);
     } catch (err) {
       showError(err);
       finishSubmit();
     }
+  }
+
+  // 新任务创建成功后的统一激活逻辑（首次提交与对话中识别为新任务共用）
+  function activateCreatedTask(created, prompt, fallbackType) {
+    resetPanels();
+    hide($('#emptyState'));
+    hide($('#taskPanel'));
+    hide($('#resultPanel'));
+    hide($('#analysisResultPanel'));
+    hide($('#errorBox'));
+    show($('#statusPanel'));
+    show($('#chatPanel'));
+
+    const userRow = $('#userMsgRow');
+    if (userRow) {
+      $('#userMsgText').textContent = prompt;
+      show(userRow);
+    }
+    const ta = $('#prompt');
+    ta.value = '';
+    autoGrow(ta);
+
+    currentTaskId = created.task_id;
+    // 新任务从空对话开始（每个任务的对话相互独立）
+    dialogs.set(created.task_id, []);
+    dialogLoaded.add(created.task_id);
+    renderDialog(created.task_id);
+    rememberCurrentTask(created.task_id);
+    upsertTask({
+      id: created.task_id,
+      title: prompt,
+      type: created.task_type || fallbackType,
+      status: created.status || 'PENDING',
+      stage: created.stage || null,
+      created_at: new Date().toISOString(),
+      lastActive: Date.now()
+    });
+    show($('#taskPanel'));
+    taskStartedAt.set(created.task_id, Date.now());
+    Render.status({ task_id: created.task_id, task_type: created.task_type,
+      status: created.status, message: created.message },
+      taskStartedAt.get(created.task_id));
+
+    // 展示 Agent 对需求的解析说明（接口附加字段，可缺省）
+    const uBox = $('#understandingBox');
+    const u = created.understanding;
+    let uItems = null;
+    if (Array.isArray(u)) {
+      uItems = u.filter(x => x !== null && x !== undefined && x !== '');
+    } else if (typeof u === 'string' && u.trim()) {
+      uItems = [u.trim()];
+    }
+    const toolCalls = Array.isArray(created.tool_calls) ? created.tool_calls : [];
+    let uHtml = '';
+    if (uItems && uItems.length) {
+      uHtml += '<b>Agent 需求解析：</b><ul style="margin:6px 0 0;padding-left:20px">' +
+        uItems.map(t => `<li>${escapeHtml(t)}</li>`).join('') + '</ul>';
+    }
+    if (toolCalls.length) {
+      const items = toolCalls.map(tc => {
+        let argsText = '';
+        try {
+          argsText = JSON.stringify(tc.arguments || {});
+        } catch (_) {
+          argsText = String(tc.arguments || '');
+        }
+        if (argsText.length > 240) argsText = argsText.slice(0, 240) + '…';
+        return `<code>${escapeHtml(tc.name || 'tool')}</code>` +
+          (argsText && argsText !== '{}'
+            ? `<span style="opacity:.75"> ${escapeHtml(argsText)}</span>` : '');
+      });
+      uHtml += '<b style="display:block;margin-top:8px">Agent 调用工具：</b>' +
+        '<ul style="margin:6px 0 0;padding-left:20px">' +
+        items.map(t => `<li>${t}</li>`).join('') + '</ul>';
+    }
+    if (uHtml) {
+      uBox.innerHTML = uHtml;
+      show(uBox);
+    } else {
+      hide(uBox);
+    }
+
+    syncPrimaryButton();
+    pollTask(created.task_id);
   }
 
   // ---------- 轮询（每个任务一条独立轮询） ----------
@@ -991,6 +1028,7 @@
               const r = await AgentApi.getResult(taskId);
               if (r.partial_result) renderPartial(r.partial_result);
             } catch (_) { /* 忽略 */ }
+            show($('#chatPanel'));
             finishSubmit();
           }
           return;
@@ -1083,32 +1121,7 @@
     }
   }
 
-  // ---------- 追问（独立输入行，保留给旧入口） ----------
-  // 主输入框已能直接续聊，这里仍保留以便从结果区快速提问。
-  async function ask() {
-    const q = $('#askInput').value.trim();
-    if (!q) return;
-    if (!currentTaskId) { alert('请先创建并完成任务'); return; }
-
-    appendMsg('user', q, null);
-    pushDialog(currentTaskId, 'user', q, null);
-    $('#askInput').value = '';
-    $('#askBtn').disabled = true;
-
-    try {
-      const resp = await AgentApi.ask(currentTaskId, q,
-                                      historyFor(currentTaskId));
-      appendMsg('agent', resp.answer, resp.source);
-      pushDialog(currentTaskId, 'agent', resp.answer, resp.source);
-    } catch (err) {
-      appendMsg('agent', '追问失败：' + (err.message || '未知错误'), null, true);
-    } finally {
-      $('#askBtn').disabled = false;
-      syncPrimaryButton();
-    }
-  }
-
-  // 记录一条对话到该任务名下（用于切换任务时恢复历史）
+  // 对话记录写入（追问与对话统一走原输入框，不再有独立追问输入行）
   function pushDialog(taskId, who, text, source) {
     if (!taskId) return;
     if (!dialogs.has(taskId)) dialogs.set(taskId, []);
@@ -1133,6 +1146,27 @@
     log.innerHTML = '';
     const rows = dialogs.get(taskId) || [];
     rows.forEach(m => appendMsg(m.who, m.text, m.source));
+  }
+
+  // 从服务端加载某任务已持久化的对话（页面刷新/切换任务时恢复）
+  async function loadDialog(taskId) {
+    if (!taskId || dialogLoaded.has(taskId)) return;
+    try {
+      const resp = await AgentApi.getDialog(taskId);
+      const rows = (resp && resp.dialog) || [];
+      dialogs.set(taskId, rows.map(m => ({
+        who: m.role === 'user' ? 'user' : 'agent',
+        text: m.text || '',
+        source: m.source || null
+      })));
+      dialogLoaded.add(taskId);
+      if (taskId === currentTaskId) {
+        renderDialog(taskId);
+        if ((dialogs.get(taskId) || []).length) show($('#chatPanel'));
+      }
+    } catch (e) {
+      // 旧服务/读取失败时保持空对话，不阻塞任务查看
+    }
   }
 
   function appendMsg(who, text, source, isError) {
@@ -1170,18 +1204,36 @@
     const spin = btn.querySelector('.spinner');
     const send = btn.querySelector('.icon-send');
     const stop = btn.querySelector('.icon-stop');
+    const ta = $('#prompt');
+    const hasText = !!(ta && ta.value.trim());
 
-    // 按钮三态：终止 / 继续对话 / 开始执行
-    const canTalk = !busy && canContinue();
-    btn.classList.toggle('stop-mode', busy);
-    btn.classList.toggle('chat-mode', canTalk);
+    // 对话请求进行中：显示等待态并暂时禁用按钮，防止重复提交
+    if (isChatting()) {
+      btn.classList.remove('stop-mode', 'chat-mode');
+      btn.disabled = true;
+      btn.setAttribute('aria-label', '对话中');
+      if (label) label.textContent = '对话中…';
+      if (send) send.classList.add('hidden');
+      if (stop) stop.classList.add('hidden');
+      if (spin) spin.classList.remove('hidden');
+      return;
+    }
+
+    // 按钮状态：
+    //   · 任务在跑且输入框为空 -> 终止任务
+    //   · 任务在跑但输入框有文字 / 终态任务 -> 发送对话（走 /ask）
+    //   · 没有当前任务 -> 开始执行（创建新任务）
+    const stopMode = busy && !hasText;
+    const chatMode = (busy && hasText) || (!busy && canContinue());
+    btn.classList.toggle('stop-mode', stopMode);
+    btn.classList.toggle('chat-mode', chatMode);
     btn.disabled = false;                       // 关键：保持可点击
-    const text = busy ? '终止任务' : (canTalk ? '继续对话' : '开始执行');
+    const text = stopMode ? '终止任务' : (chatMode ? '发送对话' : '开始执行');
     btn.setAttribute('aria-label', text);
     if (label) label.textContent = text;
-    if (send) send.classList.toggle('hidden', busy);
-    if (stop) stop.classList.toggle('hidden', !busy);
-    // 终止态不显示转圈（转圈表示"正在提交"，会与"可点击终止"矛盾）
+    if (send) send.classList.toggle('hidden', stopMode);
+    if (stop) stop.classList.toggle('hidden', !stopMode);
+    // 终止态不显示转圈（转圈表示正在提交，会与"可点击终止"矛盾）
     if (spin) spin.classList.add('hidden');
   }
 
@@ -1190,23 +1242,48 @@
     checkHealth();
   }
 
-  // 按钮点击总入口：按当前状态决定「终止 / 继续对话 / 新建任务」
-  //
-  // 三态：
-  //   任务在跑          -> 终止
-  //   有已完成任务      -> 继续对话（同一任务多轮问答，不新建任务）
-  //   没有可对话任务    -> 新建任务
+  // 按钮点击总入口：按当前状态决定「发送对话 / 终止 / 新建任务」
   function onPrimaryClick() {
-    if (isBusy()) { terminateCurrent(); return; }
-    if (canContinue()) { continueConversation(); return; }
+    const hasText = $('#prompt').value.trim().length > 0;
+    if (isBusy()) {
+      if (hasText) { continueConversation(); return; }
+      terminateCurrent();
+      return;
+    }
+    if (currentTaskId) { continueConversation(); return; }
     submit();
   }
 
-  // 当前查看的任务是否已经可以对话（终态才可问答）
+  // 当前查看的任务是否已经可以对话（所有状态都支持对话）
   function canContinue() {
+    return !!currentTaskId;
+  }
+
+  // 标记某任务是否正在对话中（用于左侧任务列表显示"进行中"并置顶）
+  function touchTask(taskId) {
+    const t = tasks.get(taskId);
+    if (t) t.lastActive = Date.now();
+  }
+
+  function setTaskChatting(taskId, chatting, touchLast = true) {
+    const t = tasks.get(taskId);
+    if (!t) return;
+    t.chatting = !!chatting;
+    if (chatting) {
+      t.chatting_since = Date.now();
+    } else {
+      delete t.chatting_since;
+    }
+    // 有新对话的任务移到单一任务队列最上方
+    if (chatting || touchLast) t.lastActive = Date.now();
+    renderTaskList();
+    updateTaskCount();
+    syncPrimaryButton();
+  }
+
+  function isChatting() {
     const t = currentTaskId ? tasks.get(currentTaskId) : null;
-    if (!t) return false;
-    return t.status === 'SUCCESS' || t.status === 'FAILED';
+    return !!(t && t.chatting);
   }
 
   // 同一任务内继续对话：走 /ask，绝不新建任务
@@ -1216,23 +1293,39 @@
     if (!q) return;
     const id = currentTaskId;
     if (!id) return;
+    if (isChatting()) return;
+    show($('#chatPanel'));
 
     appendMsg('user', q, null);
     pushDialog(id, 'user', q, null);
     ta.value = '';
     autoGrow(ta);
-    setSubmitting(true);
+    setTaskChatting(id, true);
+    let switched = false;
     try {
-      // 带上该任务此前几轮问答，让"那第二个呢？"这类指代能接上
-      const resp = await AgentApi.ask(id, q, historyFor(id));
-      appendMsg('agent', resp.answer, resp.source);
+      // 带上该任务此前几轮问答，让"那第二个呢？"这类指代能接上；
+      // 后端会判断这句话是继续当前任务的对话，还是一个新的任务需求。
+      const resp = await AgentApi.chat(id, q, historyFor(id));
+      if (resp && resp.action === 'new_task') {
+        // 新任务：撤销旧任务对话里的临时 user 消息，并切换到新任务
+        const oldRows = dialogs.get(id) || [];
+        if (oldRows.length) {
+          const last = oldRows[oldRows.length - 1];
+          if (last.who === 'user' && last.text === q) oldRows.pop();
+        }
+        setTaskChatting(id, false, false);
+        switched = true;
+        activateCreatedTask(resp, q, $('#taskType').value || 'auto');
+        return;
+      }
       pushDialog(id, 'agent', resp.answer, resp.source);
+      if (currentTaskId === id) appendMsg('agent', resp.answer, resp.source);
     } catch (err) {
       const msg = '追问失败：' + (err.message || '未知错误');
-      appendMsg('agent', msg, null, true);
       pushDialog(id, 'agent', msg, null);
+      if (currentTaskId === id) appendMsg('agent', msg, null, true);
     } finally {
-      setSubmitting(false);
+      if (!switched) setTaskChatting(id, false);
       syncPrimaryButton();
     }
   }
@@ -1275,6 +1368,7 @@
   function resetWorkspace() {
     stopPolling();
     currentTaskId = null;
+    rememberCurrentTask(null);
     resetPanels();
     hide($('#resultPanel'));
     hide($('#statusPanel'));
@@ -1503,14 +1597,16 @@
     updateComposerHint();
   }
 
-  // 输入框占位提示随状态变化，明确"这句话会新建任务还是续聊"
+  // 输入框占位提示随状态变化，明确"这句话会新建任务还是对话"
   function updateComposerHint() {
     const ta = $('#prompt');
     if (!ta) return;
-    if (isBusy()) {
-      ta.placeholder = '任务执行中… 可继续提交其它任务，或点右侧终止';
+    if (isChatting()) {
+      ta.placeholder = 'Agent 正在回复对话…';
+    } else if (isBusy()) {
+      ta.placeholder = '任务执行中… 输入问题后按 Enter 发送对话；清空输入后点击按钮可终止任务';
     } else if (canContinue()) {
-      ta.placeholder = '继续就这个任务提问…（Enter 发送，Shift+Enter 换行）';
+      ta.placeholder = '继续对话…（Enter 发送，Shift+Enter 换行）';
     } else {
       ta.placeholder = '描述你的需求…（Enter 发送，Shift+Enter 换行）';
     }
@@ -1520,7 +1616,8 @@
     const el = $('#taskCount');
     if (!el) return;
     const all = tasks.size;
-    const busy = [...tasks.values()].filter(t => ACTIVE.has(t.status)).length;
+    const busy = [...tasks.values()].filter(
+      t => ACTIVE.has(t.status) || t.chatting).length;
     el.textContent = busy ? (busy + ' / ' + all) : String(all);
     el.classList.toggle('busy', busy > 0);
     el.title = busy
@@ -1533,7 +1630,16 @@
     const empty = $('#taskEmpty');
     if (!box) return;
 
-    const list = [...tasks.values()];
+    const list = [...tasks.values()].sort((a, b) => {
+      const ac = a.chatting ? 1 : 0;
+      const bc = b.chatting ? 1 : 0;
+      if (ac !== bc) return bc - ac;
+      const at = a.lastActive || a.chatting_since
+        || Date.parse(a.created_at || '') || 0;
+      const bt = b.lastActive || b.chatting_since
+        || Date.parse(b.created_at || '') || 0;
+      return bt - at;
+    });
     if (!list.length) {
       box.innerHTML = '';
       if (empty) show(empty);
@@ -1541,22 +1647,9 @@
     }
     if (empty) hide(empty);
 
-    // 进行中置顶，其余按创建时间倒序
-    const running = list.filter(t => ACTIVE.has(t.status));
-    const finished = list.filter(t => !ACTIVE.has(t.status))
-                         .sort((a, b) => String(b.created_at || '')
-                           .localeCompare(String(a.created_at || '')));
-
-    let html = '';
-    if (running.length) {
-      html += '<div class="task-group-label">进行中</div>';
-      html += running.map(taskItemHtml).join('');
-    }
-    if (finished.length) {
-      html += '<div class="task-group-label">最近完成</div>';
-      html += finished.slice(0, 12).map(taskItemHtml).join('');
-    }
-    box.innerHTML = html;
+    // 单一任务队列：所有任务都在同一列表；
+    // 有新对话的任务置顶，其余按最近活跃时间倒序。
+    box.innerHTML = list.map(taskItemHtml).join('');
 
     box.querySelectorAll('[data-task-id]').forEach(el => {
       el.addEventListener('click', () => switchToTask(el.dataset.taskId));
@@ -1565,18 +1658,23 @@
 
   function taskItemHtml(t) {
     const active = t.id === currentTaskId;
-    const isRunning = ACTIVE.has(t.status);
+    const chatting = !!t.chatting;
+    const isRunning = chatting || ACTIVE.has(t.status);
     const cls = 'task-item'
       + (active ? ' active' : '')
       + (isRunning ? ' is-running' : '')
+      + (chatting ? ' is-chatting' : '')
       + (t.status === 'FAILED' ? ' is-failed' : '');
     const title = escapeHtml(t.title || t.prompt || t.id);
-    const stage = t.status === 'FAILED'
-      ? ('失败' + (t.error_code ? ' · ' + t.error_code : ''))
-      : stageText(t.stage);
+    const dotStatus = chatting ? 'RUNNING' : (t.status || 'PENDING');
+    const stage = chatting
+      ? '进行中'
+      : (t.status === 'FAILED'
+        ? ('失败' + (t.error_code ? ' · ' + t.error_code : ''))
+        : stageText(t.stage));
     return `<button type="button" class="${cls}" data-task-id="${escapeHtml(t.id)}">
       <span class="task-top">
-        <span class="task-dot ${escapeHtml(t.status || 'PENDING')}"></span>
+        <span class="task-dot ${escapeHtml(dotStatus)}"></span>
         <span class="task-title">${title}</span>
       </span>
       <span class="task-meta">
@@ -1598,7 +1696,9 @@
           status: r.status,
           stage: r.stage,
           error_code: r.error_code,
-          created_at: r.created_at
+          created_at: r.created_at,
+          updated_at: r.updated_at,
+          lastActive: Date.parse(r.updated_at || r.created_at) || 0
         }));
       });
       renderTaskList();
@@ -1616,6 +1716,7 @@
   async function switchToTask(taskId) {
     if (!taskId) return;
     currentTaskId = taskId;
+    rememberCurrentTask(taskId);
     renderTaskList();
     syncPrimaryButton();   // 切换到运行中的任务 -> 按钮变"终止任务"
     closeSidebar();
@@ -1623,7 +1724,8 @@
     const t = tasks.get(taskId) || {};
     showTurnForTask(t);
 
-    // 恢复该任务的对话历史（切回来不会丢）
+    // 恢复该任务的对话历史（优先读取后端持久化记录）
+    await loadDialog(taskId);
     renderDialog(taskId);
     if ((dialogs.get(taskId) || []).length) show($('#chatPanel'));
 
@@ -1654,8 +1756,8 @@
     hide($('#emptyState'));
     hide($('#resultPanel'));
     hide($('#analysisResultPanel'));
-    hide($('#chatPanel'));
     hide($('#errorBox'));
+    show($('#chatPanel'));
 
     const row = $('#userMsgRow');
     if (row && (t.title || t.prompt)) {

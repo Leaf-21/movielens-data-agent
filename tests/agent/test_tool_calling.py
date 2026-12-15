@@ -216,6 +216,28 @@ class TestLLMToolClient(unittest.TestCase):
             self.assertIsNone(self.llm.chat_with_tools(
                 [{'role': 'user', 'content': 'x'}], self.tools))
 
+    def test_classify_chat_action(self):
+        ctx = _clean_llm_env(ML_LLM_PROVIDER='openai',
+                             ML_LLM_API_KEY='sk-test')
+        self.addCleanup(ctx.stop)
+        with mock.patch.object(
+                self.llm, '_call',
+                return_value='```json\n{"action":"new_task","reason":"换新目标"}\n```'):
+            res = self.llm.classify_chat_action(
+                '给用户1161推荐一部电影',
+                {'task_type': 'recommendation', 'status': 'FAILED'})
+        self.assertEqual(res, {'action': 'new_task', 'reason': '换新目标'})
+
+        with mock.patch.object(
+                self.llm, '_call',
+                return_value='{"action":"followup","reason":"解释失败"}'):
+            res2 = self.llm.classify_chat_action(
+                '为什么失败', {'task_type': 'recommendation', 'status': 'FAILED'})
+        self.assertEqual(res2['action'], 'followup')
+
+        with mock.patch.object(self.llm, '_call', return_value='bad'):
+            self.assertIsNone(self.llm.classify_chat_action('随便', {}))
+
 
 class TestAgentPlanner(unittest.TestCase):
 

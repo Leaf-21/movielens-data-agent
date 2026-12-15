@@ -407,47 +407,84 @@ def _analysis_evidence(record):
     }
 
 
+def _state_evidence(record):
+    """进行中 / 已失败任务的只读证据：状态、阶段、错误与已完成部分结果。"""
+    plan = record.get('plan') or {}
+    result = record.get('result') or {}
+    task_type = (record.get('task_type') or plan.get('task_type')
+                 or result.get('task_type'))
+    is_analysis = task_type in _ANALYSIS_TYPES
+    ev = {
+        'task_id': record.get('task_id'),
+        'task_type': task_type,
+        'status': record.get('status'),
+        'stage': record.get('stage'),
+        'message': record.get('message'),
+        'prompt': record.get('prompt'),
+        'understanding': plan.get('notes'),
+        'data_version': plan.get('data_version') or result.get('data_version'),
+        'profile_version': plan.get('profile_version') or result.get('profile_version'),
+        'graph_version': plan.get('graph_version') or result.get('graph_version'),
+    }
+    err = record.get('error')
+    if isinstance(err, dict):
+        ev['error'] = err
+        code = err.get('code')
+        if code in FAILURE_GUIDANCE:
+            ev['failure_guidance'] = FAILURE_GUIDANCE[code]
+    if record.get('status') == FAILED and result:
+        try:
+            if is_analysis or result.get('results'):
+                ev['partial_result'] = _analysis_evidence(record)
+            else:
+                ev['partial_result'] = build_evidence(record)
+        except Exception:
+            # 证据裁剪失败不影响对话；保留原始错误信息即可
+            pass
+    return ev
+
+
 def answer(record, question, history=None):
     """
     返回 (answer_text, source)。
 
     source ∈ state / llm / unavailable：
-      · state        任务未完成或已失败 —— 如实报告状态与失败环节（事实陈述）
-      · llm          大模型基于结果证据生成的回答
+      · state        未配置大模型时，对未完成 / 已失败任务如实报告状态与失败环节
+      · llm          大模型基于任务证据生成的回答（成功 / 进行中 / 失败均可用）
       · unavailable  大模型不可用或调用失败 —— 明确说明，不退回模板
 
-    模板答案已按团队决定移除：语言表达一律交给大模型。
-    模型不可用时**如实说明不可用**，绝不用规则拼一段看似完整的答案顶替
-    （引言 §5：不得使用模拟结果替代）。
+    模板答案已按团队决定移除：有模型时语言表达一律交给大模型；
+    模型不可用时如实说明，绝不用规则拼一段看似完整的答案顶替。
     """
     q = (question or '').strip()
     status = record.get('status')
     task_type = record.get('task_type') or record.get('plan', {}).get('task_type')
     is_analysis = task_type in _ANALYSIS_TYPES
 
-    # ---- 1) 非终态：状态报告（事实陈述，不需要模型）----
-    if status in (PENDING, RUNNING):
-        stage = record.get('stage')
-        if is_analysis:
-            text = ('分析任务尚未完成（状态 %s，环节：%s）。聚类拟合可能需要数分钟。'
-                    % (status, stage or '排队中'))
-        else:
-            text = ('任务尚未完成（当前状态 %s，环节：%s）。完成后即可追问结果。'
-                    % (status, stage or '排队中'))
-        notes = record.get('plan', {}).get('notes') or ''
-        if notes:
-            text += '\nAgent 对本需求的理解：' + (
-                ' '.join(notes) if isinstance(notes, list) else notes)
-        return text, 'state'
-
-    # ---- 2) 失败任务：如实报告失败环节与原因（事实陈述）----
-    if status == FAILED:
-        return '\n'.join(failure_answer(record)), 'state'
-
-    # ---- 3) 终态：语言表达交给大模型 ----
+    # ---- 未配置大模型：状态类任务给出确定性事实说明，成功任务明确不可用 ----
     if not llm.enabled():
+        if status in (PENDING, RUNNING):
+            stage = record.get('stage')
+            if is_analysis:
+                text = ('分析任务尚未完成（状态 %s，环节：%s）。聚类拟合可能需要数分钟。'
+                        % (status, stage or '排队中'))
+            else:
+                text = ('任务尚未完成（当前状态 %s，环节：%s）。完成后即可追问结果。'
+                        % (status, stage or '排队中'))
+            notes = record.get('plan', {}).get('notes') or ''
+            if notes:
+                text += '\nAgent 对本需求的理解：' + (
+                    ' '.join(notes) if isinstance(notes, list) else notes)
+            return text, 'state'
+        if status == FAILED:
+            return '\n'.join(failure_answer(record)), 'state'
         return UNAVAILABLE_TEXT, 'unavailable'
-    evidence = _analysis_evidence(record) if is_analysis else build_evidence(record)
+
+    # ---- 有模型：成功 / 进行中 / 失败任务统一进入对话，证据只含真实字段 ----
+    if status in (PENDING, RUNNING, FAILED):
+        evidence = _state_evidence(record)
+    else:
+        evidence = _analysis_evidence(record) if is_analysis else build_evidence(record)
     # 多轮：把同一任务的既有问答带上，让"那第二个呢？"这类指代能接上
     text = llm.answer_question(q, evidence, max_tokens=1024, history=history)
     if not text:

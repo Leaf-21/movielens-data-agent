@@ -63,6 +63,13 @@ test('推荐入口走真实 API，并带 top_k/排除项/图谱版本', () => {
   assert(/flex:\s*1 1 100%/.test(css), '分析类任务的任务类型应独占一行');
 });
 
+test('对话输入通过统一 chat 接口区分新任务与追问', () => {
+  assert(app.includes('AgentApi.chat('), 'continueConversation 未走统一对话入口');
+  assert(app.includes("resp.action === 'new_task'"), '未处理对话中识别为新任务');
+  assert(app.includes('function activateCreatedTask'), '缺少新任务激活逻辑');
+  assert(app.includes('function loadDialog'), '缺少对话历史恢复逻辑');
+});
+
 console.log('');
 console.log('结果：' + passed + ' 通过, ' + failed + ' 失败');
 process.exit(failed === 0 ? 0 : 1);
