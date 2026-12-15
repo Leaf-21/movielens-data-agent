@@ -297,6 +297,35 @@ class TestAgentApi(unittest.TestCase):
         n1 = len(self.get_json('/api/tasks')[1]['tasks'])
         self.assertEqual(n1, n0)
 
+    def test_unified_agent_endpoint_routes_cleaning(self):
+        fake_resp = {
+            'content': None,
+            'tool_calls': [{
+                'id': 'call_1', 'name': 'cleaning_pipeline',
+                'arguments': {'do_clean': False},
+                'arguments_raw': '{"do_clean": false}', 'parse_error': None,
+            }],
+            'finish_reason': 'tool_calls',
+            'usage': {'prompt_tokens': 1, 'completion_tokens': 1,
+                      'total_tokens': 2},
+            'model': 'fake', 'provider': 'fake',
+        }
+        with mock.patch.object(llm, 'enabled', return_value=True), \
+                mock.patch.object(llm, 'chat_with_tools', return_value=fake_resp):
+            status, resp = self.post_json(
+                '/api/agent/tasks',
+                {'query': '只评估数据质量，不清洗'})
+        self.assertEqual(status, 200)
+        self.assertEqual(resp['status'], 'PENDING')
+        self.assertEqual(resp['task_type'], 'cleaning')
+        self.assertFalse(resp['do_clean'])
+        self.assertEqual(resp['tool_calls'][0]['name'], 'cleaning_pipeline')
+        rec = self._wait_terminal(resp['task_id'])
+        self.assertEqual(rec['status'], 'SUCCESS', rec.get('message'))
+        _, result = self.get_json('/api/tasks/%s/result' % resp['task_id'])
+        self.assertIsNone(result['after_score']['overall'])
+        self.assertIsNone(result['statistics']['fixed_count'])
+
     def test_unknown_path_404(self):
         st, resp = self.get_json('/api/nonexistent')
         self.assertEqual(st, 404)

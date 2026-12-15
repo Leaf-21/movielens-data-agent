@@ -148,6 +148,7 @@ movielens-data-agent/
 
 | 方法/路径 | 说明 |
 | --- | --- |
+| `POST /api/agent/tasks` | **统一自然语言入口**：大模型识别任务类别（清洗/聚类/分类/降维/图挖掘/链接分析/推荐）并调用对应工具 |
 | `POST /api/analysis/clustering/tasks` | 创建聚类任务 |
 | `POST /api/analysis/classification/tasks` | 创建分类任务（需 `user_id` + `movie_id`） |
 | `POST /api/analysis/dimensionality-reduction/tasks` | 创建降维任务 |

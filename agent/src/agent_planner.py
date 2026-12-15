@@ -34,7 +34,8 @@ import router_v3                    # noqa: E402
 import tool_catalog                 # noqa: E402
 from common import (AnalysisError, MODEL_NOT_FOUND,    # noqa: E402
                     LLM_UNAVAILABLE, INVALID_REQUEST,
-                    INVALID_TOOL_CALL)
+                    INVALID_TOOL_CALL, VERSION_MISMATCH,
+                    INVALID_PARAMETER)
 
 PROMPT_DIR = os.path.join(os.path.dirname(_SRC_DIR), 'config', 'prompts')
 
@@ -304,6 +305,229 @@ def plan_analysis(url_category, req):
     tool_meta = []
     for name, algo, args, tc in parsed:
         plan = _single_plan(url_category, category, algo, args)
+        plans.append(plan)
+        tool_meta.append({
+            'id': tc.get('id'),
+            'name': name,
+            'algorithm': algo,
+            'arguments': args,
+        })
+    merged = _merge_plans(plans, tool_meta, category, response)
+    merged['routing_source'] = 'llm_tool_calls'
+    return merged
+
+
+# ---------------------------------------------------------------------------
+# 统一自然语言入口：模型先识别任务类别，再调用对应工具
+# ---------------------------------------------------------------------------
+
+CLEANING_POLICY = (
+    'data_cleaning（工具名 cleaning_pipeline）：数据质量评估与 Hadoop 清洗流水线。'
+    'do_clean=true 表示需要完整流程（评估+清洗+清洗后评估对比）；'
+    '用户只要求评估/检查质量、明确表示不清洗时 do_clean=false。'
+    '用户提到的关注维度放入 focus_dimensions；未提及则省略；数据版本/规则版本未明确写出时省略。'
+)
+
+
+def _unified_prompt():
+    with open(os.path.join(PROMPT_DIR, 'system_unified_plan.txt'),
+              'r', encoding='utf-8') as f:
+        text = f.read()
+    policies = ['【cleaning / 数据清洗与质量评估】\n' + CLEANING_POLICY]
+    for cat, policy in CATEGORY_POLICY.items():
+        label = tool_catalog.CATEGORY_LABELS.get(cat, cat)
+        policies.append('【%s / %s】\n%s' % (cat, label, policy))
+    return text.replace('{{TOOL_POLICIES}}', '\n\n'.join(policies))
+
+
+def _unified_messages(req):
+    text = req.get('query') or req.get('prompt') or ''
+    context = _request_context(req)
+    user_text = (
+        '【用户输入】\n%s\n\n'
+        '【请求结构化字段（JSON；与用户表述冲突时以此为准）】\n%s'
+        % (text.strip(), json.dumps(context, ensure_ascii=False,
+                                    indent=2, default=str)))
+    return [
+        {'role': 'system', 'content': _unified_prompt()},
+        {'role': 'user', 'content': user_text},
+    ]
+
+
+def _unified_unavailable():
+    if not llm.enabled():
+        diag = llm.diagnose()
+        reason = diag.get('reason') if isinstance(diag, dict) else None
+        _planner_error(
+            LLM_UNAVAILABLE,
+            '大模型未接入，无法识别输入并调用工具%s；请配置 ML_LLM_* 后重试'
+            % (('（%s）' % reason) if reason else ''),
+            {'reason': reason})
+
+
+def _cleaning_plan(req, args, response, tc):
+    rcfg = config.load_rules()
+    dv_raw = args.get('data_version') or req.get('data_version') \
+        or rcfg.get('input_version')
+    dv, err = config.validate_data_version(dv_raw, rcfg)
+    if err:
+        _planner_error(VERSION_MISMATCH,
+                       '%s（默认数据版本 %s）'
+                       % (err['message'], rcfg.get('input_version')))
+    rv_raw = args.get('rule_version') or req.get('rule_version')
+    rv, err = config.validate_rule_version(rv_raw, rcfg)
+    if err:
+        _planner_error(VERSION_MISMATCH, err['message'])
+
+    sc = req.get('score_config')
+    if sc is not None:
+        if not isinstance(sc, dict) or any(
+                k not in tool_catalog.DIM_ORDER or not isinstance(v, bool)
+                for k, v in sc.items()):
+            _planner_error(INVALID_PARAMETER,
+                           'score_config 必须是 null 或 {维度名: bool} 对象')
+
+    do_clean = bool(args['do_clean'])
+    focus = [d for d in tool_catalog.DIM_ORDER
+             if d in (args.get('focus_dimensions') or [])]
+    notes = ['大模型识别输入并调用工具：%s（%s）。'
+             % (tool_catalog.CLEANING_TOOL_NAME,
+                '完整流程：评估+清洗+前后对比' if do_clean
+                else '仅评估：不修改数据')]
+    if focus:
+        notes.append('用户关注维度：%s（评分仍按五维全量执行，解释将侧重这些维度）。'
+                     % '、'.join(focus))
+    content = (response.get('content') or '').strip()
+    if content:
+        notes.append('模型说明：%s' % content[:300])
+    trace = {
+        'source': 'llm_tool_calls',
+        'provider': response.get('provider'),
+        'model': response.get('model'),
+        'finish_reason': response.get('finish_reason'),
+        'usage': response.get('usage'),
+        'model_content': response.get('content'),
+        'tool_calls': [{
+            'id': tc.get('id'),
+            'name': tool_catalog.CLEANING_TOOL_NAME,
+            'algorithm': None,
+            'arguments': args,
+        }],
+    }
+    return {
+        'task_type': 'cleaning',
+        'do_clean': do_clean,
+        'clean_intent_source': 'llm_tool_calls',
+        'focus_dimensions': focus,
+        'data_version': dv,
+        'rule_version': rv,
+        'score_config': sc,
+        'notes': notes,
+        'llm_used': True,
+        'routing_source': 'llm_tool_calls',
+        'agent_trace': trace,
+    }
+
+
+def plan_unified(req):
+    """
+    统一自然语言入口（POST /api/agent/tasks）：
+      · 模型在全部工具（清洗 + 12 个分析工具）中识别任务类别并返回 tool_calls；
+      · 清洗类工具生成 cleaning 计划；分析类工具按类别复用 router/router_v3；
+      · 一次任务只能处理一个类别（同类别多算法对照允许）。
+    """
+    if not isinstance(req, dict):
+        _planner_error(INVALID_REQUEST, '请求体必须是 JSON 对象')
+    text = req.get('query') or req.get('prompt') or ''
+    if not isinstance(text, str) or not text.strip():
+        _planner_error(INVALID_REQUEST,
+                       '缺少必填字段 query/prompt（一句话描述需求）')
+    if len(text) > 2000:
+        _planner_error(INVALID_REQUEST,
+                       'query 必须是不超过 2000 字符的字符串')
+
+    acfg = config.load_analysis()
+    tools = tool_catalog.unified_tools(acfg)
+    _unified_unavailable()
+
+    response = llm.chat_with_tools(_unified_messages(req), tools,
+                                   max_tokens=2048)
+    if not response:
+        _planner_error(
+            LLM_UNAVAILABLE,
+            '大模型调用失败，无法识别输入并调用工具（详见 Agent 日志 [agent.llm]）',
+            {'provider': (llm.display_name() or {}).get('provider')})
+
+    tool_calls = response.get('tool_calls') or []
+    if not tool_calls:
+        content = (response.get('content') or '').strip()
+        _planner_error(
+            INVALID_REQUEST,
+            '大模型未选择任何可执行任务工具'
+            + (('：' + content[:500]) if content else ''),
+            {'model_content': content or None})
+
+    available = [t['function']['name'] for t in tools]
+    cleaning_name = tool_catalog.CLEANING_TOOL_NAME
+    names = []
+    for tc in tool_calls:
+        if not isinstance(tc, dict):
+            _planner_error(INVALID_TOOL_CALL, '模型返回的 tool_call 不是对象')
+        if tc.get('parse_error'):
+            _planner_error(INVALID_TOOL_CALL,
+                           '模型返回的 tool_call 参数不是合法 JSON: %s'
+                           % tc['parse_error'])
+        if not tc.get('name'):
+            _planner_error(INVALID_TOOL_CALL, '模型返回的 tool_call 缺少工具名')
+        names.append(tc['name'])
+
+    if cleaning_name in names:
+        if len(tool_calls) != 1:
+            _planner_error(INVALID_TOOL_CALL,
+                           '数据清洗任务不能与其他工具混合调用；请拆分提交',
+                           {'tools': names})
+        args = tool_catalog.validate_cleaning_arguments(
+            tool_calls[0].get('arguments'))
+        return _cleaning_plan(req, args, response, tool_calls[0])
+
+    seen = set()
+    parsed = []
+    categories = []
+    for idx, tc in enumerate(tool_calls):
+        name = tc.get('name')
+        if name not in available:
+            _planner_error(
+                INVALID_TOOL_CALL,
+                '模型调用了未注册工具 %r；可用工具: %s' % (name, available),
+                {'tool': name, 'allowed': available})
+        if name in seen:
+            _planner_error(INVALID_TOOL_CALL,
+                           '模型重复调用同一工具 %r' % name,
+                           {'tool': name})
+        seen.add(name)
+        category, algo = tool_catalog.resolve_analysis_tool(name, acfg)
+        if category is None:
+            _planner_error(INVALID_TOOL_CALL,
+                           '无法识别工具 %r 对应的分析类别' % name)
+        if category not in categories:
+            categories.append(category)
+        args = tool_catalog.validate_tool_arguments(
+            category, algo, tc.get('arguments'), acfg)
+        parsed.append((name, category, algo, args, tc))
+
+    if len(categories) > 1:
+        _planner_error(
+            INVALID_TOOL_CALL,
+            '请求涉及多个任务类别（%s），一次任务只处理一个类别，请拆分提交'
+            % '、'.join(categories),
+            {'categories': categories})
+
+    category = categories[0]
+    slug = {v: k for k, v in tool_catalog.URL_CATEGORY_ALL.items()}[category]
+    plans = []
+    tool_meta = []
+    for name, cat, algo, args, tc in parsed:
+        plan = _single_plan(slug, cat, algo, args)
         plans.append(plan)
         tool_meta.append({
             'id': tc.get('id'),

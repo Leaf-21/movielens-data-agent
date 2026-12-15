@@ -113,6 +113,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == '/api/tasks':
                 self._create_task()
+            elif path == '/api/agent/tasks':
+                self._create_agent_task()
             elif RE_ANALYSIS_V3.match(path):
                 self._create_analysis_task_v3(RE_ANALYSIS_V3.match(path).group(1))
             elif RE_ANALYSIS.match(path):
@@ -124,7 +126,8 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self._fail(None, models.PARSE_REQUEST, INVALID_REQUEST,
                            '未知接口路径: POST %s' % path,
-                           '可用接口: POST /api/tasks, POST /api/analysis/'
+                           '可用接口: POST /api/agent/tasks, POST /api/tasks, '
+                           'POST /api/analysis/'
                            '{clustering|classification|dimensionality-reduction}/tasks, '
                            'POST /api/analysis/'
                            '{graph-mining|link-analysis|recommendation}/tasks, '
@@ -137,6 +140,70 @@ class Handler(BaseHTTPRequestHandler):
             self._fail(None, models.PARSE_REQUEST, AGENT_EXECUTION_ERROR,
                        'Agent 服务内部错误: %s' % e,
                        traceback.format_exc()[-2000:])
+
+    def _create_agent_task(self):
+        """
+        统一自然语言入口：POST /api/agent/tasks
+        由大模型识别一句话需求属于哪个任务类别（清洗/聚类/分类/降维/图挖掘/
+        链接分析/推荐），并通过 tool_calls 选择工具；失败在建档前返回，不造僵尸任务。
+        """
+        req = self._read_body()
+        if not isinstance(req, dict):
+            raise ValueError('请求体必须是 JSON 对象')
+        try:
+            plan = agent_planner.plan_unified(req)
+        except AnalysisError as e:
+            self._fail(None, models.PARSE_REQUEST, e.code, e.message,
+                       json.dumps(e.details, ensure_ascii=False)
+                       if e.details else None)
+            return
+
+        category = plan['task_type']
+        if category in nl_router_v3.ANALYSIS_CATEGORIES_V3:
+            try:
+                gst = graph_state.check(requested_version=plan.get('graph_version'))
+            except graph_state.GraphNotReady as e:
+                self._fail(None, e.stage, e.code, e.message,
+                           json.dumps(e.details, ensure_ascii=False)
+                           if e.details else None)
+                return
+            plan['graph_status'] = {
+                'graph_version': gst.get('graph_version'),
+                'schema_version': gst.get('schema_version'),
+                'train_cutoff': gst.get('train_cutoff'),
+                'entity_counts': gst.get('entity_counts'),
+                'relationship_counts': gst.get('relationship_counts'),
+            }
+        else:
+            plan['graph_status'] = None
+
+        store = G['store']
+        task_id = store.new_task_id()
+        prompt = req.get('query') or req.get('prompt') or '（自然语言请求）'
+        store.create(task_id, prompt, plan, task_type=category)
+        G['scheduler'].submit(task_id)
+        trace = plan.get('agent_trace') or {}
+        requested_user_ids = plan.get('user_ids') or []
+        if not requested_user_ids and plan.get('user_id') is not None:
+            requested_user_ids = [plan['user_id']]
+        resp = {
+            'task_id': task_id,
+            'task_type': category,
+            'status': models.PENDING,
+            'message': '任务已创建（%s），等待调度' % category,
+            'understanding': plan.get('notes') or [],
+            'algorithms': plan.get('algorithms') or [],
+            'requested_user_ids': requested_user_ids,
+            'tool_calls': trace.get('tool_calls') or [],
+            'llm': {'provider': trace.get('provider'),
+                    'model': trace.get('model')},
+            'graph_version': plan.get('graph_version') or
+                             (plan.get('graph_status') or {}).get('graph_version'),
+            'graph_status': plan.get('graph_status'),
+        }
+        if category == 'cleaning':
+            resp['do_clean'] = plan.get('do_clean')
+        self._send_json(resp)
 
     def _create_analysis_task(self, url_category):
         """

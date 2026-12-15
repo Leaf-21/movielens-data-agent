@@ -126,6 +126,21 @@ class TestAnalysisApi(unittest.TestCase):
         # 执行记录贯通
         self.assertEqual(result['execution']['mode'], 'subprocess_isolated')
 
+    def test_unified_agent_endpoint_routes_clustering(self):
+        resp = _post(self.base + '/api/agent/tasks',
+                     {'query': '请对用户 1 和用户 4 做聚类分析'})
+        self.assertEqual(resp['status'], 'PENDING')
+        self.assertEqual(resp['task_type'], 'clustering')
+        self.assertEqual(resp['algorithms'], ['dbscan', 'kmeans'])
+        self.assertEqual([tc['name'] for tc in resp.get('tool_calls') or []],
+                         ['clustering_dbscan', 'clustering_kmeans'])
+        self.assertEqual(sorted(resp['requested_user_ids']), [1, 4])
+        rec = self._wait_terminal(resp['task_id'])
+        self.assertEqual(rec['status'], 'SUCCESS', rec.get('message'))
+        result = _get(self.base + '/api/tasks/%s/result' % resp['task_id'])
+        self.assertEqual(result['task_type'], 'clustering')
+        self.assertEqual(len(result['results']), 2)
+
     def test_single_algorithm_query_and_ask(self):
         resp = _post(self.base + '/api/analysis/clustering/tasks',
                      {'query': '用 kmeans 给用户 1 聚类', 'user_ids': [1]})

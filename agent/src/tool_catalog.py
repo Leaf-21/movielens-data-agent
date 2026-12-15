@@ -244,6 +244,94 @@ def all_openai_tools(acfg=None):
     return out
 
 
+CLEANING_TOOL_NAME = 'cleaning_pipeline'
+DIM_ORDER = ('accurate', 'complete', 'unique', 'up_to_date', 'consistent')
+
+
+def cleaning_tool(acfg=None):
+    """迭代一数据质量评估/清洗流水线的虚拟工具 schema（统一自然语言入口使用）。"""
+    acfg = acfg or config.load_analysis()
+    rcfg = config.load_rules()
+    return {
+        'type': 'function',
+        'function': {
+            'name': CLEANING_TOOL_NAME,
+            'description': (
+                'MovieLens 数据治理流水线（Hadoop）：对原始数据执行五维质量评估；'
+                'do_clean=true 时还会执行清洗（去重/隔离/规范化）并做清洗后评分与前后对比，'
+                'do_clean=false 时只做清洗前评估、不改动数据。'),
+            'parameters': {
+                'type': 'object',
+                'properties': {
+                    'do_clean': {
+                        'type': 'boolean',
+                        'description': '是否需要执行数据清洗；用户只要评估/检查质量时为 false',
+                    },
+                    'focus_dimensions': {
+                        'type': 'array',
+                        'items': {'type': 'string', 'enum': list(DIM_ORDER)},
+                        'description': '用户明确关注的质量维度（可选；只影响解释侧重）',
+                    },
+                    'data_version': {
+                        'type': 'string',
+                        'description': '数据版本；默认 %s，不要编造未登记版本'
+                                       % rcfg.get('input_version'),
+                    },
+                    'rule_version': {
+                        'type': 'string',
+                        'description': '清洗规则版本；默认 %s（或不传使用 default）'
+                                       % rcfg.get('rule_version'),
+                    },
+                },
+                'required': ['do_clean'],
+                'additionalProperties': False,
+            },
+        },
+    }
+
+
+def unified_tools(acfg=None):
+    """统一自然语言入口可用工具：数据治理流水线 + 全部已登记分析工具。"""
+    acfg = acfg or config.load_analysis()
+    return [cleaning_tool(acfg)] + all_openai_tools(acfg)
+
+
+def resolve_analysis_tool(tool_name, acfg=None):
+    """全类别反查工具名 -> (category, algorithm)；未找到返回 (None, None)。"""
+    acfg = acfg or config.load_analysis()
+    for category in URL_CATEGORY_ALL.values():
+        algo = resolve_tool(category, tool_name, acfg)
+        if algo is not None:
+            return category, algo
+    return None, None
+
+
+def validate_cleaning_arguments(args):
+    if not isinstance(args, dict):
+        raise AnalysisError('INVALID_TOOL_CALL', '工具参数必须是 JSON 对象')
+    allowed = {'do_clean', 'focus_dimensions', 'data_version', 'rule_version'}
+    unknown = sorted(set(args) - allowed)
+    if unknown:
+        raise AnalysisError(
+            'INVALID_TOOL_CALL',
+            '工具 %s 收到未定义参数: %s；允许字段: %s'
+            % (CLEANING_TOOL_NAME, unknown, sorted(allowed)),
+            {'unknown': unknown, 'allowed': sorted(allowed)})
+    if 'do_clean' not in args or not isinstance(args['do_clean'], bool):
+        raise AnalysisError('INVALID_TOOL_CALL',
+                            '工具 %s 的 do_clean 必须是布尔值' % CLEANING_TOOL_NAME)
+    focus = args.get('focus_dimensions')
+    if focus is not None:
+        if not isinstance(focus, list) or any(
+                not isinstance(x, str) or x not in DIM_ORDER for x in focus):
+            raise AnalysisError('INVALID_TOOL_CALL',
+                                'focus_dimensions 必须是五维枚举字符串数组')
+    for k in ('data_version', 'rule_version'):
+        if args.get(k) is not None and not isinstance(args[k], str):
+            raise AnalysisError('INVALID_TOOL_CALL', '%s 必须是字符串' % k)
+    return dict(args)
+
+
 def resolve_tool(category, tool_name, acfg=None):
     """工具名 -> 算法名；不属于该类别或未登记返回 None。"""
     acfg = acfg or config.load_analysis()

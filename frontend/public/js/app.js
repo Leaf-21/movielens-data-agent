@@ -45,6 +45,8 @@
   //      · 分类词：分类/预测/高分/是否会喜欢…
   //    例如降维默认词不能写"降维前后聚类结果的变化"——"聚类"会被判成跨类别。
   const DEFAULT_PROMPT = {
+    auto:
+      '请评估数据质量并清洗数据，说明清洗前后五个维度的变化。',
     cleaning:
       '请使用默认规则清洗 MovieLens 1M，评估清洗前后的 Accurate、Complete、Unique、' +
       'Up-to-date、Consistent 五个维度，并说明处理了哪些问题、还有哪些问题无法解决。',
@@ -67,6 +69,7 @@
 
   // 输入区必填/可选说明：字段本身已有默认值时，不把“可选”说成“必填”
   const TASK_REQUIREMENTS = {
+    auto: '直接描述需求即可（可包含用户 ID、电影 ID、算法或参数）；Agent 会自动识别任务类别并选择工具。',
     cleaning: '必填：自然语言问题；数据版本、规则版本可选（已有默认值）。',
     classification: '必填：用户 ID + 电影 ID；算法与参数、数据版本可选。',
     clustering: '必填：至少一个用户 ID；算法与参数、数据版本可选。',
@@ -124,6 +127,7 @@
 
   // 任务类别的展示名（侧栏导航、标题、示例芯片共用同一份）
   const TASK_LABELS = {
+    auto: '智能识别（自动路由）',
     cleaning: '数据清洗与质量评估',
     classification: '评分分类预测',
     clustering: '用户聚类',
@@ -134,6 +138,7 @@
   };
 
   const TASK_SUBS = {
+    auto: '用一句话描述需求，Agent 自动识别任务类别并调用对应工具',
     cleaning: 'Hadoop 执行清洗，并按五维给出清洗前后的质量对比',
     classification: '预测用户是否会给某部电影打高分，并说明依据',
     clustering: '按训练期观影偏好把用户划分成若干群体',
@@ -145,6 +150,7 @@
 
   // 类目图标（内联 SVG，避免任何外部依赖）
   const TASK_ICONS = {
+    auto: '<path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="4"/>',
     cleaning: '<path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/><path d="M10 11v5M14 11v5"/>',
     classification: '<path d="M3 3v18h18"/><path d="m7 14 4-4 4 4 5-6"/>',
     clustering: '<circle cx="7" cy="7" r="2.4"/><circle cx="17" cy="7" r="2.4"/><circle cx="7" cy="17" r="2.4"/><circle cx="17" cy="17" r="2.4"/>',
@@ -177,7 +183,7 @@
     buildCategoryNav();
 
     // 默认示例提示，用户可直接点"开始执行"
-    $('#prompt').value = DEFAULT_PROMPT.cleaning;
+    $('#prompt').value = DEFAULT_PROMPT[$('#taskType').value] || DEFAULT_PROMPT.auto;
 
     $('#submitBtn').addEventListener('click', onPrimaryClick);
     $('#taskType').addEventListener('change', () => updateTaskFields(false));
@@ -358,13 +364,14 @@
   function updateTaskFields(isInit) {
     // 读取当前类别；若 select 尚未就绪（或被意外清空），回退到清洗，
     // 避免标题出现"任务"这种无信息占位。
-    const taskType = $('#taskType').value || 'cleaning';
-    const analysis = taskType !== 'cleaning';
+    const taskType = $('#taskType').value || 'auto';
+    const auto = taskType === 'auto';
+    const analysis = taskType !== 'cleaning' && !auto;
     const link = taskType === 'link_analysis';
     const gm = taskType === 'graph_mining';
     const rec = taskType === 'recommendation';
     $('#analysisFields').classList.toggle('hidden', !analysis);
-    $('#cleaningFields').classList.toggle('hidden', analysis);
+    $('#cleaningFields').classList.toggle('hidden', auto || analysis);
     $('#linkFields').classList.toggle('hidden', !link);
     $('#graphMiningFields').classList.toggle('hidden', !gm);
     $('#recommendationFields').classList.toggle('hidden', !rec);
@@ -429,6 +436,10 @@
           $('#gmTargetMovie').value = d.targetMovie || '';
           $('#gmTargetCommunity').value = d.targetCommunity || '';
         }
+      }
+    } else if (auto) {
+      if (isDefaultOrEmpty && DEFAULT_PROMPT.auto) {
+        $('#prompt').value = DEFAULT_PROMPT.auto;
       }
     } else if (!isInit) {
       // 从分析类型切回清洗：恢复清洗默认提示词
@@ -795,7 +806,10 @@
 
     try {
       let created;
-      if (taskType === 'cleaning') {
+      if (taskType === 'auto') {
+        // 统一自然语言入口：模型识别需求属于哪个任务类别并调用对应工具
+        created = await AgentApi.createAgentTask({ query: prompt });
+      } else if (taskType === 'cleaning') {
         created = await AgentApi.createTask({
           prompt: prompt,
           data_version: $('#dataVersion').value.trim() || 'movielens-1m-v2',
@@ -865,7 +879,7 @@
       upsertTask({
         id: created.task_id,
         title: prompt,
-        type: taskType,
+        type: created.task_type || taskType,
         status: created.status || 'PENDING',
         stage: created.stage || null,
         created_at: new Date().toISOString()
