@@ -663,6 +663,34 @@ def classify_intent(prompt):
     }
 
 
+def classify_chat_action(query, task_context):
+    """
+    对话分流：判断新输入是讨论当前任务的追问（followup），还是发起新任务（new_task）。
+    返回 {'action': 'followup'|'new_task', 'reason': str} 或 None。
+    """
+    if not enabled():
+        return None
+    system_text = _system('system_chat_route.txt')
+    user_text = (
+        '【当前任务上下文（JSON）】\n%s\n\n【用户新输入】\n%s'
+        % (json.dumps(task_context or {}, ensure_ascii=False, indent=2),
+           query or ''))
+    text = _call(system_text, user_text, max_tokens=200)
+    if not text:
+        return None
+    start, end = text.find('{'), text.rfind('}')
+    if start < 0 or end <= start:
+        return None
+    try:
+        obj = json.loads(text[start:end + 1])
+    except ValueError:
+        return None
+    action = str(obj.get('action') or '').strip().lower()
+    if action not in ('followup', 'new_task'):
+        return None
+    return {'action': action, 'reason': str(obj.get('reason') or '')}
+
+
 #: 多轮对话保留的历史轮数。太多会冲淡"证据优先"的约束，也拉长响应。
 MAX_HISTORY_TURNS = 6
 

@@ -100,6 +100,18 @@ def _unregister_proc(task_id, proc):
         if s is not None:
             s.discard(proc)
 
+
+def _kill_active_procs(task_id):
+    """失败/终止时兜底杀掉该任务仍存活的子进程，确保后续执行自动停止。"""
+    with _cancel_lock:
+        procs = list(_active_procs.get(task_id, ()))
+    for p in procs:
+        try:
+            if p.poll() is None:
+                p.kill()
+        except Exception:
+            pass
+
 # ---------------------------------------------------------------------------
 # 工具子进程：`-I` 隔离 + 第三方依赖可见性（2026-10-21 修复的两处环境缺陷）
 # ---------------------------------------------------------------------------
@@ -343,6 +355,13 @@ def _run_tool_subprocess(entry, algo, task_id, payload, log_lines,
                 raise AnalysisError('ALGORITHM_ERROR',
                                     '工具信封缺少必需字段: %s（工具违约，拒收）' % missing,
                                     {'algorithm': algo, 'missing': missing})
+            status = str(env.get('status') or 'SUCCESS').strip().upper()
+            if status != 'SUCCESS' or env.get('error'):
+                err = env.get('error') if isinstance(env.get('error'), dict) else {}
+                raise AnalysisError(
+                    err.get('code') or 'ALGORITHM_ERROR',
+                    err.get('message') or '工具返回失败状态 %s，任务自动终止' % status,
+                    err.get('details') or {'algorithm': algo, 'status': status})
             env['_execution'] = {'mode': 'subprocess', 'attempt': attempt,
                                  'wall_ms': wall}
             log_lines.append('%s 第%d次尝试成功(%dms)' % (algo, attempt, wall))
@@ -556,6 +575,7 @@ def run_task(store, task_id, results_dir):
     except TaskCancelled:
         # 用户主动终止：如实落 FAILED/TASK_CANCELLED，保留已完成算法的部分结果。
         # 不用 _fail（它会写"任务失败（环节…）"），这里措辞明确是"用户终止"。
+        log_lines.append('任务已终止，停止后续执行')
         partial = None
         if results:
             partial = {
@@ -576,17 +596,20 @@ def run_task(store, task_id, results_dir):
         except (KeyError, RuntimeError):
             pass
     except AnalysisError as e:
+        log_lines.append('任务失败（%s），自动终止后续执行' % e.code)
         _fail(store, task_id, stage, {'code': e.code, 'message': e.message,
                                       'stage': stage,
                                       'detail': json.dumps(e.details, ensure_ascii=False)
                                       if e.details else None},
               results, results_dir, t_start, log_lines, rec)
     except Exception as e:
+        log_lines.append('任务内部异常，自动终止后续执行')
         _fail(store, task_id, stage, {
             'code': 'INTERNAL_ERROR', 'message': '分析任务内部错误: %s' % e,
             'stage': stage, 'detail': traceback.format_exc()[-2000:]},
             results, results_dir, t_start, log_lines, rec)
     finally:
+        _kill_active_procs(task_id)
         clear_cancel(task_id)
 
 

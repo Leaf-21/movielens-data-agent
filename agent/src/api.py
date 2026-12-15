@@ -55,6 +55,7 @@ import agent_planner         # noqa: E402  大模型工具调用规划器
 import graph_state              # noqa: E402  图谱前置检查
 import registry              # noqa: E402
 import explainer             # noqa: E402
+import llm                   # noqa: E402
 from errors import (build_error_response, INVALID_REQUEST,  # noqa: E402
                     AGENT_EXECUTION_ERROR)
 from hadoop_tool import HadoopTool       # noqa: E402
@@ -68,6 +69,7 @@ RE_TASK = re.compile(r'^/api/tasks/(%s)$' % _TASK_ID)
 RE_RESULT = re.compile(r'^/api/tasks/(%s)/result$' % _TASK_ID)
 RE_ASK = re.compile(r'^/api/tasks/(%s)/ask$' % _TASK_ID)
 RE_CANCEL = re.compile(r'^/api/tasks/(%s)/cancel$' % _TASK_ID)
+RE_DIALOG = re.compile(r'^/api/tasks/(%s)/dialog$' % _TASK_ID)
 # 迭代二接口扩展规范 §2.2：三类分析任务共用 GET 状态/结果接口
 RE_ANALYSIS_V3 = re.compile(
     r'^/api/analysis/(graph-mining|link-analysis|recommendation)/tasks$')
@@ -115,6 +117,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._create_task()
             elif path == '/api/agent/tasks':
                 self._create_agent_task()
+            elif path == '/api/agent/chat':
+                self._agent_chat()
             elif RE_ANALYSIS_V3.match(path):
                 self._create_analysis_task_v3(RE_ANALYSIS_V3.match(path).group(1))
             elif RE_ANALYSIS.match(path):
@@ -126,7 +130,8 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self._fail(None, models.PARSE_REQUEST, INVALID_REQUEST,
                            '未知接口路径: POST %s' % path,
-                           '可用接口: POST /api/agent/tasks, POST /api/tasks, '
+                           '可用接口: POST /api/agent/tasks, POST /api/agent/chat, '
+                           'POST /api/tasks, '
                            'POST /api/analysis/'
                            '{clustering|classification|dimensionality-reduction}/tasks, '
                            'POST /api/analysis/'
@@ -141,32 +146,12 @@ class Handler(BaseHTTPRequestHandler):
                        'Agent 服务内部错误: %s' % e,
                        traceback.format_exc()[-2000:])
 
-    def _create_agent_task(self):
-        """
-        统一自然语言入口：POST /api/agent/tasks
-        由大模型识别一句话需求属于哪个任务类别（清洗/聚类/分类/降维/图挖掘/
-        链接分析/推荐），并通过 tool_calls 选择工具；失败在建档前返回，不造僵尸任务。
-        """
-        req = self._read_body()
-        if not isinstance(req, dict):
-            raise ValueError('请求体必须是 JSON 对象')
-        try:
-            plan = agent_planner.plan_unified(req)
-        except AnalysisError as e:
-            self._fail(None, models.PARSE_REQUEST, e.code, e.message,
-                       json.dumps(e.details, ensure_ascii=False)
-                       if e.details else None)
-            return
-
+    def _start_agent_task(self, req):
+        """校验、规划并创建统一自然语言任务，返回创建响应 dict。"""
+        plan = agent_planner.plan_unified(req)
         category = plan['task_type']
         if category in nl_router_v3.ANALYSIS_CATEGORIES_V3:
-            try:
-                gst = graph_state.check(requested_version=plan.get('graph_version'))
-            except graph_state.GraphNotReady as e:
-                self._fail(None, e.stage, e.code, e.message,
-                           json.dumps(e.details, ensure_ascii=False)
-                           if e.details else None)
-                return
+            gst = graph_state.check(requested_version=plan.get('graph_version'))
             plan['graph_status'] = {
                 'graph_version': gst.get('graph_version'),
                 'schema_version': gst.get('schema_version'),
@@ -203,6 +188,102 @@ class Handler(BaseHTTPRequestHandler):
         }
         if category == 'cleaning':
             resp['do_clean'] = plan.get('do_clean')
+        return resp
+
+    def _create_agent_task(self):
+        """
+        统一自然语言入口：POST /api/agent/tasks
+        由大模型识别一句话需求属于哪个任务类别（清洗/聚类/分类/降维/图挖掘/
+        链接分析/推荐），并通过 tool_calls 选择工具；失败在建档前返回，不造僵尸任务。
+        """
+        req = self._read_body()
+        if not isinstance(req, dict):
+            raise ValueError('请求体必须是 JSON 对象')
+        try:
+            resp = self._start_agent_task(req)
+        except AnalysisError as e:
+            self._fail(None, models.PARSE_REQUEST, e.code, e.message,
+                       json.dumps(e.details, ensure_ascii=False)
+                       if e.details else None)
+            return
+        except graph_state.GraphNotReady as e:
+            self._fail(None, e.stage, e.code, e.message,
+                       json.dumps(e.details, ensure_ascii=False)
+                       if e.details else None)
+            return
+        self._send_json(resp)
+
+    def _agent_chat(self):
+        """
+        统一对话入口：POST /api/agent/chat
+        body: {query, task_id?}
+          · 当前任务存在时，由大模型判断这次输入是继续讨论该任务（followup）
+            还是发起新任务（new_task）；
+          · new_task 会创建新任务并返回创建响应（action=new_task）；
+          · followup 走 /ask 相同的回答与持久化逻辑（action=followup）。
+        """
+        req = self._read_body()
+        if not isinstance(req, dict):
+            raise ValueError('请求体必须是 JSON 对象')
+        query = req.get('query') or req.get('prompt') or ''
+        if not isinstance(query, str) or not query.strip():
+            self._fail(None, models.PARSE_REQUEST, INVALID_REQUEST,
+                       '缺少必填字段 query（字符串）')
+            return
+        if len(query) > MAX_PROMPT_LEN:
+            self._fail(None, models.PARSE_REQUEST, INVALID_REQUEST,
+                       'query 超过 %d 字符上限' % MAX_PROMPT_LEN)
+            return
+        query = query.strip()
+        task_id = req.get('task_id') or req.get('current_task_id')
+        rec = G['store'].get(task_id) if task_id else None
+
+        action = 'new_task'
+        if rec is not None:
+            action = 'followup'
+            if llm.enabled():
+                context = {
+                    'task_id': rec.get('task_id'),
+                    'task_type': rec.get('task_type')
+                                  or (rec.get('plan') or {}).get('task_type'),
+                    'status': rec.get('status'),
+                    'stage': rec.get('stage'),
+                    'prompt': rec.get('prompt'),
+                    'error': rec.get('error'),
+                    'dialog_tail': (rec.get('dialog') or [])[-4:],
+                }
+                verdict = llm.classify_chat_action(query, context)
+                if verdict is None:
+                    self._fail(
+                        None, models.PARSE_REQUEST, 'LLM_UNAVAILABLE',
+                        '大模型调用失败，无法判断是继续当前对话还是发起新任务')
+                    return
+                action = verdict['action']
+
+        if action == 'new_task':
+            try:
+                resp = self._start_agent_task({'query': query})
+            except AnalysisError as e:
+                self._fail(None, models.PARSE_REQUEST, e.code, e.message,
+                           json.dumps(e.details, ensure_ascii=False)
+                           if e.details else None)
+                return
+            except graph_state.GraphNotReady as e:
+                self._fail(None, e.stage, e.code, e.message,
+                           json.dumps(e.details, ensure_ascii=False)
+                           if e.details else None)
+                return
+            resp['action'] = 'new_task'
+            self._send_json(resp)
+            return
+
+        resp = self._followup_response(
+            rec['task_id'], query,
+            req.get('history') if isinstance(req, dict) else None)
+        if resp is None:
+            self._fail(rec.get('task_id'), models.PARSE_REQUEST, INVALID_REQUEST,
+                       '任务不存在: %s' % rec.get('task_id'))
+            return
         self._send_json(resp)
 
     def _create_analysis_task(self, url_category):
@@ -390,6 +471,24 @@ class Handler(BaseHTTPRequestHandler):
             'understanding': plan['notes'],
         })
 
+    def _followup_response(self, task_id, question, client_history=None):
+        """生成一条追问回答并持久化到任务对话；任务不存在返回 None。"""
+        rec = G['store'].get(task_id)
+        if rec is None:
+            return None
+        history = None
+        stored = rec.get('dialog') or []
+        if stored:
+            history = [{'role': m.get('role', 'user'),
+                        'text': m.get('text', '')}
+                       for m in stored if isinstance(m, dict)]
+        elif isinstance(client_history, list):
+            history = client_history
+        answer, source = explainer.answer(rec, question, history=history)
+        G['store'].append_dialog(task_id, question, answer, source)
+        return {'task_id': task_id, 'question': question, 'answer': answer,
+                'source': source, 'action': 'followup'}
+
     def _ask(self, task_id):
         req = self._read_body()
         question = (req or {}).get('question') if isinstance(req, dict) else None
@@ -402,15 +501,14 @@ class Handler(BaseHTTPRequestHandler):
             self._fail(task_id, models.PARSE_REQUEST, INVALID_REQUEST,
                        '任务不存在: %s' % task_id)
             return
-        # 多轮对话：客户端可带上同一任务此前的问答，
-        # 形如 [{'role':'user'|'assistant','text':...}]。
-        # 服务端只做形状校验与截断，不信任其内容（证据仍来自 result）。
-        history = req.get('history') if isinstance(req, dict) else None
-        if history is not None and not isinstance(history, list):
-            history = None
-        answer, source = explainer.answer(rec, question, history=history)
-        self._send_json({'task_id': task_id, 'question': question.strip(),
-                         'answer': answer, 'source': source})
+        client_history = req.get('history') if isinstance(req, dict) else None
+        resp = self._followup_response(task_id, question.strip(), client_history)
+        if resp is None:
+            self._fail(task_id, models.PARSE_REQUEST, INVALID_REQUEST,
+                       '任务不存在: %s' % task_id)
+            return
+        resp.pop('action', None)
+        self._send_json(resp)
 
     def _cancel(self, task_id):
         """用户主动终止任务。
@@ -455,6 +553,8 @@ class Handler(BaseHTTPRequestHandler):
                                  'tasks': G['store'].list_summary()})
             elif RE_RESULT.match(path):
                 self._result(RE_RESULT.match(path).group(1))
+            elif RE_DIALOG.match(path):
+                self._dialog(RE_DIALOG.match(path).group(1))
             elif RE_TASK.match(path):
                 self._status(RE_TASK.match(path).group(1))
             elif path == '/api/graph/status':
@@ -466,9 +566,10 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self._fail(None, models.PARSE_REQUEST, INVALID_REQUEST,
                            '未知接口路径: GET %s' % path,
-                           '可用接口: POST /api/tasks, GET /api/tasks, '
-                           'GET /api/tasks/{task_id}, '
-                           'GET /api/tasks/{task_id}/result, GET /health, '
+                           '可用接口: POST /api/tasks, POST /api/agent/tasks, '
+                           'GET /api/tasks, GET /api/tasks/{task_id}, '
+                           'GET /api/tasks/{task_id}/result, '
+                           'GET /api/tasks/{task_id}/dialog, GET /health, '
                            'GET /api/graph/status, '
                            'GET /api/files, GET /api/files/read',
                            status=404)
@@ -502,6 +603,18 @@ class Handler(BaseHTTPRequestHandler):
         if pos is not None:
             resp['queue_position'] = pos
         self._send_json(resp)
+
+    def _dialog(self, task_id):
+        rec = G['store'].get(task_id)
+        if rec is None:
+            self._fail(task_id, models.PARSE_REQUEST, INVALID_REQUEST,
+                       '任务不存在: %s' % task_id)
+            return
+        self._send_json({
+            'task_id': task_id,
+            'status': rec['status'],
+            'dialog': G['store'].get_dialog(task_id) or [],
+        })
 
     def _result(self, task_id):
         rec = G['store'].get(task_id)

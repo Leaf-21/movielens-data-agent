@@ -115,6 +115,7 @@ class TaskStore(object):
                     }
                     _atomic_write_json(p, rec)
                     recovered += 1
+                rec.setdefault('dialog', [])
                 self._tasks[rec['task_id']] = rec
         return recovered
 
@@ -152,6 +153,7 @@ class TaskStore(object):
             'plan': plan,
             'error': None,
             'result': None,
+            'dialog': [],
             'created_at': self._now().strftime('%Y-%m-%dT%H:%M:%SZ'),
             'updated_at': self._now().strftime('%Y-%m-%dT%H:%M:%SZ'),
         }
@@ -212,6 +214,7 @@ class TaskStore(object):
             return dict(rec)
 
     def cancel(self, task_id, reason='任务已被用户终止'):
+
         """
         用户主动终止任务。
 
@@ -234,6 +237,38 @@ class TaskStore(object):
             rec['updated_at'] = self._now().strftime('%Y-%m-%dT%H:%M:%SZ')
             self._persist(rec)
             return True
+
+    def get_dialog(self, task_id):
+        """返回某任务已持久化的对话（用户/助手轮次列表）。"""
+        with self._lock:
+            rec = self._tasks.get(task_id)
+            if rec is None:
+                return None
+            return [dict(m) for m in (rec.get('dialog') or [])]
+
+    def append_dialog(self, task_id, question, answer, source=None):
+        """追加一轮对话并原子落盘；终态任务也允许保存对话。"""
+        now = self._now().strftime('%Y-%m-%dT%H:%M:%SZ')
+        with self._lock:
+            rec = self._tasks.get(task_id)
+            if rec is None:
+                return None
+            dialog = rec.setdefault('dialog', [])
+            dialog.append({
+                'role': 'user',
+                'text': question,
+                'source': None,
+                'created_at': now,
+            })
+            dialog.append({
+                'role': 'assistant',
+                'text': answer,
+                'source': source,
+                'created_at': now,
+            })
+            rec['updated_at'] = now
+            self._persist(rec)
+            return [dict(m) for m in dialog]
 
     def list_summary(self):
         """

@@ -265,6 +265,143 @@ class TestAgentApi(unittest.TestCase):
         # 追问已改为大模型主路径；单测环境禁用真实模型，应如实报「不可用」
         self.assertEqual(resp['source'], 'unavailable')
         self.assertIn('未配置可用的语言模型', resp['answer'])
+        # 对话写入任务记录并可通过 GET /dialog 读取（刷新后能恢复）
+        st, dialog = self.get_json('/api/tasks/%s/dialog' % created['task_id'])
+        self.assertEqual(st, 200)
+        self.assertEqual(len(dialog['dialog']), 2)
+        self.assertEqual(dialog['dialog'][0]['role'], 'user')
+        self.assertEqual(dialog['dialog'][0]['text'], '被隔离的记录算修复了吗')
+        self.assertEqual(dialog['dialog'][1]['role'], 'assistant')
+        self.assertEqual(dialog['dialog'][1]['source'], 'unavailable')
+
+    def test_ask_uses_persisted_dialog_as_history(self):
+        tid = self.store.new_task_id()
+        self.store.create(tid, '任务', {'task_type': 'clustering',
+                                       'notes': []},
+                          task_type='clustering')
+        calls = []
+
+        def fake_answer(q, evidence, **kw):
+            calls.append({'q': q, 'history': kw.get('history')})
+            return '回答：' + q
+
+        with mock.patch.object(llm, 'enabled', return_value=True), \
+                mock.patch.object(llm, 'answer_question',
+                                  side_effect=fake_answer):
+            st1, r1 = self.post_json('/api/tasks/%s/ask' % tid,
+                                     {'question': '第一问'})
+            st2, r2 = self.post_json('/api/tasks/%s/ask' % tid,
+                                     {'question': '第二问'})
+        self.assertEqual(st1, 200)
+        self.assertEqual(st2, 200)
+        self.assertEqual(r1['answer'], '回答：第一问')
+        self.assertEqual(r2['answer'], '回答：第二问')
+        # 第二次调用时，服务端把第一次的问答作为 history 传给模型
+        self.assertEqual(calls[0]['history'], None)
+        hist = calls[1]['history']
+        self.assertEqual([m['text'] for m in hist],
+                         ['第一问', '回答：第一问'])
+        _, dialog = self.get_json('/api/tasks/%s/dialog' % tid)
+        self.assertEqual([m['role'] for m in dialog['dialog']],
+                         ['user', 'assistant', 'user', 'assistant'])
+
+    def test_ask_failed_task_supports_model_conversation(self):
+        tid = self.store.new_task_id()
+        self.store.create(tid, '对用户 1 聚类',
+                          {'task_type': 'clustering', 'notes': ['理解说明']},
+                          task_type='clustering')
+        self.store.update(
+            tid, status='FAILED', stage='CLUSTER_FIT', message='聚类失败',
+            set_error=True,
+            error={'code': 'ALGORITHM_ERROR', 'message': '样本不足',
+                   'stage': 'CLUSTER_FIT'})
+        captured = {}
+
+        def fake_answer(q, evidence, **kw):
+            captured['question'] = q
+            captured['evidence'] = evidence
+            return '失败原因：样本不足，可补充用户后重试'
+
+        with mock.patch.object(llm, 'enabled', return_value=True), \
+                mock.patch.object(llm, 'answer_question',
+                                  side_effect=fake_answer):
+            st, resp = self.post_json(
+                '/api/tasks/%s/ask' % tid,
+                {'question': '为什么失败？'})
+        self.assertEqual(st, 200)
+        self.assertEqual(resp['source'], 'llm')
+        self.assertIn('样本不足', resp['answer'])
+        self.assertEqual(captured['question'], '为什么失败？')
+        ev = captured['evidence']
+        self.assertEqual(ev['status'], 'FAILED')
+        self.assertEqual(ev['stage'], 'CLUSTER_FIT')
+        self.assertEqual(ev['error']['code'], 'ALGORITHM_ERROR')
+
+    def test_agent_chat_new_task_from_new_request(self):
+        # 当前选中一个旧的失败任务；输入新的完整需求应识别为新任务
+        old_tid = self.store.new_task_id()
+        self.store.create(old_tid, '给用户120推荐一部电影',
+                          {'task_type': 'recommendation', 'notes': []},
+                          task_type='recommendation')
+        self.store.update(
+            old_tid, status='FAILED', stage='RECOMMENDATION',
+            message='推荐失败', set_error=True,
+            error={'code': 'INSUFFICIENT_HISTORY', 'message': '历史不足',
+                   'stage': 'RECOMMENDATION'})
+        fake_resp = {
+            'content': None,
+            'tool_calls': [{
+                'id': 'call_1', 'name': 'cleaning_pipeline',
+                'arguments': {'do_clean': False},
+                'arguments_raw': '{"do_clean": false}', 'parse_error': None,
+            }],
+            'finish_reason': 'tool_calls',
+            'usage': {'prompt_tokens': 1, 'completion_tokens': 1,
+                      'total_tokens': 2},
+            'model': 'fake', 'provider': 'fake',
+        }
+        with mock.patch.object(llm, 'enabled', return_value=True), \
+                mock.patch.object(llm, 'classify_chat_action',
+                                  return_value={'action': 'new_task',
+                                                'reason': '新目标'}):
+            with mock.patch.object(llm, 'chat_with_tools',
+                                   return_value=fake_resp):
+                status, resp = self.post_json(
+                    '/api/agent/chat',
+                    {'query': '只评估数据质量，不清洗', 'task_id': old_tid})
+        self.assertEqual(status, 200)
+        self.assertEqual(resp.get('action'), 'new_task')
+        self.assertEqual(resp['task_type'], 'cleaning')
+        self.assertNotEqual(resp['task_id'], old_tid)
+        self.assertEqual(resp['status'], 'PENDING')
+        self._wait_terminal(resp['task_id'])
+
+    def test_agent_chat_followup_answers_same_task(self):
+        tid = self.store.new_task_id()
+        self.store.create(tid, '给用户120推荐一部电影',
+                          {'task_type': 'recommendation', 'notes': []},
+                          task_type='recommendation')
+        self.store.update(
+            tid, status='FAILED', stage='RECOMMENDATION',
+            message='推荐失败', set_error=True,
+            error={'code': 'INSUFFICIENT_HISTORY', 'message': '历史不足',
+                   'stage': 'RECOMMENDATION'})
+        with mock.patch.object(llm, 'enabled', return_value=True), \
+                mock.patch.object(llm, 'classify_chat_action',
+                                  return_value={'action': 'followup',
+                                                'reason': '追问'}):
+            with mock.patch.object(llm, 'answer_question',
+                                   return_value='因为训练期评分不足'):
+                status, resp = self.post_json(
+                    '/api/agent/chat',
+                    {'query': '为什么失败？', 'task_id': tid})
+        self.assertEqual(status, 200)
+        self.assertEqual(resp['action'], 'followup')
+        self.assertEqual(resp['task_id'], tid)
+        self.assertEqual(resp['source'], 'llm')
+        self.assertEqual(resp['answer'], '因为训练期评分不足')
+        _, dlg = self.get_json('/api/tasks/%s/dialog' % tid)
+        self.assertEqual(len(dlg['dialog']), 2)
 
     def test_ask_requires_question(self):
         created = self._create()

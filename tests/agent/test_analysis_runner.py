@@ -68,6 +68,15 @@ a = p.parse_args()
 bad = json.loads(%r); bad.pop('metrics')
 json.dump(bad, open(a.output, 'w'))
 """,
+    'failed_envelope': """
+import argparse, json
+p = argparse.ArgumentParser(); p.add_argument('--request'); p.add_argument('--output')
+a = p.parse_args()
+env = json.loads(%r)
+env['status'] = 'FAILED'
+env['error'] = {'code': 'ALGORITHM_ERROR', 'message': '工具返回失败信封'}
+json.dump(env, open(a.output, 'w'))
+""",
     'large_output': """
 import argparse, json, sys
 p = argparse.ArgumentParser(); p.add_argument('--request'); p.add_argument('--output')
@@ -193,6 +202,13 @@ class TestSubprocessProtocol(unittest.TestCase):
             self._run('broken_env')
         self.assertEqual(cm.exception.code, 'ALGORITHM_ERROR')
         self.assertIn('工具违约', cm.exception.message)
+
+    def test_failed_envelope_status_is_rejected(self):
+        self._script('failed_envelope')
+        with self.assertRaises(AnalysisError) as cm:
+            self._run('failed_envelope')
+        self.assertEqual(cm.exception.code, 'ALGORITHM_ERROR')
+        self.assertIn('工具返回失败信封', cm.exception.message)
 
 
 
@@ -478,6 +494,35 @@ class TestRunTask(unittest.TestCase):
         self.assertEqual(partial['results'][0]['algorithm_tool'],
                          'clustering_kmeans')
         self.assertIn('部分结果', partial['_note'])
+
+    def test_failure_at_first_algorithm_stops_subsequent(self):
+        orig_mf, orig_req = registry.module_file, registry.require
+        wd = tempfile.TemporaryDirectory()
+        self.addCleanup(wd.cleanup)
+        script = os.path.join(wd.name, 'fail_first.py')
+        with open(script, 'w', encoding='utf-8') as f:
+            f.write(_SCRIPTS['semantic_fail'])
+        fake_entry = {'module': 'clustering.fail_first', 'timeout_s': 60}
+
+        def mf(entry):
+            return script if entry is fake_entry else orig_mf(entry)
+
+        def req(cat, algo, acfg=None):
+            return fake_entry if algo == 'alwaysfail' else orig_req(cat, algo,
+                                                                    acfg)
+        registry.module_file, registry.require = mf, req
+        try:
+            plan = self._plan(['alwaysfail', 'kmeans'])
+            plan['parameters_by_algorithm']['alwaysfail'] = {}
+            store, tid, results_dir = self._store(plan)
+            analysis_runner.run_task(store, tid, results_dir)
+        finally:
+            registry.module_file, registry.require = orig_mf, orig_req
+        rec = store.get(tid)
+        self.assertEqual(rec['status'], models.FAILED)
+        self.assertEqual(rec['error']['code'], 'UNKNOWN_USER')
+        # 第一个算法失败后自动终止，后续 kmeans 不应执行，也没有部分结果
+        self.assertIsNone(rec.get('result'))
 
 
 if __name__ == '__main__':

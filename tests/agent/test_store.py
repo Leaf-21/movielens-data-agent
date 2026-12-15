@@ -85,6 +85,29 @@ class TestTaskStore(unittest.TestCase):
         with open(p, encoding='utf-8') as f:
             self.assertEqual(json.load(f)['status'], SUCCESS)
 
+    def test_dialog_persisted_across_reload(self):
+        tid = self._create()
+        dialog = self.store.append_dialog(tid, '为什么失败？', '样本不足',
+                                          source='llm')
+        self.assertEqual(len(dialog), 2)
+        self.assertEqual(dialog[0]['role'], 'user')
+        self.assertEqual(dialog[1]['source'], 'llm')
+        # 模拟刷新/重启：新实例从磁盘加载后对话仍在
+        store2 = TaskStore(self.dir.name)
+        store2.load()
+        loaded = store2.get_dialog(tid)
+        self.assertEqual(len(loaded), 2)
+        self.assertEqual(loaded[0]['text'], '为什么失败？')
+        self.assertEqual(loaded[1]['text'], '样本不足')
+
+    def test_append_dialog_works_for_terminal_task(self):
+        tid = self._create()
+        self.store.update(tid, status=RUNNING)
+        self.store.update(tid, status=FAILED, set_error=True,
+                          error={'code': 'ALGORITHM_ERROR', 'message': 'x'})
+        self.store.append_dialog(tid, 'q', 'a', source='llm')
+        self.assertEqual(len(self.store.get_dialog(tid)), 2)
+
 
 if __name__ == '__main__':
     unittest.main()
