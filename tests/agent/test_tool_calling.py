@@ -378,5 +378,68 @@ class TestAgentPlanner(unittest.TestCase):
                              'clustering_kmeans')
 
 
+class TestUnifiedPlanner(unittest.TestCase):
+    """统一自然语言入口：模型识别任务类别并跨类别选择工具。"""
+
+    def _run(self, req):
+        with fx.install():
+            with mock.patch.object(llm, 'enabled', return_value=True), \
+                    mock.patch.object(
+                        llm, 'chat_with_tools',
+                        side_effect=lambda messages, tools=None, max_tokens=2048:
+                            tool_planner_fixture.tool_planner_response(
+                                messages, tools)):
+                return agent_planner.plan_unified(req)
+
+    def test_natural_language_routes_to_cleaning(self):
+        plan = self._run({'query': '请评估数据质量，不清洗，重点看完整性和重复问题'})
+        self.assertEqual(plan['task_type'], 'cleaning')
+        self.assertFalse(plan['do_clean'])
+        self.assertEqual(plan['focus_dimensions'], ['complete', 'unique'])
+        self.assertEqual(plan['routing_source'], 'llm_tool_calls')
+        self.assertEqual(
+            plan['agent_trace']['tool_calls'][0]['name'], 'cleaning_pipeline')
+        self.assertIsInstance(plan['notes'], list)
+
+    def test_natural_language_routes_to_clustering(self):
+        plan = self._run({'query': '请对用户 1 和用户 4 做聚类分析'})
+        self.assertEqual(plan['task_type'], 'clustering')
+        self.assertEqual(plan['algorithms'], ['dbscan', 'kmeans'])
+        self.assertEqual(plan['user_ids'], [1, 4])
+        self.assertEqual(
+            [tc['name'] for tc in plan['agent_trace']['tool_calls']],
+            ['clustering_dbscan', 'clustering_kmeans'])
+
+    def test_mixed_categories_rejected(self):
+        resp = _fake_response([
+            _tc('c1', 'clustering_kmeans', {'user_ids': [1]}),
+            _tc('c2', 'classification_gnb',
+                {'user_id': 1, 'movie_id': 1}),
+        ])
+        with mock.patch.object(llm, 'enabled', return_value=True), \
+                mock.patch.object(llm, 'chat_with_tools', return_value=resp):
+            with self.assertRaises(AnalysisError) as cm:
+                agent_planner.plan_unified(
+                    {'query': '聚类并预测分类', 'user_ids': [1],
+                     'user_id': 1, 'movie_id': 1})
+        self.assertEqual(cm.exception.code, 'INVALID_TOOL_CALL')
+        self.assertIn('多个任务类别', cm.exception.message)
+
+    def test_missing_query_invalid(self):
+        with fx.install():
+            with self.assertRaises(AnalysisError) as cm:
+                agent_planner.plan_unified({})
+        self.assertEqual(cm.exception.code, 'INVALID_REQUEST')
+
+    def test_unified_llm_unavailable(self):
+        with fx.install():
+            with mock.patch.object(llm, 'enabled', return_value=False), \
+                    mock.patch.object(llm, 'diagnose',
+                                      return_value={'reason': '未配置任何凭据'}):
+                with self.assertRaises(AnalysisError) as cm:
+                    agent_planner.plan_unified({'query': '聚类用户 1'})
+        self.assertEqual(cm.exception.code, 'LLM_UNAVAILABLE')
+
+
 if __name__ == '__main__':
     unittest.main()

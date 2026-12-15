@@ -71,6 +71,11 @@ const AgentApi = (function () {
       return request('POST', '/api/tasks', payload);
     },
 
+    // 统一自然语言入口：Agent 自动识别任务类别并调用工具
+    createAgentTask(payload) {
+      return request('POST', '/api/agent/tasks', payload);
+    },
+
     createAnalysisTask(category, payload) {
       return request('POST', '/api/analysis/' + encodeURIComponent(category) + '/tasks',
                      payload);
