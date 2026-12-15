@@ -337,6 +337,33 @@ class TestAgentApi(unittest.TestCase):
         self.assertEqual(ev['stage'], 'CLUSTER_FIT')
         self.assertEqual(ev['error']['code'], 'ALGORITHM_ERROR')
 
+    def test_unified_agent_unrelated_input_creates_chat_task(self):
+        fake_resp = {
+            'content': '你好！我可以帮你做 MovieLens 数据分析。',
+            'tool_calls': [],
+            'finish_reason': 'stop',
+            'usage': {'prompt_tokens': 1, 'completion_tokens': 1,
+                      'total_tokens': 2},
+            'model': 'fake', 'provider': 'fake',
+        }
+        with mock.patch.object(llm, 'enabled', return_value=True), \
+                mock.patch.object(llm, 'chat_with_tools', return_value=fake_resp):
+            status, resp = self.post_json('/api/agent/tasks', {'query': '你好'})
+        self.assertEqual(status, 200)
+        self.assertEqual(resp['task_type'], 'chat')
+        self.assertEqual(resp['status'], 'SUCCESS')
+        self.assertEqual(resp['answer'], '你好！我可以帮你做 MovieLens 数据分析。')
+        rec = self._wait_terminal(resp['task_id'])
+        self.assertEqual(rec['status'], 'SUCCESS')
+        _, result = self.get_json('/api/tasks/%s/result' % resp['task_id'])
+        self.assertEqual(result['task_type'], 'chat')
+        self.assertEqual(result['answer'], '你好！我可以帮你做 MovieLens 数据分析。')
+        _, dlg = self.get_json('/api/tasks/%s/dialog' % resp['task_id'])
+        self.assertEqual([m['role'] for m in dlg['dialog']],
+                         ['user', 'assistant'])
+        self.assertEqual(dlg['dialog'][1]['text'],
+                         '你好！我可以帮你做 MovieLens 数据分析。')
+
     def test_agent_chat_new_task_from_new_request(self):
         # 当前选中一个旧的失败任务；输入新的完整需求应识别为新任务
         old_tid = self.store.new_task_id()

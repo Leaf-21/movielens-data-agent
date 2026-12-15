@@ -68,6 +68,7 @@ test('对话输入通过统一 chat 接口区分新任务与追问', () => {
   assert(app.includes("resp.action === 'new_task'"), '未处理对话中识别为新任务');
   assert(app.includes('function activateCreatedTask'), '缺少新任务激活逻辑');
   assert(app.includes('function loadDialog'), '缺少对话历史恢复逻辑');
+  assert(app.includes("result.task_type === 'chat'"), '缺少普通对话任务结果渲染');
 });
 
 console.log('');

@@ -1080,6 +1080,34 @@
   }
 
   function renderFull(result) {
+    if (result.task_type === 'chat') {
+      const tid = result.task_id || currentTaskId;
+      const answer = result.answer || '';
+      const prompt = result.prompt || '';
+      if (tid) {
+        if (!dialogs.has(tid)) dialogs.set(tid, []);
+        dialogLoaded.add(tid);
+        const rows = dialogs.get(tid);
+        if (!rows.length && prompt) pushDialog(tid, 'user', prompt, null);
+        if (answer && !rows.some(m => m.who === 'agent' && m.text === answer)) {
+          pushDialog(tid, 'agent', answer, 'llm');
+        }
+        renderDialog(tid);
+      }
+      hide($('#resultPanel'));
+      hide($('#analysisResultPanel'));
+      hide($('#errorBox'));
+      show($('#statusPanel'));
+      show($('#chatPanel'));
+      if (tid) {
+        Render.status({
+          task_id: tid, task_type: 'chat',
+          status: result.status || 'SUCCESS',
+          stage: 'COMPLETED', message: '对话回复已生成'
+        }, taskStartedAt.get(tid));
+      }
+      return;
+    }
     if (result.task_type && result.task_type !== 'cleaning') {
       Render.analysis(result);
       hide($('#resultPanel'));

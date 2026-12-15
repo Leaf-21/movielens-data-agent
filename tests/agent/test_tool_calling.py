@@ -453,6 +453,16 @@ class TestUnifiedPlanner(unittest.TestCase):
                 agent_planner.plan_unified({})
         self.assertEqual(cm.exception.code, 'INVALID_REQUEST')
 
+    def test_unified_unrelated_input_becomes_chat_plan(self):
+        resp = _fake_response(content='你好！我可以帮你做数据分析。')
+        with fx.install():
+            with mock.patch.object(llm, 'enabled', return_value=True), \
+                    mock.patch.object(llm, 'chat_with_tools', return_value=resp):
+                plan = agent_planner.plan_unified({'query': '你好'})
+        self.assertEqual(plan['task_type'], 'chat')
+        self.assertIn('你好', plan['reply'])
+        self.assertEqual(plan['agent_trace']['tool_calls'], [])
+
     def test_unified_llm_unavailable(self):
         with fx.install():
             with mock.patch.object(llm, 'enabled', return_value=False), \
