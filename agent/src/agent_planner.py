@@ -461,11 +461,25 @@ def plan_unified(req):
     tool_calls = response.get('tool_calls') or []
     if not tool_calls:
         content = (response.get('content') or '').strip()
-        _planner_error(
-            INVALID_REQUEST,
-            '大模型未选择任何可执行任务工具'
-            + (('：' + content[:500]) if content else ''),
-            {'model_content': content or None})
+        reply = content or (
+            '我可以帮你完成 MovieLens 数据清洗与质量评估、聚类、分类、降维、'
+            '图挖掘、链接分析和推荐等任务，请描述具体需求。')
+        return {
+            'task_type': 'chat',
+            'reply': reply,
+            'notes': ['当前输入未触发可执行的分析/清洗工具，已作为普通对话回复。'],
+            'routing_source': 'llm_tool_calls',
+            'algorithms': [],
+            'agent_trace': {
+                'source': 'llm_tool_calls',
+                'provider': response.get('provider'),
+                'model': response.get('model'),
+                'finish_reason': response.get('finish_reason'),
+                'usage': response.get('usage'),
+                'model_content': content or reply,
+                'tool_calls': [],
+            },
+        }
 
     available = [t['function']['name'] for t in tools]
     cleaning_name = tool_catalog.CLEANING_TOOL_NAME

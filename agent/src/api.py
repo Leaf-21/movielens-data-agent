@@ -150,6 +150,47 @@ class Handler(BaseHTTPRequestHandler):
         """校验、规划并创建统一自然语言任务，返回创建响应 dict。"""
         plan = agent_planner.plan_unified(req)
         category = plan['task_type']
+        if category == 'chat':
+            # 无关信息/问候：也建立普通对话任务并直接完成，保留消息与回复
+            store = G['store']
+            task_id = store.new_task_id()
+            prompt = req.get('query') or req.get('prompt') or ''
+            reply = plan.get('reply') or ''
+            trace = plan.get('agent_trace') or {}
+            store.create(task_id, prompt, plan, task_type='chat',
+                         message='正在生成对话回复')
+            store.update(task_id, status=models.RUNNING,
+                         stage=models.PARSE_REQUEST,
+                         message='正在生成对话回复')
+            result = {
+                'task_id': task_id,
+                'task_type': 'chat',
+                'status': models.SUCCESS,
+                'prompt': prompt,
+                'answer': reply,
+                'understanding': plan.get('notes') or [],
+                'agent_trace': trace,
+                'created_at': store.get(task_id)['created_at'],
+            }
+            store.update(task_id, status=models.SUCCESS, stage=models.COMPLETED,
+                         message='对话回复已生成', set_result=True, result=result,
+                         set_error=True, error=None)
+            store.append_dialog(task_id, prompt, reply, source='llm')
+            return {
+                'task_id': task_id,
+                'task_type': 'chat',
+                'status': models.SUCCESS,
+                'message': '对话回复已生成',
+                'understanding': plan.get('notes') or [],
+                'algorithms': [],
+                'requested_user_ids': [],
+                'tool_calls': [],
+                'llm': {'provider': trace.get('provider'),
+                        'model': trace.get('model')},
+                'answer': reply,
+                'graph_version': None,
+                'graph_status': None,
+            }
         if category in nl_router_v3.ANALYSIS_CATEGORIES_V3:
             gst = graph_state.check(requested_version=plan.get('graph_version'))
             plan['graph_status'] = {
