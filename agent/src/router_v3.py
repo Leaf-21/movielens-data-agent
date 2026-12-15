@@ -1,20 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-迭代三意图路由与计划构建（成员B，任务书 §3.2 / 接口规范 §5§6）
+迭代三分析计划构建（成员B，任务书 §3.2 / 接口规范 §5§6）
 
-与迭代二 router.py 的关系：
-  · **不改动** router.py（迭代二三类任务的路由保持原样）；
-  · 本模块只处理迭代三的四个类别：graph_build / recommendation /
-    graph_mining / link_analysis。
+自然语言理解统一由大模型工具调用规划器（agent_planner.py）完成；
+本模块只根据**结构化请求字段**做确定性校验与计划构建：
+  · 版本 / 图谱版本 / 参数白名单 / 目标字段；
+  · 不做关键词规则解析，也不调用大模型做类别校验。
 
-意图识别策略（团队已决定：语言理解交大模型）：
-  1. 有 LLM -> 调 llm.classify_v3_category()，由模型判定类别；
-  2. 无 LLM 或模型判定失败 -> 按 URL 权威类别继续，**不做关键词猜测**
-     （避免"看起来在工作"的假路由），notes 如实说明未做意图校验；
-  3. URL 与模型判定冲突 -> 返回引导，让调用方改用正确路径。
-
-四类意图的关键区分（供 Prompt 与文档共同使用）：
+四类类别（URL 路径权威）：
   · graph_build   构建知识图谱 / 查图谱状态（User-Movie-Genre 三元组）
   · recommendation 给某个用户推荐电影（输出排序 + 证据路径）
   · graph_mining   发现电影社区 / 群体结构（输出社区归属与摘要）
@@ -31,7 +25,6 @@ for _p in (_HERE, _TOOLS_DIR, os.path.join(_TOOLS_DIR, 'graph_mining')):
         sys.path.insert(0, _p)
 
 import config                                               # noqa: E402
-import llm                                                  # noqa: E402
 import registry                                             # noqa: E402
 from errors import (GRAPH_NOT_READY, INVALID_REQUEST,       # noqa: E402
                     VERSION_MISMATCH, INVALID_PARAMETER,
@@ -422,12 +415,12 @@ def plan_not_implemented(category, acfg, notes):
 
 
 def route(url_category, payload):
-    """
-    迭代三路由入口。返回 plan dict；协议级问题抛 AnalysisError。
+    """兼容旧调用入口：等价于确定性 build_plan（不再做 LLM 类别校验）。"""
+    return build_plan(url_category, payload)
 
-    plan 通用字段：task_type / algorithms / parameters_by_algorithm /
-                   graph_version / data_version / notes
-    """
+
+def build_plan(url_category, payload, notes=None):
+    """确定性计划构建（只接受结构化字段，不解析自然语言关键词）。"""
     if url_category not in URL_CATEGORY_V3:
         raise AnalysisError(INVALID_REQUEST,
                             '未知迭代三类别: %s（可选: %s）'
@@ -435,41 +428,14 @@ def route(url_category, payload):
     category = URL_CATEGORY_V3[url_category]
     if not isinstance(payload, dict):
         raise AnalysisError(INVALID_REQUEST, '请求体必须是 JSON 对象')
-
-    # 前端表单把"未填写"提交成空字符串（graph_version=''、topic=''、
-    # target_movie_id=''）：统一收敛为 None，避免空串被当成有效值。
     payload = {k: (None if isinstance(v, str) and not v.strip() else v)
                for k, v in payload.items()}
-
-    acfg = config.load_analysis()
-    rcfg = config.load_rules()
-    notes = []
-
     text = payload.get('query') or payload.get('prompt') or ''
     if not isinstance(text, str) or len(text) > 2000:
         raise AnalysisError(INVALID_REQUEST,
                             'query 必须是不超过 2000 字符的字符串')
-
-    # ---- 0) 意图一致性（大模型判定；不可用则按 URL 继续，不猜）----
-    verdict = llm.classify_v3_category(text) if text.strip() else None
-    if verdict is None:
-        if text.strip() and llm.enabled():
-            _note(notes, '大模型未能判定 query 归属的迭代三类别，'
-                         '已按 URL 指定的 %s 执行，未做意图一致性校验。' % category)
-    else:
-        det = verdict.get('categories') or []
-        if det and category not in det:
-            target = det[0]
-            slug = {v: k for k, v in URL_CATEGORY_V3.items()}[target]
-            raise AnalysisError(
-                INVALID_REQUEST,
-                '查询内容属于 %s 类别，请在 /api/analysis/%s/tasks 提交'
-                % (target, slug))
-        if len(det) > 1:
-            raise AnalysisError(
-                INVALID_REQUEST,
-                '查询同时涉及多个迭代三类别（%s），一次任务只做一个类别，'
-                '请拆分提交' % '、'.join(det))
+    acfg = config.load_analysis()
+    notes = list(notes or [])
 
     # ---- 1) 数据版本校验（沿用迭代二口径）----
     dv = payload.get('data_version')

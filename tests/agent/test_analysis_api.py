@@ -12,11 +12,14 @@ import threading
 import time
 import unittest
 import urllib.request
+from unittest import mock
 
 import _paths  # noqa: F401
 import analysis_fixture as fx
+import tool_planner_fixture
 
 import api  # noqa: E402
+import llm  # noqa: E402
 from fake_hadoop import FakeHadoopServer  # noqa: E402
 from hadoop_tool import HadoopTool       # noqa: E402
 from scheduler import PipelineScheduler  # noqa: E402
@@ -43,6 +46,15 @@ class TestAnalysisApi(unittest.TestCase):
     def setUpClass(cls):
         cls.ctx = fx.install()
         cls.f = cls.ctx.__enter__()
+        # 分析接口现在由大模型 tool_calls 驱动：用确定性 fake 模拟模型响应
+        cls._llm_enabled_patch = mock.patch.object(
+            llm, 'enabled', return_value=True)
+        cls._llm_chat_patch = mock.patch.object(
+            llm, 'chat_with_tools',
+            side_effect=lambda messages, tools=None, max_tokens=2048:
+                tool_planner_fixture.tool_planner_response(messages, tools))
+        cls._llm_enabled_patch.start()
+        cls._llm_chat_patch.start()
         cls.dirs = [tempfile.TemporaryDirectory() for _ in range(3)]
         state_dir, tasks_dir, results_dir = (d.name for d in cls.dirs)
         cls.srv = FakeHadoopServer(state_dir)
@@ -67,6 +79,8 @@ class TestAnalysisApi(unittest.TestCase):
         cls.srv.stop()
         for d in cls.dirs:
             d.cleanup()
+        cls._llm_chat_patch.stop()
+        cls._llm_enabled_patch.stop()
         cls.ctx.__exit__(None, None, None)
 
     # ---- helpers ----
@@ -90,6 +104,8 @@ class TestAnalysisApi(unittest.TestCase):
         self.assertEqual(resp['task_type'], 'clustering')
         self.assertEqual(resp['algorithms'], ['dbscan', 'kmeans'])
         self.assertIn('对照', resp['understanding'])
+        self.assertEqual([tc['name'] for tc in resp.get('tool_calls') or []],
+                         ['clustering_dbscan', 'clustering_kmeans'])
         rec = self._wait_terminal(resp['task_id'])
         self.assertEqual(rec['status'], 'SUCCESS', rec.get('message'))
         result = _get(self.base + '/api/tasks/%s/result' % resp['task_id'])
@@ -116,14 +132,16 @@ class TestAnalysisApi(unittest.TestCase):
         self.assertEqual(resp['algorithms'], ['kmeans'])
         rec = self._wait_terminal(resp['task_id'])
         self.assertEqual(rec['status'], 'SUCCESS', rec.get('message'))
-        ask = _post(self.base + '/api/tasks/%s/ask' % resp['task_id'],
-                    {'question': '用户 1 属于哪个群体？'})
         # 追问已改为大模型主路径（模板已移除）。单元测试环境禁用真实模型，
         # 因此应如实返回「不可用」，而不是拿模板凑一段看似完整的答案。
+        with mock.patch.object(llm, 'enabled', return_value=False):
+            ask = _post(self.base + '/api/tasks/%s/ask' % resp['task_id'],
+                        {'question': '用户 1 属于哪个群体？'})
         self.assertEqual(ask['source'], 'unavailable')
         self.assertIn('未配置可用的语言模型', ask['answer'])
-        ask2 = _post(self.base + '/api/tasks/%s/ask' % resp['task_id'],
-                     {'question': '这些结果有什么局限？'})
+        with mock.patch.object(llm, 'enabled', return_value=False):
+            ask2 = _post(self.base + '/api/tasks/%s/ask' % resp['task_id'],
+                         {'question': '这些结果有什么局限？'})
         self.assertEqual(ask2['source'], 'unavailable')
 
     def test_task_list_exposes_task_type(self):
@@ -165,6 +183,20 @@ class TestAnalysisApi(unittest.TestCase):
                    {'user_ids': [999999]})
         self.assertEqual(r4['error']['code'], 'UNKNOWN_USER')
         # 全部同步拒绝，不产生任何新任务（无僵尸任务）
+        n1 = len(_get(self.base + '/api/tasks')['tasks'])
+        self.assertEqual(n1, n0)
+
+    def test_llm_unavailable_returns_error_without_task(self):
+        n0 = len(_get(self.base + '/api/tasks')['tasks'])
+        with mock.patch.object(llm, 'enabled', return_value=False), \
+                mock.patch.object(llm, 'diagnose',
+                                  return_value={'reason': '未配置任何凭据'}):
+            resp = _post(self.base + '/api/analysis/clustering/tasks',
+                         {'query': '聚类用户 1', 'user_ids': [1]})
+        self.assertEqual(resp['status'], 'FAILED')
+        self.assertIsNone(resp['task_id'])
+        self.assertEqual(resp['error']['code'], 'LLM_UNAVAILABLE')
+        self.assertIn('未配置任何凭据', resp['error']['message'])
         n1 = len(_get(self.base + '/api/tasks')['tasks'])
         self.assertEqual(n1, n0)
 

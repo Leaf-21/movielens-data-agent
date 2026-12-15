@@ -735,13 +735,13 @@
       // 标签本身可能已带括号（如 "Ollama（本地）"），这里用破折号避免嵌套
       el.title = `当前接入的大模型：${name}`
         + (label ? ` — 服务商 ${label}` : '')
-        + '\n用于理解请求、路由任务类别与解释分析结果。';
+        + '\n用于识别请求、调用分析工具与解释分析结果。';
     } else {
       el.textContent = '大模型 未接入';
       if (dot) dot.className = 'dot dot-llm';
       el.title = (h && h.llm && h.llm.reason)
-        ? `未接入大模型：${h.llm.reason}\n系统按确定性模板路径运行，功能不受影响。`
-        : '未配置大模型，系统按确定性模板路径运行，功能不受影响。';
+        ? `未接入大模型：${h.llm.reason}\n分析与清洗任务需要大模型识别自然语言并调用工具，未接入时会返回 LLM_UNAVAILABLE。`
+        : '未配置大模型，分析与清洗任务会返回 LLM_UNAVAILABLE（不自动回退关键词规则）。';
     }
   }
 
@@ -893,9 +893,31 @@
       } else if (typeof u === 'string' && u.trim()) {
         uItems = [u.trim()];
       }
+      const toolCalls = Array.isArray(created.tool_calls) ? created.tool_calls : [];
+      let uHtml = '';
       if (uItems && uItems.length) {
-        uBox.innerHTML = '<b>Agent 需求解析：</b><ul style="margin:6px 0 0;padding-left:20px">' +
+        uHtml += '<b>Agent 需求解析：</b><ul style="margin:6px 0 0;padding-left:20px">' +
           uItems.map(t => `<li>${escapeHtml(t)}</li>`).join('') + '</ul>';
+      }
+      if (toolCalls.length) {
+        const items = toolCalls.map(tc => {
+          let argsText = '';
+          try {
+            argsText = JSON.stringify(tc.arguments || {});
+          } catch (_) {
+            argsText = String(tc.arguments || '');
+          }
+          if (argsText.length > 240) argsText = argsText.slice(0, 240) + '…';
+          return `<code>${escapeHtml(tc.name || 'tool')}</code>` +
+            (argsText && argsText !== '{}'
+              ? `<span style="opacity:.75"> ${escapeHtml(argsText)}</span>` : '');
+        });
+        uHtml += '<b style="display:block;margin-top:8px">Agent 调用工具：</b>' +
+          '<ul style="margin:6px 0 0;padding-left:20px">' +
+          items.map(t => `<li>${t}</li>`).join('') + '</ul>';
+      }
+      if (uHtml) {
+        uBox.innerHTML = uHtml;
         show(uBox);
       } else {
         hide(uBox);

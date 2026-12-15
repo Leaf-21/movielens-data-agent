@@ -47,6 +47,7 @@ import os as _os
 _os.environ['ML_LLM_DISABLE'] = '1'
 
 import api                      # noqa: E402  agent/src
+import llm                      # noqa: E402
 import serve as frontend_serve  # noqa: E402  frontend/src
 import hadoop_tool              # noqa: E402
 from fake_hadoop import (FakeHadoop, FakeHadoopServer, BEFORE_SCORES,  # noqa: E402
@@ -76,6 +77,22 @@ class TestE2EConsistency(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        from unittest import mock
+
+        def fake_intent(prompt):
+            text = prompt or ''
+            return {
+                'do_clean': not ('只评估' in text or '不清洗' in text),
+                'focus_dimensions': [],
+                'data_version': None,
+                'rule_version': None,
+                'confidence': 'high',
+            }
+
+        # 自然语言解析已改为大模型主路径；单测用 fake 隔离真实网络。
+        cls._intent_patch = mock.patch.object(
+            llm, 'classify_intent', side_effect=fake_intent)
+        cls._intent_patch.start()
         cls.dirs = [tempfile.TemporaryDirectory() for _ in range(3)]
         state_dir, tasks_dir, results_dir = (d.name for d in cls.dirs)
 
@@ -113,6 +130,7 @@ class TestE2EConsistency(unittest.TestCase):
         cls.scheduler.stop()
         hadoop_tool.STATE_DIR = cls._orig_state_dir
         cls.hadoop.stop()
+        cls._intent_patch.stop()
         for d in cls.dirs:
             d.cleanup()
 

@@ -32,6 +32,12 @@ DEV_CONFIG = os.path.join(FIXTURES, 'analysis-dev.json')
 sys.path.insert(0, os.path.join(REPO_ROOT, 'agent', 'src'))
 
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+from fake_llm_server import FakeLLMServer  # noqa: E402
+
+
 def _free_port():
     s = socket.socket()
     s.bind(('127.0.0.1', 0))
@@ -44,10 +50,15 @@ class _Server(object):
     """起一个真实的 api.py 子进程（与生产启动方式一致）。"""
 
     def __init__(self, config_path):
+        self.llm = FakeLLMServer().start()
         self.port = _free_port()
         env = dict(os.environ)
         env['ML_ANALYSIS_CONFIG'] = config_path
-        env['ML_LLM_DISABLE'] = '1'
+        env.pop('ML_LLM_DISABLE', None)
+        env['ML_LLM_PROVIDER'] = 'openai'
+        env['ML_LLM_API_KEY'] = 'test-key'
+        env['ML_LLM_BASE_URL'] = self.llm.base_url
+        env['ML_LLM_MODEL'] = 'fake-planner'
         env['PYTHONIOENCODING'] = 'utf-8'
         self.proc = subprocess.Popen(
             [sys.executable, API, '--port', str(self.port)],
@@ -94,6 +105,7 @@ class _Server(object):
             self.proc.stdout.close()
         except Exception:
             pass
+        self.llm.stop()
 
 
 def _wait_terminal(server, task_id, timeout=90.0):
