@@ -1,26 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-迭代二自然语言路由（成员B）
+迭代二分析计划构建（成员B）
 
-职责：把 POST /api/analysis/{类别}/tasks 的请求体路由成结构化的分析计划。
-与迭代一 parser.py 同构的两级思路：
-  1) 关键词规则优先（本机 LLM 默认关闭，规则必须全路径可用）；
-  2) 规则未命中且 LLM 可用时可选兜底（沿用 llm_used 语义）；
-  3) 信息不足时如实返回 INVALID_REQUEST 提示，绝不猜一个算法/用户来"制造结果"
-     （接口扩展规范 §七 三规则）。
-
-约定：
-  · URL 类别是权威（规范 §2.2），query 明显描述别的类别 -> 报错引导换路径；
-  · query 与 body 字段冲突时 body 优先，notes 说明（同 parser.py 的模式）；
-  · 未指定算法 -> 聚类类别内默认跑登记的两个算法做对照（K-Means 主视角 +
-    DBSCAN 密度/噪声视角），不是"猜"，是配置驱动的完整对照，结果分列；
-  · 参数只接受 analysis.json allowed_parameters 白名单，且按算法裁剪：
-    对某算法非法但对他法合法 -> 只传给合法方并在 notes 登记。
+自然语言理解统一由大模型工具调用规划器（agent_planner.py）完成；
+本模块只负责把**已经结构化的分析请求**（algorithm / user_ids /
+parameters / 版本字段）校验并组装成执行计划：
+  · 信息不足时如实返回 INVALID_REQUEST，绝不猜一个算法/用户；
+  · 参数只接受 analysis.json allowed_parameters 白名单，按算法裁剪；
+  · 不做关键词规则解析，也不调用大模型做类别校验。
 """
 
 import os
-import re
 import sys
 
 _SRC_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -40,39 +31,19 @@ from clustering.schemas import (validate_parameters, normalize_targets)  # noqa:
 from dr_common import validate_dr_params  # noqa: E402
 from common import (AnalysisError, INVALID_REQUEST,      # noqa: E402
                     VERSION_MISMATCH)
-import llm                                             # noqa: E402
 
 URL_CATEGORY = {'clustering': 'clustering',
                 'classification': 'classification',
                 'dimensionality-reduction': 'dimensionality_reduction'}
 
-ALGO_KEYWORDS = {
-    'clustering': {'kmeans': ['kmeans', 'k-means', 'k 均值', 'k均值'],
-                   'dbscan': ['dbscan', '密度聚类', '密度可达']},
-    'dimensionality_reduction': {'pca': ['pca', '主成分'],
-                                 'tsne': ['t-sne', 'tsne', 't 分布']},
-}
-
-_USER_ID_RES = (re.compile(r'用户\s*(\d+)'),
-                re.compile(r'user[_\s]*(?:id)?\s*[=:：]?\s*(\d+)', re.I))
-
-
-def _extract_user_ids(text):
-    ids = set()
-    for rx in _USER_ID_RES:
-        for m in rx.finditer(text or ''):
-            ids.add(int(m.group(1)))
-    return sorted(ids)
-
 
 def route(url_category, payload):
-    """
-    返回 plan dict：
-      {task_type, algorithms:[...], user_ids:[...], parameters:{...},
-       data_version, profile_version, notes}
-    协议级问题抛 AnalysisError(INVALID_REQUEST/VERSION_MISMATCH/
-    INVALID_PARAMETER/MODEL_NOT_FOUND/UNKNOWN_USER)。
-    """
+    """兼容旧调用入口：等价于确定性 build_plan（不再做关键词或 LLM 类别校验）。"""
+    return build_plan(url_category, payload)
+
+
+def build_plan(url_category, payload, notes=None):
+    """确定性计划构建（不含 query 类别一致性 LLM 校验）。"""
     if url_category not in URL_CATEGORY:
         raise AnalysisError(INVALID_REQUEST, '未知分析类别: %s' % url_category)
     category = URL_CATEGORY[url_category]
@@ -84,35 +55,7 @@ def route(url_category, payload):
     text = payload.get('query') or payload.get('prompt') or ''
     if not isinstance(text, str) or len(text) > 2000:
         raise AnalysisError(INVALID_REQUEST, 'query 必须是不超过 2000 字符的字符串')
-    notes = []
-
-    # ---- 0) 类别一致性：URL 权威，query 描述别处 -> 引导（规范 §2.2/§七）----
-    # 类别识别由**大模型**完成（团队决定：语言理解统一交给模型，不再用关键词规则）。
-    # 模型不可用或判定失败时**跳过该检查**——URL 本身就是权威类别，
-    # 绝不能为了"看起来在工作"而用规则猜一个类别顶替。
-    verdict = llm.classify_category(text) if text.strip() else None
-    if verdict is None:
-        if text.strip() and llm.enabled():
-            notes.append('大模型未能判定 query 涉及的类别，已按 URL 指定的 %s 执行，'
-                         '未做类别一致性校验。' % category)
-    else:
-        det = verdict['categories']
-        if det and category not in det:
-            raise AnalysisError(
-                INVALID_REQUEST,
-                '查询内容属于 %s 类别，请在 /api/analysis/%s/tasks 提交'
-                % ('/'.join(det),
-                   {'clustering': 'clustering',
-                    'classification': 'classification'}.get(
-                       det[0], 'dimensionality-reduction')))
-        if len(det) > 1:
-            raise AnalysisError(
-                INVALID_REQUEST,
-                '查询同时涉及多个分析类别（%s），一次任务只做一个类别，请拆分提交'
-                % '、'.join(det))
-        if not det:
-            notes.append('大模型判断 query 未明确指向某个分析类别，'
-                         '已按 URL 指定的 %s 执行。' % category)
+    notes = list(notes or [])
 
     # ---- 1) 版本校验（配置口径唯一，不匹配即 VERSION_MISMATCH）----
     dv = payload.get('data_version')
@@ -151,25 +94,16 @@ def route(url_category, payload):
                 'MODEL_NOT_FOUND',
                 '算法 %r 在类别 %s 下未登记实现；可用: %s' % (algo_raw, category, impl or '无'))
         algorithms = [algo]
-        if algo not in _query_algos(text, category):
-            notes.append('算法由请求字段指定（query 未提及）')
     else:
-        qalgos = _query_algos(text, category)
-        if len(qalgos) > 1:
-            algorithms = sorted(qalgos)  # 登记顺序执行，保证结果顺序确定
-            notes.append('query 同时提到多种算法，逐一执行并分列结果')
-        elif len(qalgos) == 1:
-            algorithms = qalgos
-        else:
-            if not impl:
-                raise AnalysisError(
-                    'MODEL_NOT_FOUND',
-                    '类别 %s 尚无登记算法。已注册工具: %s'
-                    % (category, registry.implemented_tools(acfg)))
-            algorithms = impl
-            notes.append('未指定算法，按登记顺序执行 %s 做对照' % impl)
+        if not impl:
+            raise AnalysisError(
+                'MODEL_NOT_FOUND',
+                '类别 %s 尚无登记算法。已注册工具: %s'
+                % (category, registry.implemented_tools(acfg)))
+        algorithms = impl
+        notes.append('未指定算法，按登记顺序执行 %s 做对照' % impl)
 
-    # ---- 3) 目标用户 ----
+    # ---- 3) 目标用户（只取结构化字段，不再从 query 关键词解析）----
     body_ids = []
     if payload.get('user_id') is not None:
         body_ids.append(payload['user_id'])
@@ -179,23 +113,14 @@ def route(url_category, payload):
         body_ids += payload['user_ids']
     if body_ids:
         user_ids = normalize_targets({'user_ids': body_ids})
-        qids = _extract_user_ids(text)
-        extra = [x for x in qids if x not in set(user_ids)]
-        if extra:
-            notes.append('query 提到的用户 %s 未在请求字段中，以请求字段为准' % extra)
-        if not qids:
-            notes.append('目标用户来自请求字段（query 未含用户 ID）')
     else:
-        user_ids = _extract_user_ids(text)
-        if not user_ids:
-            if category == 'dimensionality_reduction':
-                user_ids = None
-                notes.append('未指定用户集合，使用已登记的拟合画像用户')
-            else:
-                raise AnalysisError(
-                    INVALID_REQUEST,
-                    '无法确定目标用户：请在 user_id/user_ids 字段给出，或在 query 中写明'
-                    '"用户 1000" 之类的 ID；Agent 不会替你挑选用户')
+        if category == 'dimensionality_reduction':
+            user_ids = None
+            notes.append('未指定用户集合，使用已登记的拟合画像用户')
+        else:
+            raise AnalysisError(
+                INVALID_REQUEST,
+                '无法确定目标用户：请提供 user_id/user_ids 字段；Agent 不会替你挑选用户')
 
     classification_target = None
     if category == 'classification':
@@ -269,23 +194,7 @@ def route(url_category, payload):
         'data_version': dv,
         'profile_version': pv,
         'notes': '；'.join(notes) if notes else
-                 '按 query 与请求字段解析：类别=%s，算法=%s，用户=%d 个'
+                 '按请求字段解析：类别=%s，算法=%s，用户=%d 个'
                  % (category, algorithms, len(user_ids or [])),
     }
     return plan
-
-
-def _query_algos(text, category):
-    low = (text or '').lower()
-    found = []
-    for algo, kws in ALGO_KEYWORDS.get(category, {}).items():
-        if any(k.lower() in low for k in kws):
-            found.append(algo)
-    return [a for a in found if a in _impl_names(category)]
-
-
-def _impl_names(category):
-    try:
-        return registry.algorithm_names(category)
-    except Exception:
-        return []

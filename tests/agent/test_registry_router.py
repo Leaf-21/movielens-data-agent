@@ -1,15 +1,14 @@
 # -*- coding: utf-8 -*-
 """
-统一注册表与自然语言路由单测（真实仓库配置口径；不跑重计算）。
+统一注册表与确定性计划构建单测（真实仓库配置口径；不跑重计算）。
 
-覆盖：MODEL_NOT_FOUND 单一真源语义、类别/算法/用户/参数解析优先级、
-版本不匹配的归一翻译、参数按算法裁剪、body 与 query 冲突记录。
+自然语言理解已交给 agent_planner 的大模型 tool_calls；router/router_v3
+只根据结构化字段做确定性校验。本文件验证不再依赖关键词解析或 LLM 类别校验。
 """
 
 import os
 import sys
 import unittest
-from unittest import mock
 
 import _paths  # noqa: F401
 from _paths import AGENT_TOOLS
@@ -20,7 +19,6 @@ if _C not in sys.path:
 
 import config          # noqa: E402
 import registry        # noqa: E402
-import llm
 import router as nl_router  # noqa: E402
 from common import AnalysisError  # noqa: E402
 
@@ -108,21 +106,16 @@ class TestRouter(unittest.TestCase):
         self.assertEqual(plan['algorithms'], ['pca', 'tsne'])
         self.assertIn('已登记的拟合画像用户', plan['notes'])
 
-    def test_query_algorithm_keywords(self):
-        self.assertEqual(
-            self._route('clustering', {'query': '用k-means给用户 1 分组',
-                                       'user_ids': [1]})['algorithms'],
-            ['kmeans'])
-        self.assertEqual(
-            self._route('clustering', {'query': 'kmeans 和 dbscan 都跑，用户 1',
-                                       'user_ids': [1]})['algorithms'],
-            ['dbscan', 'kmeans'])
+    def test_query_algorithm_keywords_are_ignored(self):
+        """query 中的算法关键词不再驱动算法选择；未传 algorithm 走登记全算法。"""
+        plan = self._route('clustering', {
+            'query': '用k-means给用户 1 分组', 'user_ids': [1]})
+        self.assertEqual(plan['algorithms'], ['dbscan', 'kmeans'])
 
     def test_body_algorithm_field_authoritative(self):
         plan = self._route('clustering', {'user_ids': [1],
                                           'algorithm': 'K-Means'})
         self.assertEqual(plan['algorithms'], ['kmeans'])
-        self.assertIn('请求字段', plan['notes'])
 
     def test_unregistered_algorithm_model_not_found(self):
         with self.assertRaises(AnalysisError) as cm:
@@ -157,13 +150,14 @@ class TestRouter(unittest.TestCase):
             self._route('clustering', {'user_ids': 1})
         self.assertEqual(cm.exception.code, 'INVALID_REQUEST')
 
-    def test_query_user_extraction_and_body_priority(self):
-        plan = self._route('clustering', {'query': '把用户 3 和用户 5 聚类'})
-        self.assertEqual(plan['user_ids'], [3, 5])
-        plan2 = self._route('clustering',
-                            {'query': '把用户 3 聚类', 'user_ids': [5]})
-        self.assertEqual(plan2['user_ids'], [5])
-        self.assertIn('以请求字段为准', plan2['notes'])
+    def test_query_user_ids_not_extracted(self):
+        """目标用户只接受结构化字段；query 中的用户编号不再被正则抽取。"""
+        with self.assertRaises(AnalysisError) as cm:
+            self._route('clustering', {'query': '把用户 3 和用户 5 聚类'})
+        self.assertEqual(cm.exception.code, 'INVALID_REQUEST')
+        plan = self._route('clustering',
+                           {'query': '把用户 3 聚类', 'user_ids': [5]})
+        self.assertEqual(plan['user_ids'], [5])
 
     def test_version_mismatches(self):
         with self.assertRaises(AnalysisError) as cm:
@@ -178,43 +172,6 @@ class TestRouter(unittest.TestCase):
             self._route('clustering', {'user_ids': [1],
                                        'profile_version': 'profile-v9'})
         self.assertEqual(cm3.exception.code, 'VERSION_MISMATCH')
-
-    def test_category_consistency_guidance(self):
-        """类别识别已交给大模型：这里 mock 模型的判定结果，验证引导逻辑本身。"""
-        with mock.patch.object(llm, 'classify_category',
-                               return_value={'categories': ['clustering'],
-                                             'confidence': 'high'}):
-            with self.assertRaises(AnalysisError) as cm:
-                self._route('classification', {'query': '给用户做聚类',
-                                               'user_ids': [1]})
-        self.assertEqual(cm.exception.code, 'INVALID_REQUEST')
-        self.assertIn('/api/analysis/clustering/tasks', cm.exception.message)
-
-        with mock.patch.object(llm, 'classify_category',
-                               return_value={'categories': ['clustering',
-                                                           'dimensionality_reduction'],
-                                             'confidence': 'high'}):
-            with self.assertRaises(AnalysisError) as cm2:
-                self._route('clustering', {'query': '聚类并降维用户 1',
-                                           'user_ids': [1]})
-        self.assertEqual(cm2.exception.code, 'INVALID_REQUEST')
-        self.assertIn('拆分', cm2.exception.message)
-
-    def test_category_check_skipped_when_model_unavailable(self):
-        """模型不可用时不做类别猜测：按 URL 指定的类别继续，不误报引导。"""
-        with mock.patch.object(llm, 'classify_category', return_value=None):
-            plan = self._route('clustering', {'query': '给用户做聚类',
-                                              'user_ids': [1]})
-        self.assertEqual(plan['task_type'], 'clustering')
-
-    def test_unrelated_query_passes_through(self):
-        """模型判定 query 未指向任何类别时不应报错，按 URL 继续。"""
-        with mock.patch.object(llm, 'classify_category',
-                               return_value={'categories': [],
-                                             'confidence': 'low'}):
-            plan = self._route('clustering', {'query': '帮我看看这批人',
-                                              'user_ids': [1]})
-        self.assertEqual(plan['task_type'], 'clustering')
 
     def test_parameters_pruned_per_algorithm(self):
         plan = self._route('clustering', {'user_ids': [1],

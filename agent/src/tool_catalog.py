@@ -1,0 +1,277 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+分析工具目录（供大模型 function calling 使用）
+
+从 agent/config/analysis.json + agent/tools/registry.py 动态生成 OpenAI 风格
+工具 schema，覆盖全部已登记分析算法：
+  clustering / classification / dimensionality_reduction /
+  graph_mining / link_analysis / recommendation
+
+工具名沿用 registry.tool_name(category, algorithm)，如 clustering_kmeans。
+参数范围来自 analysis.json 的 allowed_parameters（含算法条目级白名单），
+不在代码里重复维护第二份参数真源。
+"""
+
+import os
+import sys
+
+_SRC_DIR = os.path.dirname(os.path.abspath(__file__))
+if _SRC_DIR not in sys.path:
+    sys.path.insert(0, _SRC_DIR)
+_TOOLS_DIR = os.path.join(os.path.dirname(_SRC_DIR), 'tools')
+for _p in (_TOOLS_DIR, os.path.join(_TOOLS_DIR, 'clustering')):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+import config  # noqa: E402
+import registry  # noqa: E402
+from common import AnalysisError, INVALID_REQUEST  # noqa: E402
+
+CATEGORY_LABELS = {
+    'clustering': '聚类',
+    'classification': '分类',
+    'dimensionality_reduction': '降维',
+    'graph_mining': '图挖掘',
+    'link_analysis': '链接分析',
+    'recommendation': '推荐',
+}
+
+# 所有分析类别（URL slug -> 内部类别），供 API 与测试核对
+URL_CATEGORY_ALL = {
+    'clustering': 'clustering',
+    'classification': 'classification',
+    'dimensionality-reduction': 'dimensionality_reduction',
+    'graph-mining': 'graph_mining',
+    'link-analysis': 'link_analysis',
+    'recommendation': 'recommendation',
+}
+
+
+def _str(desc):
+    return {'type': 'string', 'description': desc}
+
+
+def _int(desc, minimum=None, maximum=None):
+    out = {'type': 'integer', 'description': desc}
+    if minimum is not None:
+        out['minimum'] = minimum
+    if maximum is not None:
+        out['maximum'] = maximum
+    return out
+
+
+def _int_array(desc):
+    return {'type': 'array', 'items': {'type': 'integer'},
+            'description': desc}
+
+
+def _string_array(desc):
+    return {'type': 'array', 'items': {'type': 'string'},
+            'description': desc}
+
+
+def _category_fields(category, acfg):
+    """该类别的公共输入字段 schema 与 required 列表。"""
+    dv = acfg.get('input', {}).get('data_version')
+    pv = acfg.get('profile_version')
+    gv = (acfg.get('graph') or {}).get('graph_version')
+    version_fields = {
+        'data_version': _str('数据版本；默认 %s，不要编造未登记版本' % dv),
+        'profile_version': _str('画像版本；默认 %s' % pv),
+    }
+    graph_fields = {
+        'graph_version': _str('知识图谱版本；默认 %s，不要编造未登记版本' % gv),
+        'projection_version': _str('图投影版本（可选，通常留空以复用登记口径）'),
+        'projection_parameters': {
+            'type': 'object',
+            'description': '投影参数（可选；通常留空以使用登记默认值）',
+        },
+    }
+    if category == 'clustering':
+        props = {
+            'user_ids': _int_array('要查询/聚类的目标用户 ID 列表（从用户输入中提取，不得编造）'),
+        }
+        props.update(version_fields)
+        return props, ['user_ids']
+    if category == 'classification':
+        props = {
+            'user_id': _int('目标用户 ID（从用户输入中提取，不得编造）', 1),
+            'movie_id': _int('目标电影 ID（从用户输入中提取，不得编造）', 1),
+        }
+        props.update(version_fields)
+        return props, ['user_id', 'movie_id']
+    if category == 'dimensionality_reduction':
+        props = {
+            'user_ids': _int_array('目标用户 ID 列表；不传表示使用全部已登记拟合画像用户'),
+        }
+        props.update(version_fields)
+        return props, []
+    if category == 'graph_mining':
+        props = {
+            'target_movie_id': _int('目标电影 ID（可选）', 1),
+            'target_community_id': _int('目标社区 ID（可选）', 0),
+            'scope': {'type': 'string', 'enum': ['all_movies'],
+                      'description': '分析范围，当前只支持 all_movies'},
+        }
+        props.update(graph_fields)
+        props.update(version_fields)
+        return props, []
+    if category == 'link_analysis':
+        props = {
+            'target_movie_id': _int('种子电影 ID（三选一）', 1),
+            'target_user_id': _int('种子用户 ID（三选一）', 1),
+            'topic': _str('主题类型种子（三选一），例如 Action'),
+            'top_k': _int('返回排名数量（可选）', 1, 100),
+        }
+        props.update(graph_fields)
+        props.update(version_fields)
+        return props, []
+    if category == 'recommendation':
+        props = {
+            'user_id': _int('要获得推荐的用户 ID（从用户输入中提取，不得编造）', 1),
+            'top_k': _int('返回推荐数量，默认 10', 1, 100),
+            'exclude_movie_ids': _int_array('需要排除的电影 ID 列表（可选）'),
+        }
+        props.update(graph_fields)
+        props.update(version_fields)
+        return props, ['user_id']
+    return dict(version_fields), []
+
+
+def effective_allowed_parameters(category, algorithm, acfg=None):
+    """某算法允许模型覆盖的参数范围：顶层 allowed_parameters 优先，
+    其次算法条目自带的 allowed_parameters。"""
+    acfg = acfg or config.load_analysis()
+    top = (acfg.get('allowed_parameters') or {}).get(algorithm)
+    if isinstance(top, dict) and top:
+        return top
+    entry = (((acfg.get('algorithms') or {}).get(category) or {})
+             .get(algorithm) or {})
+    ent = entry.get('allowed_parameters')
+    return ent if isinstance(ent, dict) else {}
+
+
+def _range_schema(lo, hi, default=None):
+    is_int = (isinstance(lo, int) and isinstance(hi, int)
+              and not isinstance(lo, bool) and not isinstance(hi, bool))
+    out = {'type': 'integer' if is_int else 'number',
+           'minimum': lo, 'maximum': hi}
+    desc = '允许范围 [%s, %s]' % (lo, hi)
+    if default is not None:
+        desc += '；默认 %s' % (default,)
+    out['description'] = desc
+    return out
+
+
+def _parameters_property(category, algorithm, acfg, entry):
+    allowed = effective_allowed_parameters(category, algorithm, acfg)
+    defaults = entry.get('parameters') if isinstance(entry.get('parameters'), dict) else {}
+    props = {}
+    for name, bounds in allowed.items():
+        if not isinstance(bounds, (list, tuple)) or len(bounds) != 2:
+            continue
+        props[name] = _range_schema(bounds[0], bounds[1], defaults.get(name))
+    if not props:
+        return None
+    return {
+        'type': 'object',
+        'properties': props,
+        'additionalProperties': False,
+        'description': '算法参数（可选；只允许给定范围，未填使用登记默认值）',
+    }
+
+
+def tool_input_schema(category, algorithm, acfg=None):
+    """返回某分析工具的 JSON Schema（OpenAI function parameters）。"""
+    acfg = acfg or config.load_analysis()
+    entry = registry.require(category, algorithm, acfg)
+    props, required = _category_fields(category, acfg)
+    params_prop = _parameters_property(category, algorithm, acfg, entry)
+    if params_prop is not None:
+        props['parameters'] = params_prop
+    return {
+        'type': 'object',
+        'properties': props,
+        'required': list(required),
+        'additionalProperties': False,
+    }
+
+
+def tool_description(category, algorithm, acfg=None):
+    acfg = acfg or config.load_analysis()
+    entry = registry.require(category, algorithm, acfg)
+    label = CATEGORY_LABELS.get(category, category)
+    parts = ['%s分析工具 %s（类别 %s，算法 %s）'
+             % (label, registry.tool_name(category, algorithm),
+                category, algorithm)]
+    if entry.get('selection_rule'):
+        parts.append('适用规则：%s' % entry['selection_rule'])
+    if entry.get('algorithm_source'):
+        parts.append('依据：%s' % entry['algorithm_source'])
+    defaults = entry.get('parameters')
+    if isinstance(defaults, dict) and defaults:
+        usable = {k: v for k, v in defaults.items() if k != 'timeout_s'}
+        if usable:
+            parts.append('登记默认参数：%s' % ', '.join(
+                '%s=%s' % (k, usable[k]) for k in sorted(usable)))
+    return '。'.join(parts)
+
+
+def openai_tools(category, acfg=None):
+    """生成某类别全部已登记算法的 OpenAI function tool schema 列表。"""
+    acfg = acfg or config.load_analysis()
+    out = []
+    for algo in registry.algorithm_names(category, acfg):
+        name = registry.tool_name(category, algo)
+        out.append({
+            'type': 'function',
+            'function': {
+                'name': name,
+                'description': tool_description(category, algo, acfg),
+                'parameters': tool_input_schema(category, algo, acfg),
+            },
+        })
+    return out
+
+
+def all_openai_tools(acfg=None):
+    """全部已登记分析工具（供检查工具覆盖范围/测试）。"""
+    acfg = acfg or config.load_analysis()
+    out = []
+    for category in URL_CATEGORY_ALL.values():
+        out.extend(openai_tools(category, acfg))
+    return out
+
+
+def resolve_tool(category, tool_name, acfg=None):
+    """工具名 -> 算法名；不属于该类别或未登记返回 None。"""
+    acfg = acfg or config.load_analysis()
+    for algo in registry.algorithm_names(category, acfg):
+        if registry.tool_name(category, algo) == tool_name:
+            return algo
+    return None
+
+
+def validate_tool_arguments(category, algorithm, args, acfg=None):
+    """校验模型给出的 arguments 形状：必须是对象、只含 schema 允许的键、
+    必填字段齐全。语义/范围校验仍交给 router/router_v3 的 build_plan。"""
+    if not isinstance(args, dict):
+        raise AnalysisError('INVALID_TOOL_CALL', '工具参数必须是 JSON 对象')
+    schema = tool_input_schema(category, algorithm, acfg)
+    props = schema['properties']
+    unknown = sorted(set(args) - set(props))
+    if unknown:
+        raise AnalysisError(
+            'INVALID_TOOL_CALL',
+            '工具 %s 收到未定义参数: %s；允许字段: %s'
+            % (registry.tool_name(category, algorithm), unknown, sorted(props)),
+            {'unknown': unknown, 'allowed': sorted(props)})
+    missing = [k for k in schema.get('required', []) if k not in args or args[k] is None]
+    if missing:
+        raise AnalysisError(
+            'INVALID_TOOL_CALL',
+            '工具 %s 缺少必填参数: %s'
+            % (registry.tool_name(category, algorithm), missing),
+            {'missing': missing})
+    return dict(args)

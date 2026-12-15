@@ -540,6 +540,7 @@ def run_task(store, task_id, results_dir):
                                 for r in results},
             'code_version': results[0]['code_version'] if results else None,
             'understanding': plan['notes'],
+            'agent_trace': plan.get('agent_trace'),
             'execution': {'mode': 'subprocess_isolated',
                           'total_wall_ms': int((time.time() - t_start) * 1000),
                           'log': log_lines},

@@ -9,7 +9,7 @@ Agent API 端到端单测。
   · 异步任务：创建即 PENDING，轮询到终态；
   · SUCCESS 结果含第 13 节字段；
   · 失败任务写明环节+原因，且部分结果缺失处是 null；
-  · 追问接口走模板路径（本环境无 LLM）。
+  · 追问接口走大模型主路径（单测环境以 fake 模型响应隔离真实网络）。
 夹具数值为测试数据，不代表真实执行结果。
 """
 
@@ -20,14 +20,25 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+from unittest import mock
 
 import _paths  # noqa: F401
 import api
 import hadoop_tool
+import llm
 from fake_hadoop import FakeHadoop, FakeHadoopServer
 from scheduler import PipelineScheduler
 from store import TaskStore
 from hadoop_tool import HadoopTool
+
+
+def fake_intent(prompt):
+    """测试用确定性模型响应：仅用于隔离真实大模型网络调用。"""
+    text = prompt or ''
+    do_clean = not ('只评估' in text or '不清洗' in text or 'score-only' in text)
+    return {'do_clean': do_clean, 'focus_dimensions': [],
+            'data_version': None, 'rule_version': None,
+            'confidence': 'high'}
 
 
 class TestAgentApi(unittest.TestCase):
@@ -35,6 +46,10 @@ class TestAgentApi(unittest.TestCase):
     fail_at = None  # 子类/用例可覆盖
 
     def setUp(self):
+        self._llm_patch = mock.patch.object(
+            llm, 'classify_intent', side_effect=fake_intent)
+        self._llm_patch.start()
+        self.addCleanup(self._llm_patch.stop)
         self.dirs = [tempfile.TemporaryDirectory() for _ in range(3)]
         state_dir, tasks_dir, results_dir = (d.name for d in self.dirs)
         self.srv = FakeHadoopServer(state_dir, fail_at=self.fail_at)
@@ -266,6 +281,21 @@ class TestAgentApi(unittest.TestCase):
         self.assertEqual(resp['status'], 'PENDING')
         self.assertNotIn('before_score', resp)
         self.assertIn('_note', resp)
+
+    def test_llm_unavailable_returns_error_without_task(self):
+        n0 = len(self.get_json('/api/tasks')[1]['tasks'])
+        with mock.patch.object(llm, 'classify_intent', return_value=None), \
+                mock.patch.object(llm, 'diagnose',
+                                  return_value={'reason': '未配置任何凭据'}):
+            status, resp = self.post_json(
+                '/api/tasks', {'prompt': '清洗一下', 'data_version': 'movielens-1m-v2'})
+        self.assertEqual(status, 200)
+        self.assertEqual(resp['status'], 'FAILED')
+        self.assertIsNone(resp['task_id'])
+        self.assertEqual(resp['error']['code'], 'LLM_UNAVAILABLE')
+        self.assertIn('未配置任何凭据', resp['error']['message'])
+        n1 = len(self.get_json('/api/tasks')[1]['tasks'])
+        self.assertEqual(n1, n0)
 
     def test_unknown_path_404(self):
         st, resp = self.get_json('/api/nonexistent')

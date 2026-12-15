@@ -50,8 +50,8 @@ import config                # noqa: E402
 import files_api             # noqa: E402  文件浏览（只读、白名单）
 import models                # noqa: E402
 import parser as req_parser  # noqa: E402
-import router as nl_router   # noqa: E402
-import router_v3 as nl_router_v3   # noqa: E402  迭代三路由
+import router_v3 as nl_router_v3   # noqa: E402  迭代三计划构建
+import agent_planner         # noqa: E402  大模型工具调用规划器
 import graph_state              # noqa: E402  图谱前置检查
 import registry              # noqa: E402
 import explainer             # noqa: E402
@@ -149,7 +149,7 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(req, dict):
             raise ValueError('请求体必须是 JSON 对象')
         try:
-            plan = nl_router.route(url_category, req)
+            plan = agent_planner.plan_analysis(url_category, req)
         except AnalysisError as e:
             self._fail(None, models.PARSE_REQUEST, e.code, e.message,
                        json.dumps(e.details, ensure_ascii=False)
@@ -162,6 +162,7 @@ class Handler(BaseHTTPRequestHandler):
                                           plan['user_ids'])
         store.create(task_id, prompt, plan, task_type=plan['task_type'])
         G['scheduler'].submit(task_id)
+        trace = plan.get('agent_trace') or {}
         self._send_json({
             'task_id': task_id,
             'task_type': plan['task_type'],
@@ -170,6 +171,9 @@ class Handler(BaseHTTPRequestHandler):
             'understanding': plan['notes'],
             'algorithms': plan['algorithms'],
             'requested_user_ids': plan['user_ids'],
+            'tool_calls': trace.get('tool_calls') or [],
+            'llm': {'provider': trace.get('provider'),
+                    'model': trace.get('model')},
         })
 
     def _create_analysis_task_v3(self, url_category):
@@ -185,9 +189,9 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(req, dict):
             raise ValueError('请求体必须是 JSON 对象')
 
-        # ---- 1) 路由（含版本与参数校验）----
+        # ---- 1) 大模型识别输入并调用工具（失败直接返回不可用，不降级）----
         try:
-            plan = nl_router_v3.route(url_category, req)
+            plan = agent_planner.plan_analysis(url_category, req)
         except AnalysisError as e:
             self._fail(None, models.PARSE_REQUEST, e.code, e.message,
                        json.dumps(e.details, ensure_ascii=False)
@@ -235,6 +239,7 @@ class Handler(BaseHTTPRequestHandler):
             '（结构化请求）%s %s' % (url_category, plan.get('algorithms'))
         store.create(task_id, prompt, plan, task_type=category)
         G['scheduler'].submit(task_id)
+        trace = plan.get('agent_trace') or {}
         self._send_json({
             'task_id': task_id,
             'task_type': category,
@@ -245,6 +250,9 @@ class Handler(BaseHTTPRequestHandler):
             'graph_version': plan.get('graph_version') or
                              (plan.get('graph_status') or {}).get('graph_version'),
             'graph_status': plan.get('graph_status'),
+            'tool_calls': trace.get('tool_calls') or [],
+            'llm': {'provider': trace.get('provider'),
+                    'model': trace.get('model')},
         })
 
     def _create_task(self):
@@ -294,8 +302,14 @@ class Handler(BaseHTTPRequestHandler):
                            '维度名取值: %s' % list(models.DIM_ORDER))
                 return
 
-        # ---- 解析 + 建档 + 入队 ----
-        plan = req_parser.build_plan(prompt, dv, rv, sc)
+        # ---- 解析 + 建档 + 入队（自然语言统一由大模型解析）----
+        try:
+            plan = req_parser.build_plan(prompt, dv, rv, sc)
+        except AnalysisError as e:
+            self._fail(None, models.PARSE_REQUEST, e.code, e.message,
+                       json.dumps(e.details, ensure_ascii=False)
+                       if e.details else None)
+            return
         store = G['store']
         task_id = store.new_task_id()
         store.create(task_id, prompt, plan)

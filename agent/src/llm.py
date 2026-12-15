@@ -364,82 +364,274 @@ def _call(system_text, user_text, effort=None, max_tokens=4096):
         return None
 
 
-#: 路由类别白名单（与 registry.CATEGORIES 一致，避免循环 import 故在此重复）
-ROUTE_CATEGORIES = ('clustering', 'classification', 'dimensionality_reduction')
+# ---------------------------------------------------------------------------
+# Function Calling / Tool Use 客户端（不改变上面纯文本调用路径）
+# ---------------------------------------------------------------------------
+
+def _normalize_openai_tool_calls(message):
+    out = []
+    for idx, tc in enumerate((message or {}).get('tool_calls') or []):
+        if not isinstance(tc, dict):
+            out.append({'id': 'call_%d' % idx, 'name': None,
+                        'arguments': None, 'arguments_raw': None,
+                        'parse_error': 'tool_call 不是对象'})
+            continue
+        tc_id = tc.get('id') or 'call_%d' % idx
+        fn = tc.get('function') if isinstance(tc.get('function'), dict) else {}
+        name = fn.get('name')
+        raw_args = fn.get('arguments')
+        parse_error = None
+        args = None
+        if isinstance(raw_args, dict):
+            args = raw_args
+            raw_text = json.dumps(raw_args, ensure_ascii=False)
+        elif raw_args is None:
+            args = {}
+            raw_text = '{}'
+        elif isinstance(raw_args, str):
+            raw_text = raw_args
+            try:
+                parsed = json.loads(raw_args) if raw_args.strip() else {}
+                if isinstance(parsed, dict):
+                    args = parsed
+                else:
+                    parse_error = 'arguments 不是 JSON 对象'
+            except ValueError as e:
+                parse_error = 'arguments 不是合法 JSON: %s' % e
+        else:
+            raw_text = str(raw_args)
+            parse_error = 'arguments 类型不支持'
+        out.append({
+            'id': tc_id,
+            'name': name,
+            'arguments': args,
+            'arguments_raw': raw_text,
+            'parse_error': parse_error,
+        })
+    return out
 
 
-def classify_category(text, attempts=2):
-    """
-    意图路由：判断这句话涉及哪些分析类别。
-    返回 {'categories': [...], 'confidence': str} 或 None。
+def _normalize_usage(data):
+    """把 OpenAI / Anthropic 的 usage 统一成 prompt/completion/total。"""
+    usage = data.get('usage') if isinstance(data.get('usage'), dict) else {}
+    if 'prompt_tokens' in usage or 'completion_tokens' in usage:
+        p = usage.get('prompt_tokens')
+        c = usage.get('completion_tokens')
+        t = usage.get('total_tokens')
+        if t is None and isinstance(p, int) and isinstance(c, int):
+            t = p + c
+        return {'prompt_tokens': p, 'completion_tokens': c,
+                'total_tokens': t, 'raw': usage}
+    p = usage.get('input_tokens')
+    c = usage.get('output_tokens')
+    t = None
+    if isinstance(p, int) and isinstance(c, int):
+        t = p + c
+    return {'prompt_tokens': p, 'completion_tokens': c,
+            'total_tokens': t, 'raw': usage}
 
-    None 表示"无法判断"（模型不可用 / 调用失败 / 输出不合规），
-    调用方应据此跳过类别一致性检查，**不得**用规则猜一个类别顶替。
-    """
-    if not enabled():
+
+def _call_openai_tools(cfg, messages, tools, max_tokens):
+    url = cfg['base_url'] + '/chat/completions'
+    body = {'model': cfg['model'], 'max_tokens': max_tokens,
+            'messages': messages}
+    if tools:
+        body['tools'] = tools
+        body['tool_choice'] = 'auto'
+    if cfg['temperature'] is not None:
+        body['temperature'] = cfg['temperature']
+    headers = {'content-type': 'application/json'}
+    if cfg['api_key'] and cfg['provider'] != 'ollama':
+        headers['authorization'] = 'Bearer ' + cfg['api_key']
+    data = _post_json(url, body, headers, cfg['timeout'])
+    choices = data.get('choices') or []
+    if not choices:
+        raise RuntimeError('响应缺少 choices')
+    choice = choices[0] if isinstance(choices[0], dict) else {}
+    finish = choice.get('finish_reason')
+    if finish not in (None, 'stop', 'length', 'tool_calls', 'function_call'):
         return None
-    system_text = _system('system_route.txt')
-    for _ in range(max(1, attempts)):
-        raw = _call(system_text, text or '', max_tokens=200)
-        if not raw:
+    msg = choice.get('message') if isinstance(choice.get('message'), dict) else {}
+    return {
+        'content': msg.get('content'),
+        'tool_calls': _normalize_openai_tool_calls(msg),
+        'finish_reason': finish,
+        'usage': _normalize_usage(data),
+        'model': data.get('model') or cfg['model'],
+        'provider': cfg['provider'],
+        'raw': data,
+    }
+
+
+def _openai_tools_to_anthropic(tools):
+    out = []
+    for t in tools or []:
+        if not isinstance(t, dict):
             continue
-        start, end = raw.find('{'), raw.rfind('}')
-        if start < 0 or end <= start:
+        fn = t.get('function') if isinstance(t.get('function'), dict) else t
+        name = fn.get('name')
+        if not name:
             continue
+        out.append({
+            'name': name,
+            'description': fn.get('description') or '',
+            'input_schema': fn.get('parameters') or {'type': 'object',
+                                                      'properties': {}},
+        })
+    return out
+
+
+def _to_anthropic_input(tool_call):
+    """OpenAI assistant 消息里的 tool_call -> Anthropic tool_use.input。"""
+    fn = tool_call.get('function') if isinstance(tool_call.get('function'), dict) else {}
+    raw = fn.get('arguments')
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, str):
         try:
-            obj = json.loads(raw[start:end + 1])
+            parsed = json.loads(raw) if raw.strip() else {}
+            if isinstance(parsed, dict):
+                return parsed
         except ValueError:
+            pass
+    return {}
+
+
+def _anthropic_messages(messages):
+    """OpenAI 风格 messages -> (system_text, anthropic messages)。"""
+    systems = []
+    out = []
+    for m in messages or []:
+        if not isinstance(m, dict):
             continue
-        cats = obj.get('categories')
-        if not isinstance(cats, list):
+        role = m.get('role')
+        content = m.get('content')
+        if role == 'system':
+            if isinstance(content, str) and content:
+                systems.append(content)
             continue
-        # 过滤掉白名单以外的值；模型可能给出同义写法
-        clean = [c for c in cats if c in ROUTE_CATEGORIES]
-        return {'categories': clean,
-                'confidence': obj.get('confidence') or 'low'}
-    return None
+        if role == 'assistant':
+            blocks = []
+            if isinstance(content, str) and content:
+                blocks.append({'type': 'text', 'text': content})
+            for tc in m.get('tool_calls') or []:
+                fn = tc.get('function') if isinstance(tc.get('function'), dict) else {}
+                blocks.append({
+                    'type': 'tool_use',
+                    'id': tc.get('id') or 'call_0',
+                    'name': fn.get('name') or tc.get('name'),
+                    'input': _to_anthropic_input(tc),
+                })
+            out.append({'role': 'assistant',
+                        'content': blocks or (content or '')})
+            continue
+        if role == 'tool':
+            text = content if isinstance(content, str) else json.dumps(
+                content, ensure_ascii=False)
+            block = {'type': 'tool_result',
+                     'tool_use_id': m.get('tool_call_id') or '',
+                     'content': text}
+            if out and out[-1].get('role') == 'user' and isinstance(
+                    out[-1].get('content'), list) and all(
+                    b.get('type') == 'tool_result' for b in out[-1]['content']):
+                out[-1]['content'].append(block)
+            else:
+                out.append({'role': 'user', 'content': [block]})
+            continue
+        # user / 其它按 user 处理
+        if isinstance(content, list):
+            out.append({'role': 'user', 'content': content})
+        else:
+            out.append({'role': 'user', 'content': content if content is not None else ''})
+    return '\n\n'.join(systems), out
 
 
-#: 迭代三路由类别白名单
-ROUTE_CATEGORIES_V3 = ('graph_build', 'recommendation',
-                       'graph_mining', 'link_analysis')
-
-
-def classify_v3_category(text, attempts=2):
-    """
-    迭代三意图路由：判断这句话涉及哪些迭代三类别。
-    返回 {'categories': [...], 'confidence': str} 或 None（判断不了）。
-
-    None 时调用方应跳过意图一致性检查、按 URL 权威类别继续，
-    **不得**用关键词规则猜一个类别顶替。
-    """
-    if not enabled():
+def _call_anthropic_tools(cfg, messages, tools, max_tokens):
+    system_text, anthropic_messages = _anthropic_messages(messages)
+    url = _join_v1(cfg['base_url'], '/messages')
+    body = {'model': cfg['model'], 'max_tokens': max_tokens,
+            'messages': anthropic_messages}
+    if system_text:
+        body['system'] = system_text
+    if tools:
+        body['tools'] = _openai_tools_to_anthropic(tools)
+    if cfg['temperature'] is not None:
+        body['temperature'] = cfg['temperature']
+    headers = {'content-type': 'application/json',
+               'anthropic-version': '2023-06-01',
+               'x-api-key': cfg['api_key']}
+    data = _post_json(url, body, headers, cfg['timeout'])
+    stop = data.get('stop_reason')
+    if stop not in (None, 'end_turn', 'max_tokens', 'tool_use'):
         return None
-    system_text = _system('system_route_v3.txt')
-    for _ in range(max(1, attempts)):
-        raw = _call(system_text, text or '', max_tokens=200)
-        if not raw:
+    texts = []
+    tool_calls = []
+    for block in data.get('content') or []:
+        if not isinstance(block, dict):
             continue
-        start, end = raw.find('{'), raw.rfind('}')
-        if start < 0 or end <= start:
-            continue
-        try:
-            obj = json.loads(raw[start:end + 1])
-        except ValueError:
-            continue
-        cats = obj.get('categories')
-        if not isinstance(cats, list):
-            continue
-        clean = [c for c in cats if c in ROUTE_CATEGORIES_V3]
-        return {'categories': clean,
-                'confidence': obj.get('confidence') or 'low'}
-    return None
+        if block.get('type') == 'text':
+            texts.append(block.get('text') or '')
+        elif block.get('type') == 'tool_use':
+            inp = block.get('input')
+            if not isinstance(inp, dict):
+                inp = {}
+            tool_calls.append({
+                'id': block.get('id') or 'call_%d' % len(tool_calls),
+                'name': block.get('name'),
+                'arguments': inp,
+                'arguments_raw': json.dumps(inp, ensure_ascii=False),
+                'parse_error': None,
+            })
+    return {
+        'content': ''.join(texts) or None,
+        'tool_calls': tool_calls,
+        'finish_reason': stop,
+        'usage': _normalize_usage(data),
+        'model': data.get('model') or cfg['model'],
+        'provider': cfg['provider'],
+        'raw': data,
+    }
+
+
+def chat_with_tools(messages, tools=None, max_tokens=2048):
+    """
+    带 tools 的模型调用，返回规范化 dict：
+      {content, tool_calls:[{id,name,arguments,arguments_raw,parse_error}],
+       finish_reason, usage, model, provider, raw}
+    未配置 / 调用失败返回 None（调用方据此如实返回不可用，不静默降级）。
+    """
+    cfg = resolve()
+    if not cfg or 'error' in cfg or disabled_by_flag():
+        return None
+    if not isinstance(messages, list) or not messages:
+        return None
+    try:
+        if cfg['protocol'] == 'anthropic':
+            fn = _call_anthropic_tools
+        else:
+            fn = _call_openai_tools
+        attempts = cfg['max_retries'] + 1
+        last = None
+        for _ in range(attempts):
+            try:
+                return fn(cfg, messages, tools, max_tokens)
+            except RuntimeError as e:
+                last = e
+                if 'HTTP 4' in str(e):
+                    break
+        print('[agent.llm] 工具调用失败（%s）: %s'
+              % (cfg['provider'], last))
+        return None
+    except Exception as e:                  # 兜底：绝不影响主流程
+        print('[agent.llm] 工具调用异常: %s' % e)
+        return None
 
 
 def classify_intent(prompt):
     """
-    兜底意图分类：判断用户是"完整流程"还是"仅评估"。
-    返回 {'do_clean': bool} 或 None（失败即回退默认流程）。
+    需求解析（迭代一）：由大模型识别是否清洗、关注维度与提示词中出现的版本。
+    返回规范化 dict 或 None（不可用/调用失败/输出不合规）。
+    调用方（parser.build_plan）据此返回 LLM_UNAVAILABLE，不静默降级。
     """
     if not enabled():
         return None
@@ -454,9 +646,21 @@ def classify_intent(prompt):
         obj = json.loads(text[start:end + 1])
     except ValueError:
         return None
-    if 'do_clean' not in obj:
+    if not isinstance(obj, dict) or 'do_clean' not in obj:
         return None
-    return {'do_clean': bool(obj['do_clean'])}
+    focus = obj.get('focus_dimensions')
+    if not isinstance(focus, list):
+        focus = []
+    clean_focus = [str(x).strip() for x in focus if isinstance(x, str)]
+    dv = obj.get('data_version')
+    rv = obj.get('rule_version')
+    return {
+        'do_clean': bool(obj['do_clean']),
+        'focus_dimensions': clean_focus,
+        'data_version': dv.strip() if isinstance(dv, str) and dv.strip() else None,
+        'rule_version': rv.strip() if isinstance(rv, str) and rv.strip() else None,
+        'confidence': obj.get('confidence') or 'low',
+    }
 
 
 #: 多轮对话保留的历史轮数。太多会冲淡"证据优先"的约束，也拉长响应。

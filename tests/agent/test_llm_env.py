@@ -368,10 +368,30 @@ class TestPublicApi(_EnvMixin, unittest.TestCase):
 
     def test_classify_intent_parses_fenced_json(self):
         self.patch_env(ANTHROPIC_API_KEY='sk-ant-abcdefghijklmnop')
+        raw = ('```json\n'
+               '{"do_clean": true, "focus_dimensions": ["complete", "unique"],'
+               ' "data_version": "movielens-1m-v2", "rule_version": null,'
+               ' "confidence": "high"}\n```')
+        with mock.patch.object(self.llm, '_call', return_value=raw):
+            self.assertEqual(self.llm.classify_intent('清洗并评估'), {
+                'do_clean': True,
+                'focus_dimensions': ['complete', 'unique'],
+                'data_version': 'movielens-1m-v2',
+                'rule_version': None,
+                'confidence': 'high',
+            })
+
+    def test_classify_intent_defaults_missing_optional_fields(self):
+        self.patch_env(ANTHROPIC_API_KEY='sk-ant-abcdefghijklmnop')
         with mock.patch.object(self.llm, '_call',
-                               return_value='```json\n{"do_clean": true}\n```'):
-            self.assertEqual(self.llm.classify_intent('清洗并评估'),
-                             {'do_clean': True})
+                               return_value='{"do_clean": false}'):
+            self.assertEqual(self.llm.classify_intent('只评估'), {
+                'do_clean': False,
+                'focus_dimensions': [],
+                'data_version': None,
+                'rule_version': None,
+                'confidence': 'low',
+            })
 
     def test_classify_intent_bad_json(self):
         self.patch_env(ANTHROPIC_API_KEY='sk-ant-abcdefghijklmnop')
