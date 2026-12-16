@@ -280,13 +280,27 @@ class Handler(BaseHTTPRequestHandler):
         rec = G['store'].get(task_id) if task_id else None
 
         action = 'new_task'
+        structured_req = {
+            k: v for k, v in req.items()
+            if k not in ('task_id', 'current_task_id', 'history', 'prompt')
+        }
+        structured_req['query'] = query
         if rec is not None:
             action = 'followup'
-            if llm.enabled():
+            current_type = (rec.get('task_type')
+                            or (rec.get('plan') or {}).get('task_type'))
+            hint = req.get('task_type_hint')
+            hint_norm = ('dimensionality_reduction'
+                         if hint == 'dimensionality-reduction' else hint)
+            # 前端手动切换了任务类型（且与当前任务类型不同）时，明确按新任务处理，
+            # 并携带输入框上半部分设定的参数。
+            if (isinstance(hint_norm, str) and hint_norm not in ('', 'auto')
+                    and hint_norm != current_type):
+                action = 'new_task'
+            elif llm.enabled():
                 context = {
                     'task_id': rec.get('task_id'),
-                    'task_type': rec.get('task_type')
-                                  or (rec.get('plan') or {}).get('task_type'),
+                    'task_type': current_type,
                     'status': rec.get('status'),
                     'stage': rec.get('stage'),
                     'prompt': rec.get('prompt'),
@@ -303,7 +317,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if action == 'new_task':
             try:
-                resp = self._start_agent_task({'query': query})
+                resp = self._start_agent_task(structured_req)
             except AnalysisError as e:
                 self._fail(None, models.PARSE_REQUEST, e.code, e.message,
                            json.dumps(e.details, ensure_ascii=False)

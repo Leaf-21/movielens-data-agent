@@ -115,8 +115,9 @@ const AgentApi = (function () {
     },
 
     // 统一对话入口：由大模型判断"继续当前对话"还是"发起新任务"
-    chat(taskId, query, history) {
-      const body = { query };
+    chat(taskId, query, history, extra) {
+      const body = Object.assign({}, (extra && typeof extra === 'object') ? extra : {});
+      body.query = query;
       if (taskId) body.task_id = taskId;
       if (Array.isArray(history) && history.length) body.history = history;
       return request('POST', '/api/agent/chat', body);

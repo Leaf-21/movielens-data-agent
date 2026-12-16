@@ -447,7 +447,32 @@ def plan_unified(req):
                        'query 必须是不超过 2000 字符的字符串')
 
     acfg = config.load_analysis()
-    tools = tool_catalog.unified_tools(acfg)
+    hint = req.get('task_type_hint')
+    if isinstance(hint, str):
+        hint = hint.strip()
+    if not hint or hint == 'auto':
+        tools = tool_catalog.unified_tools(acfg)
+    elif hint == 'cleaning':
+        tools = [tool_catalog.cleaning_tool(acfg)]
+    else:
+        hint_category = ('dimensionality_reduction'
+                         if hint in ('dimensionality-reduction',
+                                     'dimensionality_reduction')
+                         else hint)
+        if hint_category not in tool_catalog.URL_CATEGORY_ALL.values():
+            _planner_error(
+                INVALID_REQUEST,
+                '未登记的任务类型提示: %r（可选: auto / cleaning / clustering / '
+                'classification / dimensionality_reduction / graph_mining / '
+                'link_analysis / recommendation）' % hint,
+                {'task_type_hint': hint})
+        tools = tool_catalog.openai_tools(hint_category, acfg)
+        if not tools:
+            _planner_error(
+                MODEL_NOT_FOUND,
+                '类别 %s 尚无已登记算法；已注册工具: %s'
+                % (hint_category, registry.implemented_tools(acfg) or '无'),
+                {'category': hint_category})
     _unified_unavailable()
 
     response = llm.chat_with_tools(_unified_messages(req), tools,

@@ -430,6 +430,41 @@ class TestAgentApi(unittest.TestCase):
         _, dlg = self.get_json('/api/tasks/%s/dialog' % tid)
         self.assertEqual(len(dlg['dialog']), 2)
 
+    def test_agent_chat_passes_upper_form_params_to_new_task(self):
+        old_tid = self.store.new_task_id()
+        self.store.create(old_tid, '旧聚类任务',
+                          {'task_type': 'clustering', 'notes': []},
+                          task_type='clustering')
+        fake_plan = {'task_type': 'chat', 'reply': '已创建',
+                     'notes': [], 'agent_trace': {}}
+        captured = {}
+        import agent_planner
+        with mock.patch.object(llm, 'enabled', return_value=True), \
+                mock.patch.object(llm, 'classify_chat_action') as cls_mock, \
+                mock.patch.object(agent_planner, 'plan_unified',
+                                  side_effect=lambda req: (captured.update(req),
+                                                           fake_plan)[1]):
+            status, resp = self.post_json(
+                '/api/agent/chat', {
+                    'query': '预测用户 1000 是否喜欢电影 1',
+                    'task_id': old_tid,
+                    'task_type_hint': 'classification',
+                    'user_id': 1000, 'movie_id': 1,
+                    'algorithm': 'gnb',
+                    'profile_version': 'profile-v1',
+                })
+        self.assertFalse(cls_mock.called,
+                         '切换到不同任务类型应直接按新任务处理')
+        self.assertEqual(status, 200)
+        self.assertEqual(resp['action'], 'new_task')
+        self.assertNotEqual(resp['task_id'], old_tid)
+        self.assertEqual(captured['task_type_hint'], 'classification')
+        self.assertEqual(captured['user_id'], 1000)
+        self.assertEqual(captured['movie_id'], 1)
+        self.assertEqual(captured['algorithm'], 'gnb')
+        self.assertNotIn('task_id', captured)
+        self.assertNotIn('history', captured)
+
     def test_ask_requires_question(self):
         created = self._create()
         st, resp = self.post_json('/api/tasks/%s/ask' % created['task_id'], {})
