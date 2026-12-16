@@ -22,6 +22,20 @@ from .ptc import (
     extract_ts_code, run_ptc_experiment, validate_ts_source,
 )
 from .mock_tools import MockToolSet, build_mock_handlers
+from .model_client import (
+    default_model_id, make_model_call, model_identity,
+    to_openai_compatible_response,
+)
+from .real_tools import (
+    ALLOWED_STATUSES, REQUIRED_ENVELOPE_FIELDS, ToolChannelError,
+    build_real_registry, describe_real_tool_status, load_tool_handlers,
+    make_callable_handler, make_command_handler, validate_tool_envelope,
+)
+from .experiment import (
+    ExperimentConfigError, build_experiment_config,
+    default_frozen_config_path, load_frozen_config, pair_experiments,
+    run_experiment, validate_pair_configs, verify_frozen_prompt_hashes,
+)
 
 __all__ = [
     'ALLOWED_GENRES', 'BATCH_GENRES', 'INJECTED_FIELDS',
@@ -35,4 +49,13 @@ __all__ = [
     'PtcValidationError', 'build_ptc_interface_text', 'execute_ts_program',
     'extract_ts_code', 'run_ptc_experiment', 'validate_ts_source',
     'MockToolSet', 'build_mock_handlers',
+    'default_model_id', 'make_model_call', 'model_identity',
+    'to_openai_compatible_response',
+    'ALLOWED_STATUSES', 'REQUIRED_ENVELOPE_FIELDS', 'ToolChannelError',
+    'build_real_registry', 'describe_real_tool_status', 'load_tool_handlers',
+    'make_callable_handler', 'make_command_handler', 'validate_tool_envelope',
+    'ExperimentConfigError', 'build_experiment_config',
+    'default_frozen_config_path', 'load_frozen_config', 'pair_experiments',
+    'run_experiment', 'validate_pair_configs',
+    'verify_frozen_prompt_hashes',
 ]

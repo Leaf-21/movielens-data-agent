@@ -657,14 +657,22 @@ def run_ptc_experiment(config, registry, model_call, artifact_dir,
         write_usage_outputs(artifact_dir, usage_records, adapter.stats(),
                             extra=extra_usage)
     verification = tool_call_verification(
-        adapter, config.get('expected_tool_calls'))
+        adapter, config.get('expected_tool_calls'),
+        expected_tool_name=config.get('tool_name'),
+        expected_genres=config.get('genres'),
+        require_genre_order=(str(config.get('task_scope') or '').lower()
+                             == 'batch'))
     status = 'SUCCESS' if error is None else 'FAILED'
-    if status == 'SUCCESS' and not verification['tool_call_count_matches']:
+    if status == 'SUCCESS' and not verification.get('all_checks_passed', True):
         status = 'PARTIAL'
         warnings.append(
-            '实际业务工具调用数 %s 与期望 %s 不一致'
+            '工具调用核验未通过：实际调用数 %s / 期望 %s，实际工具 %s，'
+            '实际类型 %s，期望类型 %s'
             % (verification['actual_tool_call_count'],
-               verification['expected_tool_calls']))
+               verification['expected_tool_calls'],
+               verification.get('actual_tool_names'),
+               verification.get('actual_genres'),
+               verification.get('expected_genres')))
 
     files = {
         'prompt': prompt_path,

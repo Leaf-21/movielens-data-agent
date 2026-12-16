@@ -92,16 +92,47 @@ def extract_assistant_message(response):
     return first['message'], None
 
 
-def tool_call_verification(adapter, expected_tool_calls):
+def tool_call_verification(adapter, expected_tool_calls,
+                           expected_tool_name=None, expected_genres=None,
+                           require_genre_order=False):
     stats = adapter.stats()
     expected = expected_tool_calls
-    matches = (expected is None or stats['business_tool_call_count'] == expected)
+    executed = [r for r in adapter.records if r.get('executed')]
+    actual_names = [r.get('tool_name') for r in executed]
+    actual_genres = [r.get('genre') for r in executed]
+    count_ok = (expected is None
+                or stats['business_tool_call_count'] == expected)
+    if expected_tool_name is None:
+        tool_name_ok = True
+    else:
+        tool_name_ok = bool(actual_names) and all(
+            n == expected_tool_name for n in actual_names)
+    exp_genres = list(expected_genres) if expected_genres is not None else None
+    if exp_genres is None:
+        genre_set_ok = True
+        genre_order_ok = True
+    else:
+        genre_set_ok = (
+            len(actual_genres) == len(exp_genres)
+            and sorted(actual_genres) == sorted(exp_genres))
+        genre_order_ok = True if not require_genre_order else (
+            actual_genres == exp_genres)
+    all_ok = count_ok and tool_name_ok and genre_set_ok and genre_order_ok
     return {
         'expected_tool_calls': expected,
         'actual_tool_call_count': stats['business_tool_call_count'],
         'tool_attempt_count': stats['attempt_count'],
         'rejected_call_count': stats['rejected_call_count'],
-        'tool_call_count_matches': bool(matches),
+        'tool_call_count_matches': bool(count_ok),
+        'expected_tool_name': expected_tool_name,
+        'actual_tool_names': actual_names,
+        'tool_name_matches': bool(tool_name_ok),
+        'expected_genres': exp_genres,
+        'actual_genres': actual_genres,
+        'genre_set_matches': bool(genre_set_ok),
+        'genre_order_required': bool(require_genre_order),
+        'genre_order_matches': bool(genre_order_ok),
+        'all_checks_passed': bool(all_ok),
         'status_counts': stats['status_counts'],
         'total_tool_duration_ms': stats['total_tool_duration_ms'],
     }

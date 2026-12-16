@@ -431,15 +431,16 @@ def _normalize_usage(data):
             'total_tokens': t, 'raw': usage}
 
 
-def _call_openai_tools(cfg, messages, tools, max_tokens):
+def _call_openai_tools(cfg, messages, tools, max_tokens, temperature=None):
     url = cfg['base_url'] + '/chat/completions'
     body = {'model': cfg['model'], 'max_tokens': max_tokens,
             'messages': messages}
     if tools:
         body['tools'] = tools
         body['tool_choice'] = 'auto'
-    if cfg['temperature'] is not None:
-        body['temperature'] = cfg['temperature']
+    temp = cfg['temperature'] if temperature is None else temperature
+    if temp is not None:
+        body['temperature'] = temp
     headers = {'content-type': 'application/json'}
     if cfg['api_key'] and cfg['provider'] != 'ollama':
         headers['authorization'] = 'Bearer ' + cfg['api_key']
@@ -546,7 +547,7 @@ def _anthropic_messages(messages):
     return '\n\n'.join(systems), out
 
 
-def _call_anthropic_tools(cfg, messages, tools, max_tokens):
+def _call_anthropic_tools(cfg, messages, tools, max_tokens, temperature=None):
     system_text, anthropic_messages = _anthropic_messages(messages)
     url = _join_v1(cfg['base_url'], '/messages')
     body = {'model': cfg['model'], 'max_tokens': max_tokens,
@@ -555,8 +556,9 @@ def _call_anthropic_tools(cfg, messages, tools, max_tokens):
         body['system'] = system_text
     if tools:
         body['tools'] = _openai_tools_to_anthropic(tools)
-    if cfg['temperature'] is not None:
-        body['temperature'] = cfg['temperature']
+    temp = cfg['temperature'] if temperature is None else temperature
+    if temp is not None:
+        body['temperature'] = temp
     headers = {'content-type': 'application/json',
                'anthropic-version': '2023-06-01',
                'x-api-key': cfg['api_key']}
@@ -593,12 +595,13 @@ def _call_anthropic_tools(cfg, messages, tools, max_tokens):
     }
 
 
-def chat_with_tools(messages, tools=None, max_tokens=2048):
+def chat_with_tools(messages, tools=None, max_tokens=2048, temperature=None):
     """
     带 tools 的模型调用，返回规范化 dict：
       {content, tool_calls:[{id,name,arguments,arguments_raw,parse_error}],
        finish_reason, usage, model, provider, raw}
     未配置 / 调用失败返回 None（调用方据此如实返回不可用，不静默降级）。
+    temperature 仅用于单次调用覆盖（Harness 实验参数冻结），None 表示沿用配置。
     """
     cfg = resolve()
     if not cfg or 'error' in cfg or disabled_by_flag():
@@ -614,7 +617,7 @@ def chat_with_tools(messages, tools=None, max_tokens=2048):
         last = None
         for _ in range(attempts):
             try:
-                return fn(cfg, messages, tools, max_tokens)
+                return fn(cfg, messages, tools, max_tokens, temperature)
             except RuntimeError as e:
                 last = e
                 if 'HTTP 4' in str(e):
