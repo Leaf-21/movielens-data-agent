@@ -647,6 +647,115 @@
     return payload;
   }
 
+  // 读取输入框上半部分当前设定的任务类型与参数，用于对话续聊/新任务请求。
+  // 只读取当前选中任务类型对应的字段，避免隐藏字段的旧值污染新请求。
+  function collectStructuredParams(taskType, promptOverride) {
+    const type = taskType || ($('#taskType') && $('#taskType').value) || 'auto';
+    if (!type || type === 'auto') return {};
+    const val = id => {
+      const el = document.getElementById(id);
+      return el ? String(el.value || '').trim() : '';
+    };
+    const intOrRaw = (raw) => {
+      if (!raw) return null;
+      const n = Number(raw);
+      return Number.isFinite(n) ? n : raw;
+    };
+    let parameters = {};
+    const rawParameters = ($('#analysisParameters') && $('#analysisParameters').textContent || '').trim();
+    if (rawParameters && rawParameters !== '{}') {
+      parameters = JSON.parse(rawParameters);
+      if (!parameters || Array.isArray(parameters) || typeof parameters !== 'object') {
+        throw new Error('算法参数格式错误');
+      }
+    }
+    const out = { task_type_hint: type };
+
+    if (type === 'cleaning') {
+      out.data_version = val('dataVersion') || 'movielens-1m-v2';
+      out.rule_version = val('ruleVersion') || 'default';
+      return out;
+    }
+
+    if (type === 'link_analysis') {
+      out.data_version = val('analysisDataVersion') || 'movielens-1m-v2-clean-v1';
+      if (Object.keys(parameters).length) out.parameters = parameters;
+      const algo = val('analysisAlgorithm');
+      if (algo) out.algorithm = algo;
+      const gv = val('linkGraphVersion');
+      if (gv) out.graph_version = gv;
+      const topK = val('linkTopK');
+      if (topK) {
+        const n = Number(topK);
+        if (Number.isInteger(n)) out.top_k = n;
+      }
+      const kind = ($('#linkTargetKind') && $('#linkTargetKind').value) || 'movie';
+      if (kind === 'movie') {
+        const v = val('linkTargetMovie');
+        if (v) out.target_movie_id = intOrRaw(v);
+      } else if (kind === 'user') {
+        const v = val('linkTargetUser');
+        if (v) out.target_user_id = intOrRaw(v);
+      } else {
+        const v = val('linkTopic');
+        if (v) out.topic = v;
+      }
+      return out;
+    }
+
+    if (type === 'graph_mining') {
+      out.data_version = val('analysisDataVersion') || 'movielens-1m-v2-clean-v1';
+      if (Object.keys(parameters).length) out.parameters = parameters;
+      const algo = val('analysisAlgorithm');
+      if (algo) out.algorithm = algo;
+      const gv = val('gmGraphVersion');
+      if (gv) out.graph_version = gv;
+      const movie = val('gmTargetMovie');
+      if (movie) out.target_movie_id = intOrRaw(movie);
+      const community = val('gmTargetCommunity');
+      if (community) out.target_community_id = intOrRaw(community);
+      return out;
+    }
+
+    if (type === 'recommendation') {
+      out.data_version = val('analysisDataVersion') || 'movielens-1m-v2-clean-v1';
+      const rawIds = val('analysisUserIds');
+      const first = rawIds.split(/[,\s]+/).filter(Boolean)[0];
+      if (first) out.user_id = intOrRaw(first);
+      const topK = val('recTopK');
+      if (topK) {
+        const n = Number(topK);
+        if (Number.isInteger(n)) out.top_k = n;
+      }
+      const excludeRaw = val('recExcludeIds');
+      if (excludeRaw) {
+        const ids = excludeRaw.split(/[,\s]+/).filter(Boolean)
+          .map(x => Number(x)).filter(n => Number.isInteger(n) && n > 0);
+        if (ids.length) out.exclude_movie_ids = Array.from(new Set(ids));
+      }
+      const gv = val('recGraphVersion');
+      if (gv) out.graph_version = gv;
+      if (Object.keys(parameters).length) out.parameters = parameters;
+      const algo = val('analysisAlgorithm');
+      if (algo) out.algorithm = algo;
+      return out;
+    }
+
+    // clustering / classification / dimensionality_reduction 通用分析字段
+    out.data_version = val('analysisDataVersion') || 'movielens-1m-v2-clean-v1';
+    out.profile_version = val('profileVersion') || 'profile-v1';
+    const rawIds = val('analysisUserIds');
+    const userIds = rawIds.split(/[,\s]+/).filter(Boolean)
+      .map(x => Number(x)).filter(n => Number.isInteger(n) && n > 0);
+    out.user_ids = userIds.length ? userIds : null;
+    if (Object.keys(parameters).length) out.parameters = parameters;
+    const algo = val('analysisAlgorithm');
+    if (algo) out.algorithm = algo;
+    const movieId = val('analysisMovieId');
+    if (movieId) out.movie_id = intOrRaw(movieId);
+    return out;
+  }
+
   // 按当前任务类别，用后端登记的算法列表填充下拉框。
   //  Algorithm 名来自 /health.analysis.available_algorithms（与工具注册同源），
   //  不在这里硬编码。若 health 还没回来，先按内置默认表填充，
@@ -1322,6 +1431,13 @@
     const id = currentTaskId;
     if (!id) return;
     if (isChatting()) return;
+    let extraParams = {};
+    try {
+      extraParams = collectStructuredParams($('#taskType').value, q);
+    } catch (err) {
+      showError({ code: 'INVALID_PARAMETER', message: err.message || String(err), stage: null });
+      return;
+    }
     show($('#chatPanel'));
 
     appendMsg('user', q, null);
@@ -1332,8 +1448,8 @@
     let switched = false;
     try {
       // 带上该任务此前几轮问答，让"那第二个呢？"这类指代能接上；
-      // 后端会判断这句话是继续当前任务的对话，还是一个新的任务需求。
-      const resp = await AgentApi.chat(id, q, historyFor(id));
+      // 同时把输入框上半部分的任务类型/参数一并传给后端（用于新任务）。
+      const resp = await AgentApi.chat(id, q, historyFor(id), extraParams);
       if (resp && resp.action === 'new_task') {
         // 新任务：撤销旧任务对话里的临时 user 消息，并切换到新任务
         const oldRows = dialogs.get(id) || [];
@@ -1750,6 +1866,18 @@
     closeSidebar();
 
     const t = tasks.get(taskId) || {};
+    // 切换任务时同步输入框上半部分的任务类型与字段可见性，
+    // 避免沿用上一个任务的类型参数造成后续对话/新任务读取错误。
+    const typeSelect = $('#taskType');
+    if (typeSelect) {
+      const draft = $('#prompt').value;
+      const opt = document.querySelector(
+        `#taskType option[value="${t.type || 'auto'}"]`);
+      typeSelect.value = opt ? (t.type || 'auto') : 'auto';
+      updateTaskFields(true);
+      $('#prompt').value = draft;
+      autoGrow($('#prompt'));
+    }
     showTurnForTask(t);
 
     // 恢复该任务的对话历史（优先读取后端持久化记录）

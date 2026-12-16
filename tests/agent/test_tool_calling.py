@@ -463,6 +463,34 @@ class TestUnifiedPlanner(unittest.TestCase):
         self.assertIn('你好', plan['reply'])
         self.assertEqual(plan['agent_trace']['tool_calls'], [])
 
+    def test_task_type_hint_restricts_tools_and_uses_form_fields(self):
+        captured = {}
+
+        def fake_chat(messages, tools=None, max_tokens=2048):
+            captured['tools'] = [t['function']['name'] for t in tools or []]
+            captured['messages'] = messages
+            return tool_planner_fixture.tool_planner_response(messages, tools)
+
+        with fx.install():
+            with mock.patch.object(llm, 'enabled', return_value=True), \
+                    mock.patch.object(llm, 'chat_with_tools',
+                                      side_effect=fake_chat):
+                plan = agent_planner.plan_unified({
+                    'query': '对用户 1 和用户 4 做聚类',
+                    'task_type_hint': 'clustering',
+                    'user_ids': [1, 4],
+                    'algorithm': 'kmeans',
+                    'parameters': {'k': 2},
+                })
+        self.assertEqual(sorted(captured['tools']),
+                         ['clustering_dbscan', 'clustering_kmeans'])
+        self.assertIn('"user_ids"', captured['messages'][1]['content'])
+        self.assertIn('"algorithm"', captured['messages'][1]['content'])
+        self.assertEqual(plan['task_type'], 'clustering')
+        self.assertEqual(plan['algorithms'], ['kmeans'])
+        self.assertEqual(plan['user_ids'], [1, 4])
+        self.assertEqual(plan['parameters_by_algorithm']['kmeans'], {'k': 2})
+
     def test_unified_llm_unavailable(self):
         with fx.install():
             with mock.patch.object(llm, 'enabled', return_value=False), \
