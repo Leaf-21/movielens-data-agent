@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+import joblib
 import numpy as np
 
 import _paths  # noqa: F401
@@ -68,7 +69,7 @@ def _make_synthetic_clean_dataset(clean_dir, n_users=160, t1=974862386, seed=7):
         f.writelines(ratings_lines)
 
 
-def _three_cluster_arrays():
+def _three_cluster_arrays(test_per_cluster=10):
     rng = np.random.RandomState(2026)
     centers = np.zeros((3, 18), dtype=np.float64)
     centers[0, 0] = 6.0
@@ -83,11 +84,11 @@ def _three_cluster_arrays():
 
     X_fit = make(30)
     X_val = make(10)
-    X_test = make(10)
+    X_test = make(test_per_cluster)
     return (
         list(range(1, 91)), X_fit,
         list(range(101, 131)), X_val,
-        list(range(201, 231)), X_test,
+        list(range(201, 201 + 3 * test_per_cluster)), X_test,
     )
 
 
@@ -189,7 +190,8 @@ class TestIter4KMeansCoreAlgorithms(unittest.TestCase):
         fake_samples = np.full(30, 0.25, dtype=np.float64)
         fake_samples[3] = -0.5
         fake_samples[7] = -0.5
-        with mock.patch('sklearn.metrics.silhouette_samples',
+        with mock.patch('sklearn.metrics.silhouette_score', return_value=0.3), \
+             mock.patch('sklearn.metrics.silhouette_samples',
                         return_value=fake_samples):
             res = T.evaluate_kmeans_arrays(
                 fit_uids, X_fit, val_uids, X_val, test_uids, X_test)
@@ -202,6 +204,143 @@ class TestIter4KMeansCoreAlgorithms(unittest.TestCase):
         self.assertTrue(res['audit_users'][3]['needs_review'])
         self.assertEqual(sum(1 for u in res['audit_users']
                              if u['silhouette'] < 0), 2)
+
+    def test_validation_one_cluster_and_fit_empty_cluster_reasons(self):
+        one = np.zeros(18)
+        X_fit = np.vstack([
+            one,
+            np.array([10.0] + [0.0] * 17),
+            np.array([0.0, 10.0] + [0.0] * 16),
+        ])
+        X_val = np.vstack([
+            one,
+            np.array([0.1] + [0.0] * 17),
+            np.array([10.0] + [0.0] * 17),
+            np.array([10.1] + [0.0] * 17),
+        ])
+        res = T.evaluate_kmeans_arrays(
+            [1, 2, 3], X_fit, [4, 5, 6, 7], X_val,
+            [8, 9, 10, 11], X_val.copy())
+        by_k = {c['k']: c for c in res['candidate_k_results']}
+        self.assertFalse(by_k[2]['valid'])
+        self.assertIn('验证集仅分配到 1 个簇', by_k[2]['invalid_reason'])
+        self.assertTrue(by_k[3]['valid'])
+
+        # 拟合点完全重复时 KMeans 无法形成 K 个非空簇，必须判无效而非带入比较
+        X_fit_dup = np.zeros((4, 18))
+        res2 = T.evaluate_kmeans_arrays(
+            [1, 2, 3, 4], X_fit_dup, [5, 6, 7, 8], X_val,
+            [9, 10, 11, 12], X_val.copy())
+        self.assertTrue(res2['degenerate'])
+        self.assertIn('非空簇',
+                      res2['candidate_k_results'][0]['invalid_reason'])
+
+    def test_only_fit_used_for_training_and_validation_for_selection(self):
+        from sklearn.cluster import KMeans
+        fit_uids, X_fit, val_uids, X_val, test_uids, X_test = _three_cluster_arrays()
+        fit_inputs = []
+        val_inputs = []
+        test_inputs = []
+        real_fit = KMeans.fit
+
+        def spy_fit(self, X, y=None, sample_weight=None):
+            fit_inputs.append(np.asarray(X).copy())
+            return real_fit(self, X, y=y, sample_weight=sample_weight)
+
+        def spy_score(X, labels, metric='euclidean'):
+            val_inputs.append(np.asarray(X).copy())
+            return 0.5
+
+        def spy_samples(X, labels, metric='euclidean'):
+            test_inputs.append(np.asarray(X).copy())
+            return np.full(len(X), 0.5)
+
+        with mock.patch.object(KMeans, 'fit', spy_fit), \
+             mock.patch('sklearn.metrics.silhouette_score',
+                        side_effect=spy_score), \
+             mock.patch('sklearn.metrics.silhouette_samples',
+                        side_effect=spy_samples):
+            T.evaluate_kmeans_arrays(
+                fit_uids, X_fit, val_uids, X_val, test_uids, X_test)
+
+        self.assertTrue(fit_inputs)
+        self.assertTrue(all(np.array_equal(a, X_fit) for a in fit_inputs))
+        self.assertTrue(val_inputs)
+        self.assertTrue(all(np.array_equal(a, X_val) for a in val_inputs))
+        self.assertEqual(len(test_inputs), 1)
+        self.assertTrue(np.array_equal(test_inputs[0], X_test))
+
+    def test_test_split_does_not_affect_fit_or_selection(self):
+        fit_uids, X_fit, val_uids, X_val, test_uids, X_test = _three_cluster_arrays()
+        base = T.evaluate_kmeans_arrays(
+            fit_uids, X_fit, val_uids, X_val, test_uids, X_test)
+        changed = T.evaluate_kmeans_arrays(
+            fit_uids, X_fit, val_uids, X_val, test_uids, X_test + 50.0)
+        self.assertEqual(base['selected_k'], changed['selected_k'])
+        self.assertEqual(base['validation_silhouette'],
+                         changed['validation_silhouette'])
+        self.assertEqual(base['cluster_centers'], changed['cluster_centers'])
+        self.assertEqual(base['fit_cluster_sizes'], changed['fit_cluster_sizes'])
+        self.assertNotEqual(base['test_silhouette'], changed['test_silhouette'])
+        self.assertNotEqual(base['test_mean_squared_centroid_distance'],
+                            changed['test_mean_squared_centroid_distance'])
+
+    def test_user_input_order_invariance(self):
+        fit_uids, X_fit, val_uids, X_val, test_uids, X_test = _three_cluster_arrays()
+        base = T.evaluate_kmeans_arrays(
+            fit_uids, X_fit, val_uids, X_val, test_uids, X_test)
+        rng = np.random.RandomState(99)
+        pf = rng.permutation(len(fit_uids))
+        pv = rng.permutation(len(val_uids))
+        pt = rng.permutation(len(test_uids))
+        shuffled = T.evaluate_kmeans_arrays(
+            [fit_uids[i] for i in pf], X_fit[pf],
+            [val_uids[i] for i in pv], X_val[pv],
+            [test_uids[i] for i in pt], X_test[pt])
+        for key in ('selected_k', 'validation_silhouette', 'test_silhouette',
+                    'test_mean_squared_centroid_distance', 'cluster_centers',
+                    'fit_cluster_sizes', 'clusters', 'audit_statistics',
+                    'test_users'):
+            self.assertEqual(base[key], shuffled[key], key)
+
+    def test_tie_selection_reports_selected_candidate_silhouette(self):
+        fit_uids, X_fit, val_uids, X_val, test_uids, X_test = _three_cluster_arrays()
+        scores = [0.7, 0.7 + 5e-13, 0.6, 0.5, 0.4]
+        calls = {'i': 0}
+
+        def fake_score(X, labels, metric='euclidean'):
+            value = scores[calls['i']]
+            calls['i'] += 1
+            return value
+
+        with mock.patch('sklearn.metrics.silhouette_score', side_effect=fake_score):
+            res = T.evaluate_kmeans_arrays(
+                fit_uids, X_fit, val_uids, X_val, test_uids, X_test)
+        self.assertEqual(res['selected_k'], 2)
+        self.assertEqual(res['validation_silhouette'], 0.7)
+        self.assertAlmostEqual(res['best_validation_silhouette'], 0.7 + 5e-13)
+        self.assertEqual(res['candidate_k_results'][0]['validation_silhouette'],
+                         0.7)
+
+    def test_negative_silhouette_outside_audit_counts_all_test_users(self):
+        fit_uids, X_fit, val_uids, X_val, test_uids, X_test = (
+            _three_cluster_arrays(test_per_cluster=20))
+        self.assertEqual(len(test_uids), 60)
+        fake_samples = np.full(60, 0.3, dtype=np.float64)
+        fake_samples[2] = -0.9
+        audit_indices = T.equidistant_audit_indices(60)
+        self.assertNotIn(2, audit_indices)
+        with mock.patch('sklearn.metrics.silhouette_score', return_value=0.3), \
+             mock.patch('sklearn.metrics.silhouette_samples',
+                        return_value=fake_samples):
+            res = T.evaluate_kmeans_arrays(
+                fit_uids, X_fit, val_uids, X_val, test_uids, X_test)
+        stats = res['audit_statistics']
+        self.assertEqual(stats['needs_review_count'], 1)
+        self.assertEqual(stats['audit_needs_review_count'], 0)
+        self.assertEqual(len(res['test_users']), 60)
+        self.assertTrue(all(u['silhouette'] is not None
+                            for u in res['test_users']))
 
     def test_invalid_candidates_record_reason_and_no_fabricated_selection(self):
         rng = np.random.RandomState(3)
@@ -352,6 +491,11 @@ class TestIter4KMeansToolContractAndHarnessIntegration(unittest.TestCase):
         self.assertEqual([c['k'] for c in summary['candidate_k_results']],
                          [2, 3, 4, 5, 6])
         self.assertEqual(len(summary['clusters']), summary['selected_k'])
+        selected_candidate = next(
+            c for c in summary['candidate_k_results']
+            if c['k'] == summary['selected_k'])
+        self.assertEqual(summary['validation_silhouette'],
+                         selected_candidate['validation_silhouette'])
         self.assertEqual(summary['audit_user_count'],
                          min(T.MAX_AUDIT_USERS, summary['test_user_count']))
 
@@ -375,12 +519,70 @@ class TestIter4KMeansToolContractAndHarnessIntegration(unittest.TestCase):
                          summary['test_user_count'])
         self.assertEqual(len(det['cluster_centers']), summary['selected_k'])
         self.assertTrue(all(len(c) == 18 for c in det['cluster_centers']))
+        self.assertIn('model_uri', rep)
+        self.assertIn('model_spec_uri', rep)
+        self.assertIn('environment', rep)
+        self.assertIn('scikit_learn', rep['environment'])
+        self.assertIn('numpy', rep['environment'])
+        self.assertEqual(res['metrics']['model_uri'], rep['model_uri'])
+        model_file = os.path.join(self.tmp.name, *rep['model_uri'].split('/'))
+        self.assertTrue(os.path.isfile(model_file))
+        loaded_model = joblib.load(model_file)
+        self.assertEqual(loaded_model.n_clusters, summary['selected_k'])
+        self.assertEqual(loaded_model.cluster_centers_.shape,
+                         (summary['selected_k'], 18))
+        spec_file = os.path.join(self.tmp.name,
+                                 *rep['model_spec_uri'].split('/'))
+        self.assertTrue(os.path.isfile(spec_file))
+        with open(spec_file, 'r', encoding='utf-8') as f:
+            model_spec = json.load(f)
+        self.assertEqual(model_spec['selected_k'], summary['selected_k'])
+        self.assertEqual(model_spec['feature_order'], list(P.FEATURE_ORDER))
+        self.assertEqual(model_spec['kmeans_params'], T.KMEANS_PARAMS)
+        self.assertEqual(len(model_spec['cluster_centers']),
+                         summary['selected_k'])
 
         # 同类型再跑一次（不同 run_id），核心 summary 应逐字段一致
         with mock.patch.dict(os.environ, self.env_patch):
             res2 = T.run_kmeans_genre_evaluation(
                 self._payload(run_id='b-action-2'))
         self.assertEqual(res['summary'], res2['summary'])
+
+    def test_partial_when_test_silhouette_unavailable_and_empty_cluster_invalid(self):
+        a = [0.0] * 18
+        b = [10.0] + [0.0] * 17
+        rows = {
+            'fit': [
+                {'user_id': i + 1, 'vector': a if i % 2 == 0 else b}
+                for i in range(10)
+            ],
+            'validation': [
+                {'user_id': 101 + i, 'vector': a if i % 2 == 0 else b}
+                for i in range(6)
+            ],
+            # 测试用户全部落在同一个簇：测试轮廓系数不可计算 -> PARTIAL
+            'test': [
+                {'user_id': 201 + i, 'vector': list(a)}
+                for i in range(6)
+            ],
+        }
+        with mock.patch.object(T.P, 'select_genre_splits', return_value=rows):
+            with mock.patch.dict(os.environ, self.env_patch):
+                res = T.run_kmeans_genre_evaluation(
+                    self._payload(run_id='partial-run'))
+        self.assertEqual(res['status'], 'PARTIAL')
+        self.assertIsNone(res['summary']['test_silhouette'])
+        self.assertIsNone(res['summary']['needs_review_count'])
+        self.assertIsNone(res['summary']['worst_audit_user_id'])
+        self.assertEqual(res['error']['code'], 'PARTIAL_RESULT')
+        by_k = {c['k']: c for c in res['summary']['candidate_k_results']}
+        self.assertFalse(by_k[3]['valid'])
+        self.assertIn('非空簇', by_k[3]['invalid_reason'])
+        rep_file = os.path.join(self.tmp.name, *res['report_uri'].split('/'))
+        with open(rep_file, 'r', encoding='utf-8') as f:
+            rep = json.load(f)
+        self.assertEqual(rep['status'], 'PARTIAL')
+        self.assertIsNone(rep['full_test_metrics']['test_silhouette'])
 
     def test_cli_stdin_protocol(self):
         script = os.path.join(

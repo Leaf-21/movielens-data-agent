@@ -29,6 +29,7 @@
 import argparse
 import json
 import os
+import platform
 import sys
 import time
 import tracemalloc
@@ -89,6 +90,28 @@ def _as_nonempty_str(val):
     return val.strip() if isinstance(val, str) and val.strip() else None
 
 
+def environment_info():
+    """记录实际运行环境版本，便于结果溯源（成员 C 报告/复现需登记）。"""
+    np, _, _, _ = _ml_deps()
+    try:
+        import sklearn
+        sklearn_version = sklearn.__version__
+    except Exception:
+        sklearn_version = None
+    try:
+        import joblib
+        joblib_version = joblib.__version__
+    except Exception:
+        joblib_version = None
+    return {
+        'python': platform.python_version(),
+        'platform': platform.platform(),
+        'numpy': np.__version__,
+        'scikit_learn': sklearn_version,
+        'joblib': joblib_version,
+    }
+
+
 def _resolve_output_dir(output_uri, root=None):
     out_root = os.environ.get('ML_ITER4_OUTPUT_ROOT')
     base_root = (
@@ -105,7 +128,13 @@ def _resolve_output_dir(output_uri, root=None):
             raise ValueError('output_uri 不能包含路径回溯段: %r' % (output_uri,))
         fs_dir = os.path.join(base_root, *parts)
     clean_uri = norm_uri.rstrip('/')
-    return fs_dir, clean_uri + '/report.json', clean_uri + '/detail.json'
+    return (
+        fs_dir,
+        clean_uri + '/report.json',
+        clean_uri + '/detail.json',
+        clean_uri + '/model.joblib',
+        clean_uri + '/model.json',
+    )
 
 
 def _write_json(path, obj):
@@ -328,6 +357,14 @@ def evaluate_kmeans_arrays(fit_uids, fit_matrix, val_uids, val_matrix,
                 warnings.simplefilter('ignore')
                 model.fit(X_fit)
 
+            fit_unique_labels = sorted({int(x) for x in model.labels_})
+            if len(fit_unique_labels) < k_int:
+                entry['invalid_reason'] = (
+                    '拟合集仅形成 %d 个非空簇（K=%d），模型退化'
+                    % (len(fit_unique_labels), k_int))
+                candidate_results.append(entry)
+                continue
+
             val_labels = model.predict(X_val)
             unique_val_labels = sorted({int(x) for x in val_labels})
             if len(unique_val_labels) < 2:
@@ -367,6 +404,11 @@ def evaluate_kmeans_arrays(fit_uids, fit_matrix, val_uids, val_matrix,
             'validation_user_count': n_val,
             'test_user_count': n_test,
         }
+
+    selected_entry = next(
+        c for c in candidate_results if int(c['k']) == int(selected_k))
+    selected_validation_silhouette = float(
+        selected_entry['validation_silhouette'])
 
     model = fitted_models[selected_k]
     centers = np.asarray(model.cluster_centers_, dtype=np.float64)
@@ -456,7 +498,8 @@ def evaluate_kmeans_arrays(fit_uids, fit_matrix, val_uids, val_matrix,
         'selected_k': int(selected_k),
         'tie_candidate_ks': tie_candidate_ks,
         'best_validation_silhouette': best_score,
-        'validation_silhouette': best_score,
+        'validation_silhouette': selected_validation_silhouette,
+        'fitted_model': model,
         'test_silhouette': test_silhouette,
         'test_mean_squared_centroid_distance': mean_squared_centroid_distance,
         'cluster_centers': [[float(x) for x in row] for row in centers.tolist()],
@@ -589,7 +632,8 @@ def _run_kmeans_genre_evaluation_impl(payload, artifact_dir=None):
         n_val = len(val_rows)
         n_test = len(test_rows)
 
-        fs_dir, report_uri, detail_uri = _resolve_output_dir(output_uri, root=root)
+        fs_dir, report_uri, detail_uri, model_uri, model_spec_uri = (
+            _resolve_output_dir(output_uri, root=root))
 
         insufficient_reasons = []
         if n_fit < 2:
@@ -723,10 +767,41 @@ def _run_kmeans_genre_evaluation_impl(payload, artifact_dir=None):
             },
             'audit_needs_review_count': audit_stats['audit_needs_review_count'],
             'tie_candidate_ks': eval_res['tie_candidate_ks'],
+            'model_uri': model_uri,
+            'model_spec_uri': model_spec_uri,
         }
 
         generated_at = P.now_utc()
         commit = P.code_commit(root)
+        environment = environment_info()
+
+        # 保存实际拟合模型（可加载的 sklearn 模型）与可读模型规格（簇心/参数/特征顺序）
+        import joblib
+        os.makedirs(fs_dir, exist_ok=True)
+        joblib.dump(eval_res['fitted_model'], os.path.join(fs_dir, 'model.joblib'))
+        _write_json(os.path.join(fs_dir, 'model.json'), {
+            'model_type': 'sklearn.cluster.KMeans',
+            'tool_name': TOOL_NAME,
+            'tool_version': TOOL_VERSION,
+            'genre': genre,
+            'selected_k': eval_res['selected_k'],
+            'kmeans_params': dict(KMEANS_PARAMS),
+            'feature_order': list(P.FEATURE_ORDER),
+            'cluster_centers': eval_res['cluster_centers'],
+            'n_features': len(P.FEATURE_ORDER),
+            'trained_on': (
+                'fit split only; current genre high-rating count >= %d'
+                % MIN_GENRE_HIGH_RATINGS
+            ),
+            'data_version': data_version,
+            'profile_version': profile_version,
+            'split_id': split_id,
+            't1': t1,
+            'experiment_run_id': run_id,
+            'code_commit': commit,
+            'environment': environment,
+            'generated_at': generated_at,
+        })
 
         report_obj = {
             'status': status,
@@ -742,6 +817,9 @@ def _run_kmeans_genre_evaluation_impl(payload, artifact_dir=None):
             'code_commit': commit,
             'report_uri': report_uri,
             'detail_uri': detail_uri,
+            'model_uri': model_uri,
+            'model_spec_uri': model_spec_uri,
+            'environment': environment,
             'provenance': {
                 'profile_generated_at': bundle['meta'].get('generated_at'),
                 'profile_code_commit': bundle['meta'].get('code_commit'),
@@ -807,6 +885,9 @@ def _run_kmeans_genre_evaluation_impl(payload, artifact_dir=None):
             't1': t1,
             'generated_at': generated_at,
             'code_commit': commit,
+            'environment': environment,
+            'model_uri': model_uri,
+            'model_spec_uri': model_spec_uri,
             'feature_order': list(P.FEATURE_ORDER),
             'definitions': report_obj['definitions'],
             'split_user_counts': {
