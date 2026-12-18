@@ -8,8 +8,17 @@
   "profile_version": "profile-iter4-v1",
   "split_id": "split-iter4-v1",
   "t1": 974862386,
-  "generated_at": "2026-12-18T07:30:43Z",
-  "code_commit": "60eb997",
+  "generated_at": "2026-12-18T07:45:57Z",
+  "code_commit": "5fd10de",
+  "environment": {
+    "python": "3.12.3",
+    "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+    "numpy": "2.5.4",
+    "scikit_learn": "1.9.1",
+    "joblib": "1.6.0"
+  },
+  "model_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Crime/model.joblib",
+  "model_spec_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Crime/model.json",
   "feature_order": [
     "Action",
     "Adventure",
@@ -2415,7 +2424,7 @@
       0.02624991090306694
     ],
     [
-      0.18208846424539613,
+      0.1820884642453961,
       0.08914807666817536,
       0.038673938600715274,
       0.052737565998547134,
@@ -2470,7 +2479,7 @@
         },
         {
           "genre": "Action",
-          "weight": 0.18208846424539613
+          "weight": 0.1820884642453961
         }
       ]
     }
@@ -2495,7 +2504,7 @@
     {
       "user_id": 1225,
       "cluster_id": 1,
-      "centroid_distance": 0.4599876173994674,
+      "centroid_distance": 0.45998761739946736,
       "silhouette": 0.3840609858663966,
       "needs_review": false
     },
@@ -2593,7 +2602,7 @@
     {
       "user_id": 1451,
       "cluster_id": 1,
-      "centroid_distance": 0.1946935620143854,
+      "centroid_distance": 0.19469356201438542,
       "silhouette": 0.26481292474340257,
       "needs_review": false
     },
@@ -2635,7 +2644,7 @@
     {
       "user_id": 1552,
       "cluster_id": 1,
-      "centroid_distance": 0.11218592444565068,
+      "centroid_distance": 0.11218592444565069,
       "silhouette": 0.4345595827474321,
       "needs_review": false
     },
@@ -2705,7 +2714,7 @@
     {
       "user_id": 1683,
       "cluster_id": 1,
-      "centroid_distance": 0.23346156330623585,
+      "centroid_distance": 0.23346156330623583,
       "silhouette": 0.4497133721303193,
       "needs_review": false
     },
@@ -2782,7 +2791,7 @@
     {
       "user_id": 1780,
       "cluster_id": 1,
-      "centroid_distance": 0.20241030250755335,
+      "centroid_distance": 0.2024103025075534,
       "silhouette": 0.2742047885851743,
       "needs_review": false
     },
@@ -2796,7 +2805,7 @@
     {
       "user_id": 1797,
       "cluster_id": 1,
-      "centroid_distance": 0.17619248129212767,
+      "centroid_distance": 0.17619248129212764,
       "silhouette": 0.4861590493056153,
       "needs_review": false
     },
@@ -2824,7 +2833,7 @@
     {
       "user_id": 1836,
       "cluster_id": 1,
-      "centroid_distance": 0.20099643754326268,
+      "centroid_distance": 0.20099643754326263,
       "silhouette": 0.49683761708678215,
       "needs_review": false
     },
@@ -2866,7 +2875,7 @@
     {
       "user_id": 1880,
       "cluster_id": 1,
-      "centroid_distance": 0.12978715027169727,
+      "centroid_distance": 0.1297871502716973,
       "silhouette": 0.3574302553744233,
       "needs_review": false
     },
@@ -2943,7 +2952,7 @@
     {
       "user_id": 2011,
       "cluster_id": 1,
-      "centroid_distance": 0.44758848683770963,
+      "centroid_distance": 0.4475884868377097,
       "silhouette": -0.00992817726114211,
       "needs_review": true
     },
@@ -2985,7 +2994,7 @@
     {
       "user_id": 2070,
       "cluster_id": 1,
-      "centroid_distance": 0.1729278637424401,
+      "centroid_distance": 0.17292786374244012,
       "silhouette": 0.39810625430714897,
       "needs_review": false
     },
@@ -3041,7 +3050,7 @@
     {
       "user_id": 2171,
       "cluster_id": 1,
-      "centroid_distance": 0.24979849271169471,
+      "centroid_distance": 0.2497984927116947,
       "silhouette": 0.4634943392072019,
       "needs_review": false
     },
@@ -3195,7 +3204,7 @@
     {
       "user_id": 2438,
       "cluster_id": 1,
-      "centroid_distance": 0.13286002400325375,
+      "centroid_distance": 0.13286002400325378,
       "silhouette": 0.3527988680057653,
       "needs_review": false
     },
@@ -3216,7 +3225,7 @@
     {
       "user_id": 2477,
       "cluster_id": 1,
-      "centroid_distance": 0.21463953870315372,
+      "centroid_distance": 0.2146395387031537,
       "silhouette": 0.469807998284164,
       "needs_review": false
     },
@@ -3342,7 +3351,7 @@
     {
       "user_id": 2692,
       "cluster_id": 1,
-      "centroid_distance": 0.206085406800228,
+      "centroid_distance": 0.20608540680022802,
       "silhouette": 0.20941727122048864,
       "needs_review": false
     },
@@ -3517,21 +3526,21 @@
     {
       "user_id": 3013,
       "cluster_id": 1,
-      "centroid_distance": 0.3222694001339034,
+      "centroid_distance": 0.32226940013390337,
       "silhouette": 0.35783742415130104,
       "needs_review": false
     },
     {
       "user_id": 3018,
       "cluster_id": 1,
-      "centroid_distance": 0.17506186225598214,
+      "centroid_distance": 0.17506186225598216,
       "silhouette": 0.2250472373051262,
       "needs_review": false
     },
     {
       "user_id": 3031,
       "cluster_id": 1,
-      "centroid_distance": 0.2180786088807049,
+      "centroid_distance": 0.21807860888070488,
       "silhouette": 0.46149405719975495,
       "needs_review": false
     },
@@ -3573,21 +3582,21 @@
     {
       "user_id": 3067,
       "cluster_id": 1,
-      "centroid_distance": 0.13533792690804286,
+      "centroid_distance": 0.13533792690804283,
       "silhouette": 0.48389542600197205,
       "needs_review": false
     },
     {
       "user_id": 3075,
       "cluster_id": 1,
-      "centroid_distance": 0.1348134262549393,
+      "centroid_distance": 0.13481342625493928,
       "silhouette": 0.43889079202212267,
       "needs_review": false
     },
     {
       "user_id": 3087,
       "cluster_id": 1,
-      "centroid_distance": 0.24877839093421159,
+      "centroid_distance": 0.2487783909342116,
       "silhouette": 0.29000949146926747,
       "needs_review": false
     },
@@ -3601,7 +3610,7 @@
     {
       "user_id": 3093,
       "cluster_id": 1,
-      "centroid_distance": 0.2675742545921026,
+      "centroid_distance": 0.26757425459210255,
       "silhouette": 0.5001926895553108,
       "needs_review": false
     },
@@ -3657,7 +3666,7 @@
     {
       "user_id": 3142,
       "cluster_id": 1,
-      "centroid_distance": 0.21787712372893622,
+      "centroid_distance": 0.2178771237289362,
       "silhouette": 0.4775331276863394,
       "needs_review": false
     },
@@ -3720,14 +3729,14 @@
     {
       "user_id": 3195,
       "cluster_id": 1,
-      "centroid_distance": 0.21603135589686023,
+      "centroid_distance": 0.21603135589686026,
       "silhouette": 0.15841289717758225,
       "needs_review": false
     },
     {
       "user_id": 3207,
       "cluster_id": 1,
-      "centroid_distance": 0.42792517494711085,
+      "centroid_distance": 0.4279251749471109,
       "silhouette": 0.08370258315669928,
       "needs_review": false
     },
@@ -3741,7 +3750,7 @@
     {
       "user_id": 3224,
       "cluster_id": 1,
-      "centroid_distance": 0.09701124909719945,
+      "centroid_distance": 0.09701124909719944,
       "silhouette": 0.5053373963599765,
       "needs_review": false
     },
@@ -3762,7 +3771,7 @@
     {
       "user_id": 3241,
       "cluster_id": 1,
-      "centroid_distance": 0.22190424473939843,
+      "centroid_distance": 0.2219042447393984,
       "silhouette": 0.45799964792751635,
       "needs_review": false
     },
@@ -3818,7 +3827,7 @@
     {
       "user_id": 3293,
       "cluster_id": 1,
-      "centroid_distance": 0.4342065567229822,
+      "centroid_distance": 0.43420655672298225,
       "silhouette": 0.07906494329443012,
       "needs_review": false
     },
@@ -3846,7 +3855,7 @@
     {
       "user_id": 3312,
       "cluster_id": 1,
-      "centroid_distance": 0.1753483096485308,
+      "centroid_distance": 0.17534830964853082,
       "silhouette": 0.2371779333184308,
       "needs_review": false
     },
@@ -3895,7 +3904,7 @@
     {
       "user_id": 3389,
       "cluster_id": 1,
-      "centroid_distance": 0.25675898129901126,
+      "centroid_distance": 0.2567589812990113,
       "silhouette": 0.07901565111155104,
       "needs_review": false
     },
@@ -3979,7 +3988,7 @@
     {
       "user_id": 3472,
       "cluster_id": 1,
-      "centroid_distance": 0.18594823641415067,
+      "centroid_distance": 0.1859482364141507,
       "silhouette": 0.2499295904600817,
       "needs_review": false
     },
@@ -4014,7 +4023,7 @@
     {
       "user_id": 3527,
       "cluster_id": 1,
-      "centroid_distance": 0.2839487675442919,
+      "centroid_distance": 0.28394876754429194,
       "silhouette": 0.08199695881084541,
       "needs_review": false
     },
@@ -4119,7 +4128,7 @@
     {
       "user_id": 3659,
       "cluster_id": 1,
-      "centroid_distance": 0.18302846908237302,
+      "centroid_distance": 0.18302846908237305,
       "silhouette": 0.3061319800043017,
       "needs_review": false
     },
@@ -4133,7 +4142,7 @@
     {
       "user_id": 3681,
       "cluster_id": 1,
-      "centroid_distance": 0.2161291461593785,
+      "centroid_distance": 0.21612914615937853,
       "silhouette": 0.10620545763456124,
       "needs_review": false
     },
@@ -4182,7 +4191,7 @@
     {
       "user_id": 3729,
       "cluster_id": 1,
-      "centroid_distance": 0.14940140468127316,
+      "centroid_distance": 0.1494014046812732,
       "silhouette": 0.33242113956921127,
       "needs_review": false
     },
@@ -4203,14 +4212,14 @@
     {
       "user_id": 3747,
       "cluster_id": 1,
-      "centroid_distance": 0.1718614031798364,
+      "centroid_distance": 0.17186140317983636,
       "silhouette": 0.445700476983014,
       "needs_review": false
     },
     {
       "user_id": 3755,
       "cluster_id": 1,
-      "centroid_distance": 0.15170923252671337,
+      "centroid_distance": 0.15170923252671334,
       "silhouette": 0.5017749798902198,
       "needs_review": false
     },
@@ -4245,7 +4254,7 @@
     {
       "user_id": 3825,
       "cluster_id": 1,
-      "centroid_distance": 0.1967039244780784,
+      "centroid_distance": 0.19670392447807844,
       "silhouette": 0.30934121400923553,
       "needs_review": false
     },
@@ -4287,7 +4296,7 @@
     {
       "user_id": 3848,
       "cluster_id": 1,
-      "centroid_distance": 0.24085776558077185,
+      "centroid_distance": 0.24085776558077188,
       "silhouette": 0.4058094964220953,
       "needs_review": false
     },
@@ -4357,7 +4366,7 @@
     {
       "user_id": 3934,
       "cluster_id": 1,
-      "centroid_distance": 0.44120394740374025,
+      "centroid_distance": 0.4412039474037403,
       "silhouette": 0.01422963007722508,
       "needs_review": false
     },
@@ -4392,7 +4401,7 @@
     {
       "user_id": 3971,
       "cluster_id": 1,
-      "centroid_distance": 0.23682841592676981,
+      "centroid_distance": 0.2368284159267698,
       "silhouette": 0.4774144876314061,
       "needs_review": false
     },
@@ -4532,7 +4541,7 @@
     {
       "user_id": 4140,
       "cluster_id": 1,
-      "centroid_distance": 0.21428259685097936,
+      "centroid_distance": 0.2142825968509794,
       "silhouette": 0.14777081146629664,
       "needs_review": false
     },
@@ -4644,7 +4653,7 @@
     {
       "user_id": 4326,
       "cluster_id": 1,
-      "centroid_distance": 0.5669107332855252,
+      "centroid_distance": 0.5669107332855251,
       "silhouette": 0.36466363281611375,
       "needs_review": false
     },
@@ -4693,7 +4702,7 @@
     {
       "user_id": 4396,
       "cluster_id": 1,
-      "centroid_distance": 0.3346848720116889,
+      "centroid_distance": 0.33468487201168895,
       "silhouette": 0.3071576232939142,
       "needs_review": false
     },
@@ -4721,7 +4730,7 @@
     {
       "user_id": 4416,
       "cluster_id": 1,
-      "centroid_distance": 0.22776861997870457,
+      "centroid_distance": 0.2277686199787046,
       "silhouette": 0.16222425050967496,
       "needs_review": false
     },
@@ -4749,7 +4758,7 @@
     {
       "user_id": 4449,
       "cluster_id": 1,
-      "centroid_distance": 0.36583290360188225,
+      "centroid_distance": 0.3658329036018823,
       "silhouette": 0.03986573296392285,
       "needs_review": false
     },
@@ -4791,7 +4800,7 @@
     {
       "user_id": 4531,
       "cluster_id": 1,
-      "centroid_distance": 0.16571718081882705,
+      "centroid_distance": 0.16571718081882708,
       "silhouette": 0.2919494218635509,
       "needs_review": false
     },
@@ -4882,7 +4891,7 @@
     {
       "user_id": 4673,
       "cluster_id": 1,
-      "centroid_distance": 0.11520436216875511,
+      "centroid_distance": 0.11520436216875513,
       "silhouette": 0.358376660832385,
       "needs_review": false
     },
@@ -4896,14 +4905,14 @@
     {
       "user_id": 4682,
       "cluster_id": 1,
-      "centroid_distance": 0.10127452765659144,
+      "centroid_distance": 0.10127452765659142,
       "silhouette": 0.4918573153903229,
       "needs_review": false
     },
     {
       "user_id": 4729,
       "cluster_id": 1,
-      "centroid_distance": 0.27689510520802757,
+      "centroid_distance": 0.2768951052080275,
       "silhouette": 0.49517132773810313,
       "needs_review": false
     },
@@ -5001,7 +5010,7 @@
     {
       "user_id": 4832,
       "cluster_id": 1,
-      "centroid_distance": 0.16545425178289266,
+      "centroid_distance": 0.1654542517828927,
       "silhouette": 0.3285126387899461,
       "needs_review": false
     },
@@ -5064,7 +5073,7 @@
     {
       "user_id": 4903,
       "cluster_id": 1,
-      "centroid_distance": 0.35412733247547185,
+      "centroid_distance": 0.3541273324754718,
       "silhouette": 0.4440527157537835,
       "needs_review": false
     },
@@ -5078,7 +5087,7 @@
     {
       "user_id": 4922,
       "cluster_id": 1,
-      "centroid_distance": 0.2997915779511535,
+      "centroid_distance": 0.29979157795115347,
       "silhouette": 0.4589808544466371,
       "needs_review": false
     },
@@ -5106,7 +5115,7 @@
     {
       "user_id": 4995,
       "cluster_id": 1,
-      "centroid_distance": 0.11587526136947746,
+      "centroid_distance": 0.11587526136947744,
       "silhouette": 0.5011415449372593,
       "needs_review": false
     },
@@ -5120,7 +5129,7 @@
     {
       "user_id": 5024,
       "cluster_id": 1,
-      "centroid_distance": 0.4016060483275831,
+      "centroid_distance": 0.40160604832758307,
       "silhouette": 0.31461952130047904,
       "needs_review": false
     },
@@ -5162,7 +5171,7 @@
     {
       "user_id": 5087,
       "cluster_id": 1,
-      "centroid_distance": 0.16459604765410196,
+      "centroid_distance": 0.164596047654102,
       "silhouette": 0.30621168983824054,
       "needs_review": false
     },
@@ -5218,7 +5227,7 @@
     {
       "user_id": 5166,
       "cluster_id": 1,
-      "centroid_distance": 0.25197701160837144,
+      "centroid_distance": 0.2519770116083714,
       "silhouette": 0.4262418074670196,
       "needs_review": false
     },
@@ -5274,7 +5283,7 @@
     {
       "user_id": 5212,
       "cluster_id": 1,
-      "centroid_distance": 0.3006222963877187,
+      "centroid_distance": 0.30062229638771865,
       "silhouette": 0.41174310403242353,
       "needs_review": false
     },
@@ -5302,7 +5311,7 @@
     {
       "user_id": 5277,
       "cluster_id": 1,
-      "centroid_distance": 0.17081313213201962,
+      "centroid_distance": 0.17081313213201965,
       "silhouette": 0.23640548456491342,
       "needs_review": false
     },
@@ -5372,7 +5381,7 @@
     {
       "user_id": 5376,
       "cluster_id": 1,
-      "centroid_distance": 0.21934499542144367,
+      "centroid_distance": 0.2193449954214437,
       "silhouette": 0.19392417904953646,
       "needs_review": false
     },
@@ -5400,7 +5409,7 @@
     {
       "user_id": 5427,
       "cluster_id": 1,
-      "centroid_distance": 0.1572501852619624,
+      "centroid_distance": 0.15725018526196238,
       "silhouette": 0.4619731387317429,
       "needs_review": false
     },
@@ -5428,7 +5437,7 @@
     {
       "user_id": 5448,
       "cluster_id": 1,
-      "centroid_distance": 0.2507691035641746,
+      "centroid_distance": 0.25076910356417453,
       "silhouette": 0.4963945723387494,
       "needs_review": false
     },
@@ -5470,21 +5479,21 @@
     {
       "user_id": 5470,
       "cluster_id": 1,
-      "centroid_distance": 0.23199379254478436,
+      "centroid_distance": 0.23199379254478433,
       "silhouette": 0.4552304963319033,
       "needs_review": false
     },
     {
       "user_id": 5494,
       "cluster_id": 1,
-      "centroid_distance": 0.18926320122763954,
+      "centroid_distance": 0.18926320122763957,
       "silhouette": 0.3702927296815183,
       "needs_review": false
     },
     {
       "user_id": 5496,
       "cluster_id": 1,
-      "centroid_distance": 0.1875231536455314,
+      "centroid_distance": 0.18752315364553138,
       "silhouette": 0.4095297319106163,
       "needs_review": false
     },
@@ -5498,14 +5507,14 @@
     {
       "user_id": 5530,
       "cluster_id": 1,
-      "centroid_distance": 0.20316028658603782,
+      "centroid_distance": 0.2031602865860378,
       "silhouette": 0.4903962371671433,
       "needs_review": false
     },
     {
       "user_id": 5547,
       "cluster_id": 1,
-      "centroid_distance": 0.5033930897005419,
+      "centroid_distance": 0.5033930897005418,
       "silhouette": 0.3430796067102204,
       "needs_review": false
     },
@@ -5533,7 +5542,7 @@
     {
       "user_id": 5572,
       "cluster_id": 1,
-      "centroid_distance": 0.3087179358668094,
+      "centroid_distance": 0.30871793586680946,
       "silhouette": 0.08199301894843057,
       "needs_review": false
     },
@@ -5603,7 +5612,7 @@
     {
       "user_id": 5724,
       "cluster_id": 1,
-      "centroid_distance": 0.16461668887657288,
+      "centroid_distance": 0.1646166888765729,
       "silhouette": 0.3336416131942593,
       "needs_review": false
     },
@@ -5645,14 +5654,14 @@
     {
       "user_id": 5792,
       "cluster_id": 1,
-      "centroid_distance": 0.25836029475173694,
+      "centroid_distance": 0.2583602947517369,
       "silhouette": 0.39644701206617294,
       "needs_review": false
     },
     {
       "user_id": 5795,
       "cluster_id": 1,
-      "centroid_distance": 0.11034466150746672,
+      "centroid_distance": 0.1103446615074667,
       "silhouette": 0.4750977111121616,
       "needs_review": false
     },
@@ -5680,7 +5689,7 @@
     {
       "user_id": 5831,
       "cluster_id": 1,
-      "centroid_distance": 0.08034037933504798,
+      "centroid_distance": 0.08034037933504797,
       "silhouette": 0.46627617878622196,
       "needs_review": false
     },
@@ -5694,7 +5703,7 @@
     {
       "user_id": 5841,
       "cluster_id": 1,
-      "centroid_distance": 0.26666279916116764,
+      "centroid_distance": 0.2666627991611676,
       "silhouette": 0.3984343381599745,
       "needs_review": false
     },
@@ -5715,7 +5724,7 @@
     {
       "user_id": 5847,
       "cluster_id": 1,
-      "centroid_distance": 0.2765766778576726,
+      "centroid_distance": 0.27657667785767265,
       "silhouette": 0.12562262429231966,
       "needs_review": false
     },
@@ -5764,7 +5773,7 @@
     {
       "user_id": 5915,
       "cluster_id": 1,
-      "centroid_distance": 0.19329955518034722,
+      "centroid_distance": 0.19329955518034725,
       "silhouette": 0.27646793534275893,
       "needs_review": false
     },
@@ -5778,7 +5787,7 @@
     {
       "user_id": 5942,
       "cluster_id": 1,
-      "centroid_distance": 0.16778168972823757,
+      "centroid_distance": 0.16778168972823754,
       "silhouette": 0.4800537437208957,
       "needs_review": false
     },
@@ -5910,7 +5919,7 @@
       "user_id": 2692,
       "test_index": 123,
       "cluster_id": 1,
-      "centroid_distance": 0.206085406800228,
+      "centroid_distance": 0.20608540680022802,
       "silhouette": 0.20941727122048864,
       "needs_review": false
     },
@@ -5974,7 +5983,7 @@
       "user_id": 3747,
       "test_index": 246,
       "cluster_id": 1,
-      "centroid_distance": 0.1718614031798364,
+      "centroid_distance": 0.17186140317983636,
       "silhouette": 0.445700476983014,
       "needs_review": false
     },
@@ -6070,7 +6079,7 @@
       "user_id": 5530,
       "test_index": 431,
       "cluster_id": 1,
-      "centroid_distance": 0.20316028658603782,
+      "centroid_distance": 0.2031602865860378,
       "silhouette": 0.4903962371671433,
       "needs_review": false
     },
@@ -6086,7 +6095,7 @@
       "user_id": 5847,
       "test_index": 462,
       "cluster_id": 1,
-      "centroid_distance": 0.2765766778576726,
+      "centroid_distance": 0.27657667785767265,
       "silhouette": 0.12562262429231966,
       "needs_review": false
     },

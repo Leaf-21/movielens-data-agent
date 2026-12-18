@@ -119,7 +119,7 @@ done
 - 专项运行 ID：`memberb-iter4-v1-special`（报告：`reports/iter4/memberb-iter4-v1-special/...`）
 - 批量运行 ID：`memberb-iter4-v1-batch`（报告：`reports/iter4/memberb-iter4-v1-batch/...`）
 - 汇总表：`reports/iter4/memberb-iter4-v1-summary.md`、`reports/iter4/memberb-iter4-v1-summary.json`
-- 每类产物包含 `report.json`、`detail.json`、`model.joblib`、`model.json`；报告中的 `code_commit` 记录生成该批结果时的工具代码提交，`environment` 记录实际运行依赖版本。
+- 每类产物包含 `report.json`、`detail.json`、`model.joblib`、`model.json`；本次 11 次结果的 `code_commit` 均为 `5fd10de`（工具代码提交），`environment` 记录实际运行依赖版本。
 
 ### 3.1 Action 专项
 
@@ -225,7 +225,7 @@ python3 -m unittest -v test_iter4_kmeans_tool
 - 若某候选 K 因样本量/簇数条件无效，会在 `candidate_k_results[].invalid_reason` 写明原因并排除比较；本次 11 次真实数据调用 5 个候选 K 均有效。
 - `needs_review_count` 当前口径为全部测试用户中个人轮廓系数 `< 0` 的人数，抽查中的负值人数另记在 `metrics.audit_needs_review_count`；建议与成员 C 及验收方再确认一次对 PDF 措辞的读法。
 - 正式实验环境需统一数据快照、画像/划分版本、工具 commit 与模型配置；本说明中的 run_id 仅为 B 本地验证，不要与 E5–E8 的正式 run_id 混用。
-- 本交付的 3.1/3.2 本地结果是在工具代码提交后重新生成并另做一次结果提交；复现时请检出报告中 `code_commit` 对应的提交。
+- 本交付的 3.1/3.2 本地结果是在工具代码提交 `5fd10de` 后重新生成并另做一次结果提交；复现时请检出报告中 `code_commit` 对应的提交。
 
 ## 九、交付检查
 

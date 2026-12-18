@@ -4,7 +4,9 @@
 - 画像版本：`profile-iter4-v1`
 - 全局划分：`split-iter4-v1`（T1=974862386）
 - 工具：`evaluate_kmeans_for_genre`，工具版本：`kmeans-iter4-v1`
-- 生成时间：2026-12-18T07:30:56Z
+- 工具代码提交：`5fd10de`（每份报告 `code_commit` 与此一致）
+- 运行环境：Python 3.12.3 / numpy 2.5.4 / scikit-learn 1.9.1 / joblib 1.6.0
+- 生成时间：2026-12-18T07:46:13Z
 - 专项运行 ID：`memberb-iter4-v1-special`
 - 批量运行 ID：`memberb-iter4-v1-batch`
 
@@ -29,4 +31,4 @@
 | Sci-Fi | SUCCESS | 1781 | 445 | 560 | 2 | 0.305782 | 0.312443 | 0.131777 | 27 | 32 | 3819 | -0.064738 |
 | Thriller | SUCCESS | 2201 | 551 | 696 | 2 | 0.288022 | 0.295761 | 0.140208 | 19 | 32 | 3726 | -0.016826 |
 
-完整逐类报告与核查明细位于 `reports/iter4/memberb-iter4-v1-special/evaluate_kmeans_for_genre/<genre>/` 与 `reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/<genre>/`。
+完整逐类报告、模型与核查明细位于 `reports/iter4/memberb-iter4-v1-special/evaluate_kmeans_for_genre/<genre>/` 与 `reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/<genre>/`。每类目录含 `report.json`、`detail.json`、`model.joblib`、`model.json`。

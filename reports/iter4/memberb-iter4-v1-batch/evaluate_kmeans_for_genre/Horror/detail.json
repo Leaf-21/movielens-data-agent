@@ -8,8 +8,17 @@
   "profile_version": "profile-iter4-v1",
   "split_id": "split-iter4-v1",
   "t1": 974862386,
-  "generated_at": "2026-12-18T07:30:47Z",
-  "code_commit": "60eb997",
+  "generated_at": "2026-12-18T07:46:03Z",
+  "code_commit": "5fd10de",
+  "environment": {
+    "python": "3.12.3",
+    "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+    "numpy": "2.5.4",
+    "scikit_learn": "1.9.1",
+    "joblib": "1.6.0"
+  },
+  "model_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Horror/model.joblib",
+  "model_spec_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Horror/model.json",
   "feature_order": [
     "Action",
     "Adventure",
@@ -1551,7 +1560,7 @@
       0.5171054728478238,
       0.2422327327985102,
       0.040608298073374585,
-      0.05070732221479467,
+      0.05070732221479466,
       0.2084841096495508,
       0.08416160876427678,
       0.002790964644336087,
@@ -1559,7 +1568,7 @@
       0.0559561351913624,
       0.02189894722291264,
       0.11124915646676775,
-      0.024667795885116566,
+      0.02466779588511657,
       0.03683528516109867,
       0.08657475641238482,
       0.39541331389046724,
@@ -1571,15 +1580,15 @@
       0.2180660246319266,
       0.09234714854430683,
       0.018920339316493548,
-      0.023791290958207013,
+      0.023791290958207006,
       0.21057786667409562,
       0.05200127094102339,
       0.005997232332245183,
-      0.15949417314660916,
+      0.1594941731466091,
       0.01437332960766008,
       0.021926427207860054,
       0.5889476229314884,
-      0.018503721038837958,
+      0.018503721038837965,
       0.03821677352719921,
       0.064849678120783,
       0.20961151748315984,
@@ -1660,7 +1669,7 @@
     {
       "user_id": 1215,
       "cluster_id": 1,
-      "centroid_distance": 0.4089015842543892,
+      "centroid_distance": 0.40890158425438927,
       "silhouette": 0.2646233677973266,
       "needs_review": false
     },
@@ -1688,7 +1697,7 @@
     {
       "user_id": 1341,
       "cluster_id": 2,
-      "centroid_distance": 0.3478371137432477,
+      "centroid_distance": 0.34783711374324766,
       "silhouette": 0.446219965178775,
       "needs_review": false
     },
@@ -2052,7 +2061,7 @@
     {
       "user_id": 2144,
       "cluster_id": 2,
-      "centroid_distance": 0.23610483238085994,
+      "centroid_distance": 0.23610483238085997,
       "silhouette": 0.23416865653886615,
       "needs_review": false
     },
@@ -2458,7 +2467,7 @@
     {
       "user_id": 3207,
       "cluster_id": 2,
-      "centroid_distance": 0.28245244587853063,
+      "centroid_distance": 0.2824524458785307,
       "silhouette": -0.08054814237392777,
       "needs_review": true
     },
@@ -2850,7 +2859,7 @@
     {
       "user_id": 3990,
       "cluster_id": 2,
-      "centroid_distance": 0.462384762186833,
+      "centroid_distance": 0.4623847621868331,
       "silhouette": -0.05228576277595885,
       "needs_review": true
     },
@@ -2864,7 +2873,7 @@
     {
       "user_id": 3998,
       "cluster_id": 2,
-      "centroid_distance": 0.3752052377745765,
+      "centroid_distance": 0.37520523777457643,
       "silhouette": 0.32731892739858287,
       "needs_review": false
     },
@@ -3172,7 +3181,7 @@
     {
       "user_id": 4591,
       "cluster_id": 1,
-      "centroid_distance": 0.2905148433503739,
+      "centroid_distance": 0.290514843350374,
       "silhouette": 0.07509730702986542,
       "needs_review": false
     },
@@ -3578,7 +3587,7 @@
     {
       "user_id": 5909,
       "cluster_id": 2,
-      "centroid_distance": 0.28390213319263957,
+      "centroid_distance": 0.2839021331926395,
       "silhouette": 0.5233921668987465,
       "needs_review": false
     },
@@ -3784,7 +3793,7 @@
       "user_id": 3990,
       "test_index": 171,
       "cluster_id": 2,
-      "centroid_distance": 0.462384762186833,
+      "centroid_distance": 0.4623847621868331,
       "silhouette": -0.05228576277595885,
       "needs_review": true
     },

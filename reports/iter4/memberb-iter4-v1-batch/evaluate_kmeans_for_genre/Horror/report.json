@@ -8,10 +8,19 @@
   "profile_version": "profile-iter4-v1",
   "split_id": "split-iter4-v1",
   "t1": 974862386,
-  "generated_at": "2026-12-18T07:30:47Z",
-  "code_commit": "60eb997",
+  "generated_at": "2026-12-18T07:46:03Z",
+  "code_commit": "5fd10de",
   "report_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Horror/report.json",
   "detail_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Horror/detail.json",
+  "model_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Horror/model.joblib",
+  "model_spec_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Horror/model.json",
+  "environment": {
+    "python": "3.12.3",
+    "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+    "numpy": "2.5.4",
+    "scikit_learn": "1.9.1",
+    "joblib": "1.6.0"
+  },
   "provenance": {
     "profile_generated_at": "2026-12-18T06:32:57Z",
     "profile_code_commit": "6b38649",
@@ -291,8 +300,8 @@
     "worst_audit_user_silhouette": -0.05228576277595885
   },
   "metrics": {
-    "elapsed_ms": 1311,
-    "peak_alloc_bytes": 14276900,
+    "elapsed_ms": 1576,
+    "peak_alloc_bytes": 14276853,
     "candidate_count": 5,
     "valid_candidate_count": 5,
     "global_split_counts": {
@@ -309,7 +318,9 @@
     "audit_needs_review_count": 2,
     "tie_candidate_ks": [
       3
-    ]
+    ],
+    "model_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Horror/model.joblib",
+    "model_spec_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Horror/model.json"
   },
   "warnings": [],
   "error": null

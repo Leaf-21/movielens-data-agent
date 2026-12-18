@@ -1,6 +1,13 @@
 {
-  "generated_at": "2026-12-18T07:30:56Z",
-  "code_commit": "60eb997",
+  "generated_at": "2026-12-18T07:46:13Z",
+  "code_commit": "5fd10de",
+  "environment": {
+    "python": "3.12.3",
+    "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+    "numpy": "2.5.4",
+    "scikit_learn": "1.9.1",
+    "joblib": "1.6.0"
+  },
   "data_version": "movielens-1m-v2-clean-v1",
   "profile_version": "profile-iter4-v1",
   "split_id": "split-iter4-v1",
@@ -14,6 +21,8 @@
     "experiment_run_id": "memberb-iter4-v1-special",
     "report_uri": "reports/iter4/memberb-iter4-v1-special/evaluate_kmeans_for_genre/Action/report.json",
     "detail_uri": "reports/iter4/memberb-iter4-v1-special/evaluate_kmeans_for_genre/Action/detail.json",
+    "model_uri": "reports/iter4/memberb-iter4-v1-special/evaluate_kmeans_for_genre/Action/model.joblib",
+    "model_spec_uri": "reports/iter4/memberb-iter4-v1-special/evaluate_kmeans_for_genre/Action/model.json",
     "tool_version": "kmeans-iter4-v1",
     "summary": {
       "fit_user_count": 2268,
@@ -86,11 +95,11 @@
             },
             {
               "genre": "Sci-Fi",
-              "weight": 0.36385798160198896
+              "weight": 0.3638579816019889
             },
             {
               "genre": "Thriller",
-              "weight": 0.2917009518894727
+              "weight": 0.29170095188947265
             }
           ]
         }
@@ -124,6 +133,8 @@
         "experiment_run_id": "memberb-iter4-v1-batch",
         "report_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Action/report.json",
         "detail_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Action/detail.json",
+        "model_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Action/model.joblib",
+        "model_spec_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Action/model.json",
         "tool_version": "kmeans-iter4-v1",
         "summary": {
           "fit_user_count": 2268,
@@ -196,11 +207,11 @@
                 },
                 {
                   "genre": "Sci-Fi",
-                  "weight": 0.3638579816019889
+                  "weight": 0.36385798160198896
                 },
                 {
                   "genre": "Thriller",
-                  "weight": 0.29170095188947265
+                  "weight": 0.2917009518894727
                 }
               ]
             }
@@ -219,6 +230,8 @@
         "experiment_run_id": "memberb-iter4-v1-batch",
         "report_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Adventure/report.json",
         "detail_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Adventure/detail.json",
+        "model_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Adventure/model.joblib",
+        "model_spec_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Adventure/model.json",
         "tool_version": "kmeans-iter4-v1",
         "summary": {
           "fit_user_count": 1713,
@@ -291,7 +304,7 @@
                 },
                 {
                   "genre": "Sci-Fi",
-                  "weight": 0.38428298144364337
+                  "weight": 0.3842829814436433
                 },
                 {
                   "genre": "Adventure",
@@ -314,6 +327,8 @@
         "experiment_run_id": "memberb-iter4-v1-batch",
         "report_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Animation/report.json",
         "detail_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Animation/detail.json",
+        "model_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Animation/model.joblib",
+        "model_spec_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Animation/model.json",
         "tool_version": "kmeans-iter4-v1",
         "summary": {
           "fit_user_count": 764,
@@ -382,7 +397,7 @@
               "top_types": [
                 {
                   "genre": "Comedy",
-                  "weight": 0.5590811401002541
+                  "weight": 0.559081140100254
                 },
                 {
                   "genre": "Children's",
@@ -428,6 +443,8 @@
         "experiment_run_id": "memberb-iter4-v1-batch",
         "report_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Comedy/report.json",
         "detail_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Comedy/detail.json",
+        "model_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Comedy/model.joblib",
+        "model_spec_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Comedy/model.json",
         "tool_version": "kmeans-iter4-v1",
         "summary": {
           "fit_user_count": 2590,
@@ -523,6 +540,8 @@
         "experiment_run_id": "memberb-iter4-v1-batch",
         "report_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Crime/report.json",
         "detail_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Crime/detail.json",
+        "model_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Crime/model.joblib",
+        "model_spec_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Crime/model.json",
         "tool_version": "kmeans-iter4-v1",
         "summary": {
           "fit_user_count": 1444,
@@ -599,7 +618,7 @@
                 },
                 {
                   "genre": "Action",
-                  "weight": 0.18208846424539613
+                  "weight": 0.1820884642453961
                 }
               ]
             }
@@ -618,6 +637,8 @@
         "experiment_run_id": "memberb-iter4-v1-batch",
         "report_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Drama/report.json",
         "detail_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Drama/detail.json",
+        "model_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Drama/model.joblib",
+        "model_spec_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Drama/model.json",
         "tool_version": "kmeans-iter4-v1",
         "summary": {
           "fit_user_count": 2769,
@@ -713,6 +734,8 @@
         "experiment_run_id": "memberb-iter4-v1-batch",
         "report_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Horror/report.json",
         "detail_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Horror/detail.json",
+        "model_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Horror/model.joblib",
+        "model_spec_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Horror/model.json",
         "tool_version": "kmeans-iter4-v1",
         "summary": {
           "fit_user_count": 915,
@@ -827,6 +850,8 @@
         "experiment_run_id": "memberb-iter4-v1-batch",
         "report_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Romance/report.json",
         "detail_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Romance/detail.json",
+        "model_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Romance/model.joblib",
+        "model_spec_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Romance/model.json",
         "tool_version": "kmeans-iter4-v1",
         "summary": {
           "fit_user_count": 1890,
@@ -895,7 +920,7 @@
               "top_types": [
                 {
                   "genre": "Action",
-                  "weight": 0.4408853199855416
+                  "weight": 0.44088531998554154
                 },
                 {
                   "genre": "Drama",
@@ -922,6 +947,8 @@
         "experiment_run_id": "memberb-iter4-v1-batch",
         "report_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Sci-Fi/report.json",
         "detail_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Sci-Fi/detail.json",
+        "model_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Sci-Fi/model.joblib",
+        "model_spec_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Sci-Fi/model.json",
         "tool_version": "kmeans-iter4-v1",
         "summary": {
           "fit_user_count": 1781,
@@ -975,7 +1002,7 @@
                 },
                 {
                   "genre": "Sci-Fi",
-                  "weight": 0.4004827474924189
+                  "weight": 0.40048274749241886
                 },
                 {
                   "genre": "Thriller",
@@ -998,7 +1025,7 @@
                 },
                 {
                   "genre": "Action",
-                  "weight": 0.220673448536335
+                  "weight": 0.22067344853633503
                 }
               ]
             }
@@ -1017,6 +1044,8 @@
         "experiment_run_id": "memberb-iter4-v1-batch",
         "report_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Thriller/report.json",
         "detail_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Thriller/detail.json",
+        "model_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Thriller/model.joblib",
+        "model_spec_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Thriller/model.json",
         "tool_version": "kmeans-iter4-v1",
         "summary": {
           "fit_user_count": 2201,
@@ -1093,7 +1122,7 @@
                 },
                 {
                   "genre": "Thriller",
-                  "weight": 0.3101126931454885
+                  "weight": 0.31011269314548856
                 }
               ]
             }
