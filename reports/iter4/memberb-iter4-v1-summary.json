@@ -1,0 +1,1112 @@
+{
+  "generated_at": "2026-12-18T07:30:56Z",
+  "code_commit": "60eb997",
+  "data_version": "movielens-1m-v2-clean-v1",
+  "profile_version": "profile-iter4-v1",
+  "split_id": "split-iter4-v1",
+  "t1": 974862386,
+  "tool_name": "evaluate_kmeans_for_genre",
+  "tool_version": "kmeans-iter4-v1",
+  "special": {
+    "task": "3.1 Action 专项 K-means",
+    "genre": "Action",
+    "status": "SUCCESS",
+    "experiment_run_id": "memberb-iter4-v1-special",
+    "report_uri": "reports/iter4/memberb-iter4-v1-special/evaluate_kmeans_for_genre/Action/report.json",
+    "detail_uri": "reports/iter4/memberb-iter4-v1-special/evaluate_kmeans_for_genre/Action/detail.json",
+    "tool_version": "kmeans-iter4-v1",
+    "summary": {
+      "fit_user_count": 2268,
+      "validation_user_count": 563,
+      "test_user_count": 682,
+      "candidate_k_results": [
+        {
+          "k": 2,
+          "valid": true,
+          "validation_silhouette": 0.2813852283618403,
+          "invalid_reason": null
+        },
+        {
+          "k": 3,
+          "valid": true,
+          "validation_silhouette": 0.17696417735499523,
+          "invalid_reason": null
+        },
+        {
+          "k": 4,
+          "valid": true,
+          "validation_silhouette": 0.1783617210675274,
+          "invalid_reason": null
+        },
+        {
+          "k": 5,
+          "valid": true,
+          "validation_silhouette": 0.16681385678961327,
+          "invalid_reason": null
+        },
+        {
+          "k": 6,
+          "valid": true,
+          "validation_silhouette": 0.16039133754681034,
+          "invalid_reason": null
+        }
+      ],
+      "selected_k": 2,
+      "validation_silhouette": 0.2813852283618403,
+      "test_silhouette": 0.2980487248756151,
+      "test_mean_squared_centroid_distance": 0.1423911997240039,
+      "clusters": [
+        {
+          "cluster_id": 0,
+          "test_user_count": 485,
+          "test_user_ratio": 0.7111436950146628,
+          "top_types": [
+            {
+              "genre": "Drama",
+              "weight": 0.4259800088653618
+            },
+            {
+              "genre": "Comedy",
+              "weight": 0.3524016564984161
+            },
+            {
+              "genre": "Action",
+              "weight": 0.21578795192551425
+            }
+          ]
+        },
+        {
+          "cluster_id": 1,
+          "test_user_count": 197,
+          "test_user_ratio": 0.28885630498533726,
+          "top_types": [
+            {
+              "genre": "Action",
+              "weight": 0.5508620615928546
+            },
+            {
+              "genre": "Sci-Fi",
+              "weight": 0.36385798160198896
+            },
+            {
+              "genre": "Thriller",
+              "weight": 0.2917009518894727
+            }
+          ]
+        }
+      ],
+      "needs_review_count": 29,
+      "audit_user_count": 32,
+      "worst_audit_user_id": 2224,
+      "worst_audit_user_silhouette": -0.02445523258538882
+    },
+    "warnings": [],
+    "error": null
+  },
+  "batch": {
+    "task": "3.2 十类型批量 K-means",
+    "genres": [
+      "Action",
+      "Adventure",
+      "Animation",
+      "Comedy",
+      "Crime",
+      "Drama",
+      "Horror",
+      "Romance",
+      "Sci-Fi",
+      "Thriller"
+    ],
+    "results": [
+      {
+        "genre": "Action",
+        "status": "SUCCESS",
+        "experiment_run_id": "memberb-iter4-v1-batch",
+        "report_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Action/report.json",
+        "detail_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Action/detail.json",
+        "tool_version": "kmeans-iter4-v1",
+        "summary": {
+          "fit_user_count": 2268,
+          "validation_user_count": 563,
+          "test_user_count": 682,
+          "candidate_k_results": [
+            {
+              "k": 2,
+              "valid": true,
+              "validation_silhouette": 0.2813852283618403,
+              "invalid_reason": null
+            },
+            {
+              "k": 3,
+              "valid": true,
+              "validation_silhouette": 0.17696417735499523,
+              "invalid_reason": null
+            },
+            {
+              "k": 4,
+              "valid": true,
+              "validation_silhouette": 0.1783617210675274,
+              "invalid_reason": null
+            },
+            {
+              "k": 5,
+              "valid": true,
+              "validation_silhouette": 0.16681385678961327,
+              "invalid_reason": null
+            },
+            {
+              "k": 6,
+              "valid": true,
+              "validation_silhouette": 0.16039133754681034,
+              "invalid_reason": null
+            }
+          ],
+          "selected_k": 2,
+          "validation_silhouette": 0.2813852283618403,
+          "test_silhouette": 0.2980487248756151,
+          "test_mean_squared_centroid_distance": 0.1423911997240039,
+          "clusters": [
+            {
+              "cluster_id": 0,
+              "test_user_count": 485,
+              "test_user_ratio": 0.7111436950146628,
+              "top_types": [
+                {
+                  "genre": "Drama",
+                  "weight": 0.4259800088653618
+                },
+                {
+                  "genre": "Comedy",
+                  "weight": 0.3524016564984161
+                },
+                {
+                  "genre": "Action",
+                  "weight": 0.21578795192551428
+                }
+              ]
+            },
+            {
+              "cluster_id": 1,
+              "test_user_count": 197,
+              "test_user_ratio": 0.28885630498533726,
+              "top_types": [
+                {
+                  "genre": "Action",
+                  "weight": 0.5508620615928546
+                },
+                {
+                  "genre": "Sci-Fi",
+                  "weight": 0.3638579816019889
+                },
+                {
+                  "genre": "Thriller",
+                  "weight": 0.29170095188947265
+                }
+              ]
+            }
+          ],
+          "needs_review_count": 29,
+          "audit_user_count": 32,
+          "worst_audit_user_id": 2224,
+          "worst_audit_user_silhouette": -0.02445523258538882
+        },
+        "warnings": [],
+        "error": null
+      },
+      {
+        "genre": "Adventure",
+        "status": "SUCCESS",
+        "experiment_run_id": "memberb-iter4-v1-batch",
+        "report_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Adventure/report.json",
+        "detail_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Adventure/detail.json",
+        "tool_version": "kmeans-iter4-v1",
+        "summary": {
+          "fit_user_count": 1713,
+          "validation_user_count": 410,
+          "test_user_count": 525,
+          "candidate_k_results": [
+            {
+              "k": 2,
+              "valid": true,
+              "validation_silhouette": 0.3105039378233778,
+              "invalid_reason": null
+            },
+            {
+              "k": 3,
+              "valid": true,
+              "validation_silhouette": 0.19638795985016222,
+              "invalid_reason": null
+            },
+            {
+              "k": 4,
+              "valid": true,
+              "validation_silhouette": 0.20133362913045486,
+              "invalid_reason": null
+            },
+            {
+              "k": 5,
+              "valid": true,
+              "validation_silhouette": 0.1995469334832382,
+              "invalid_reason": null
+            },
+            {
+              "k": 6,
+              "valid": true,
+              "validation_silhouette": 0.19126758536760505,
+              "invalid_reason": null
+            }
+          ],
+          "selected_k": 2,
+          "validation_silhouette": 0.3105039378233778,
+          "test_silhouette": 0.3184899517221248,
+          "test_mean_squared_centroid_distance": 0.12434834721318916,
+          "clusters": [
+            {
+              "cluster_id": 0,
+              "test_user_count": 368,
+              "test_user_ratio": 0.700952380952381,
+              "top_types": [
+                {
+                  "genre": "Drama",
+                  "weight": 0.3970877436001791
+                },
+                {
+                  "genre": "Comedy",
+                  "weight": 0.3589428073671381
+                },
+                {
+                  "genre": "Action",
+                  "weight": 0.21916435919196073
+                }
+              ]
+            },
+            {
+              "cluster_id": 1,
+              "test_user_count": 157,
+              "test_user_ratio": 0.29904761904761906,
+              "top_types": [
+                {
+                  "genre": "Action",
+                  "weight": 0.565189048320622
+                },
+                {
+                  "genre": "Sci-Fi",
+                  "weight": 0.38428298144364337
+                },
+                {
+                  "genre": "Adventure",
+                  "weight": 0.29830543799385095
+                }
+              ]
+            }
+          ],
+          "needs_review_count": 21,
+          "audit_user_count": 32,
+          "worst_audit_user_id": 4250,
+          "worst_audit_user_silhouette": -0.042741716506174206
+        },
+        "warnings": [],
+        "error": null
+      },
+      {
+        "genre": "Animation",
+        "status": "SUCCESS",
+        "experiment_run_id": "memberb-iter4-v1-batch",
+        "report_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Animation/report.json",
+        "detail_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Animation/detail.json",
+        "tool_version": "kmeans-iter4-v1",
+        "summary": {
+          "fit_user_count": 764,
+          "validation_user_count": 183,
+          "test_user_count": 246,
+          "candidate_k_results": [
+            {
+              "k": 2,
+              "valid": true,
+              "validation_silhouette": 0.1959722794686141,
+              "invalid_reason": null
+            },
+            {
+              "k": 3,
+              "valid": true,
+              "validation_silhouette": 0.2208553574866627,
+              "invalid_reason": null
+            },
+            {
+              "k": 4,
+              "valid": true,
+              "validation_silhouette": 0.2205064176804578,
+              "invalid_reason": null
+            },
+            {
+              "k": 5,
+              "valid": true,
+              "validation_silhouette": 0.17304972655985998,
+              "invalid_reason": null
+            },
+            {
+              "k": 6,
+              "valid": true,
+              "validation_silhouette": 0.14862464956374216,
+              "invalid_reason": null
+            }
+          ],
+          "selected_k": 3,
+          "validation_silhouette": 0.2208553574866627,
+          "test_silhouette": 0.25520440269474326,
+          "test_mean_squared_centroid_distance": 0.07876251959654329,
+          "clusters": [
+            {
+              "cluster_id": 0,
+              "test_user_count": 82,
+              "test_user_ratio": 0.3333333333333333,
+              "top_types": [
+                {
+                  "genre": "Action",
+                  "weight": 0.38185678188480987
+                },
+                {
+                  "genre": "Comedy",
+                  "weight": 0.32497904370253894
+                },
+                {
+                  "genre": "Sci-Fi",
+                  "weight": 0.26180220165706164
+                }
+              ]
+            },
+            {
+              "cluster_id": 1,
+              "test_user_count": 33,
+              "test_user_ratio": 0.13414634146341464,
+              "top_types": [
+                {
+                  "genre": "Comedy",
+                  "weight": 0.5590811401002541
+                },
+                {
+                  "genre": "Children's",
+                  "weight": 0.28284961215123305
+                },
+                {
+                  "genre": "Animation",
+                  "weight": 0.22713846371712798
+                }
+              ]
+            },
+            {
+              "cluster_id": 2,
+              "test_user_count": 131,
+              "test_user_ratio": 0.532520325203252,
+              "top_types": [
+                {
+                  "genre": "Drama",
+                  "weight": 0.4227966351613614
+                },
+                {
+                  "genre": "Comedy",
+                  "weight": 0.353731755873256
+                },
+                {
+                  "genre": "Action",
+                  "weight": 0.17756367852379157
+                }
+              ]
+            }
+          ],
+          "needs_review_count": 28,
+          "audit_user_count": 32,
+          "worst_audit_user_id": 4556,
+          "worst_audit_user_silhouette": -0.2022637412340861
+        },
+        "warnings": [],
+        "error": null
+      },
+      {
+        "genre": "Comedy",
+        "status": "SUCCESS",
+        "experiment_run_id": "memberb-iter4-v1-batch",
+        "report_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Comedy/report.json",
+        "detail_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Comedy/detail.json",
+        "tool_version": "kmeans-iter4-v1",
+        "summary": {
+          "fit_user_count": 2590,
+          "validation_user_count": 657,
+          "test_user_count": 828,
+          "candidate_k_results": [
+            {
+              "k": 2,
+              "valid": true,
+              "validation_silhouette": 0.24984869985000663,
+              "invalid_reason": null
+            },
+            {
+              "k": 3,
+              "valid": true,
+              "validation_silhouette": 0.22045326701943213,
+              "invalid_reason": null
+            },
+            {
+              "k": 4,
+              "valid": true,
+              "validation_silhouette": 0.17867000459775334,
+              "invalid_reason": null
+            },
+            {
+              "k": 5,
+              "valid": true,
+              "validation_silhouette": 0.1764775742075073,
+              "invalid_reason": null
+            },
+            {
+              "k": 6,
+              "valid": true,
+              "validation_silhouette": 0.1754330080389152,
+              "invalid_reason": null
+            }
+          ],
+          "selected_k": 2,
+          "validation_silhouette": 0.24984869985000663,
+          "test_silhouette": 0.2557305023887486,
+          "test_mean_squared_centroid_distance": 0.14533892545561836,
+          "clusters": [
+            {
+              "cluster_id": 0,
+              "test_user_count": 261,
+              "test_user_ratio": 0.31521739130434784,
+              "top_types": [
+                {
+                  "genre": "Action",
+                  "weight": 0.4430495260569006
+                },
+                {
+                  "genre": "Sci-Fi",
+                  "weight": 0.2851562239752929
+                },
+                {
+                  "genre": "Comedy",
+                  "weight": 0.27444200037397837
+                }
+              ]
+            },
+            {
+              "cluster_id": 1,
+              "test_user_count": 567,
+              "test_user_ratio": 0.6847826086956522,
+              "top_types": [
+                {
+                  "genre": "Drama",
+                  "weight": 0.44806456329380023
+                },
+                {
+                  "genre": "Comedy",
+                  "weight": 0.41199043145228287
+                },
+                {
+                  "genre": "Romance",
+                  "weight": 0.1735316876629644
+                }
+              ]
+            }
+          ],
+          "needs_review_count": 29,
+          "audit_user_count": 32,
+          "worst_audit_user_id": 2144,
+          "worst_audit_user_silhouette": 0.0072496243731282
+        },
+        "warnings": [],
+        "error": null
+      },
+      {
+        "genre": "Crime",
+        "status": "SUCCESS",
+        "experiment_run_id": "memberb-iter4-v1-batch",
+        "report_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Crime/report.json",
+        "detail_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Crime/detail.json",
+        "tool_version": "kmeans-iter4-v1",
+        "summary": {
+          "fit_user_count": 1444,
+          "validation_user_count": 360,
+          "test_user_count": 479,
+          "candidate_k_results": [
+            {
+              "k": 2,
+              "valid": true,
+              "validation_silhouette": 0.27626175627969973,
+              "invalid_reason": null
+            },
+            {
+              "k": 3,
+              "valid": true,
+              "validation_silhouette": 0.1863179109679194,
+              "invalid_reason": null
+            },
+            {
+              "k": 4,
+              "valid": true,
+              "validation_silhouette": 0.17327053915208826,
+              "invalid_reason": null
+            },
+            {
+              "k": 5,
+              "valid": true,
+              "validation_silhouette": 0.19645737793053786,
+              "invalid_reason": null
+            },
+            {
+              "k": 6,
+              "valid": true,
+              "validation_silhouette": 0.14930138595609582,
+              "invalid_reason": null
+            }
+          ],
+          "selected_k": 2,
+          "validation_silhouette": 0.27626175627969973,
+          "test_silhouette": 0.3055966594416265,
+          "test_mean_squared_centroid_distance": 0.10944888795801519,
+          "clusters": [
+            {
+              "cluster_id": 0,
+              "test_user_count": 141,
+              "test_user_ratio": 0.29436325678496866,
+              "top_types": [
+                {
+                  "genre": "Action",
+                  "weight": 0.5000049084217042
+                },
+                {
+                  "genre": "Thriller",
+                  "weight": 0.31883485528494154
+                },
+                {
+                  "genre": "Drama",
+                  "weight": 0.28143546466160213
+                }
+              ]
+            },
+            {
+              "cluster_id": 1,
+              "test_user_count": 338,
+              "test_user_ratio": 0.7056367432150313,
+              "top_types": [
+                {
+                  "genre": "Drama",
+                  "weight": 0.4591910104570788
+                },
+                {
+                  "genre": "Comedy",
+                  "weight": 0.34580227921716
+                },
+                {
+                  "genre": "Action",
+                  "weight": 0.18208846424539613
+                }
+              ]
+            }
+          ],
+          "needs_review_count": 5,
+          "audit_user_count": 32,
+          "worst_audit_user_id": 4904,
+          "worst_audit_user_silhouette": 0.05317632006808618
+        },
+        "warnings": [],
+        "error": null
+      },
+      {
+        "genre": "Drama",
+        "status": "SUCCESS",
+        "experiment_run_id": "memberb-iter4-v1-batch",
+        "report_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Drama/report.json",
+        "detail_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Drama/detail.json",
+        "tool_version": "kmeans-iter4-v1",
+        "summary": {
+          "fit_user_count": 2769,
+          "validation_user_count": 695,
+          "test_user_count": 865,
+          "candidate_k_results": [
+            {
+              "k": 2,
+              "valid": true,
+              "validation_silhouette": 0.2593780769676647,
+              "invalid_reason": null
+            },
+            {
+              "k": 3,
+              "valid": true,
+              "validation_silhouette": 0.20070002460582026,
+              "invalid_reason": null
+            },
+            {
+              "k": 4,
+              "valid": true,
+              "validation_silhouette": 0.1824260468415783,
+              "invalid_reason": null
+            },
+            {
+              "k": 5,
+              "valid": true,
+              "validation_silhouette": 0.1655309060038266,
+              "invalid_reason": null
+            },
+            {
+              "k": 6,
+              "valid": true,
+              "validation_silhouette": 0.14762871680623346,
+              "invalid_reason": null
+            }
+          ],
+          "selected_k": 2,
+          "validation_silhouette": 0.2593780769676647,
+          "test_silhouette": 0.2682225697754337,
+          "test_mean_squared_centroid_distance": 0.15106778584639963,
+          "clusters": [
+            {
+              "cluster_id": 0,
+              "test_user_count": 613,
+              "test_user_ratio": 0.7086705202312139,
+              "top_types": [
+                {
+                  "genre": "Drama",
+                  "weight": 0.46796330370292205
+                },
+                {
+                  "genre": "Comedy",
+                  "weight": 0.37827544035972094
+                },
+                {
+                  "genre": "Romance",
+                  "weight": 0.1669907702783954
+                }
+              ]
+            },
+            {
+              "cluster_id": 1,
+              "test_user_count": 252,
+              "test_user_ratio": 0.29132947976878615,
+              "top_types": [
+                {
+                  "genre": "Action",
+                  "weight": 0.48306680046291717
+                },
+                {
+                  "genre": "Sci-Fi",
+                  "weight": 0.3060729893524199
+                },
+                {
+                  "genre": "Drama",
+                  "weight": 0.2909617181026306
+                }
+              ]
+            }
+          ],
+          "needs_review_count": 19,
+          "audit_user_count": 32,
+          "worst_audit_user_id": 3934,
+          "worst_audit_user_silhouette": 0.03864941912231096
+        },
+        "warnings": [],
+        "error": null
+      },
+      {
+        "genre": "Horror",
+        "status": "SUCCESS",
+        "experiment_run_id": "memberb-iter4-v1-batch",
+        "report_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Horror/report.json",
+        "detail_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Horror/detail.json",
+        "tool_version": "kmeans-iter4-v1",
+        "summary": {
+          "fit_user_count": 915,
+          "validation_user_count": 219,
+          "test_user_count": 281,
+          "candidate_k_results": [
+            {
+              "k": 2,
+              "valid": true,
+              "validation_silhouette": 0.2955015365542797,
+              "invalid_reason": null
+            },
+            {
+              "k": 3,
+              "valid": true,
+              "validation_silhouette": 0.3310625024990838,
+              "invalid_reason": null
+            },
+            {
+              "k": 4,
+              "valid": true,
+              "validation_silhouette": 0.2095527233367797,
+              "invalid_reason": null
+            },
+            {
+              "k": 5,
+              "valid": true,
+              "validation_silhouette": 0.21705878812444337,
+              "invalid_reason": null
+            },
+            {
+              "k": 6,
+              "valid": true,
+              "validation_silhouette": 0.20742681039194505,
+              "invalid_reason": null
+            }
+          ],
+          "selected_k": 3,
+          "validation_silhouette": 0.3310625024990838,
+          "test_silhouette": 0.3251979927024811,
+          "test_mean_squared_centroid_distance": 0.0866347292967353,
+          "clusters": [
+            {
+              "cluster_id": 0,
+              "test_user_count": 190,
+              "test_user_ratio": 0.6761565836298933,
+              "top_types": [
+                {
+                  "genre": "Drama",
+                  "weight": 0.38478424927698335
+                },
+                {
+                  "genre": "Comedy",
+                  "weight": 0.3529752755437692
+                },
+                {
+                  "genre": "Action",
+                  "weight": 0.21149833896547632
+                }
+              ]
+            },
+            {
+              "cluster_id": 1,
+              "test_user_count": 61,
+              "test_user_ratio": 0.21708185053380782,
+              "top_types": [
+                {
+                  "genre": "Action",
+                  "weight": 0.5171054728478238
+                },
+                {
+                  "genre": "Sci-Fi",
+                  "weight": 0.39541331389046724
+                },
+                {
+                  "genre": "Thriller",
+                  "weight": 0.3004179662443872
+                }
+              ]
+            },
+            {
+              "cluster_id": 2,
+              "test_user_count": 30,
+              "test_user_ratio": 0.10676156583629894,
+              "top_types": [
+                {
+                  "genre": "Horror",
+                  "weight": 0.5889476229314884
+                },
+                {
+                  "genre": "Thriller",
+                  "weight": 0.24454460915023882
+                },
+                {
+                  "genre": "Action",
+                  "weight": 0.2180660246319266
+                }
+              ]
+            }
+          ],
+          "needs_review_count": 7,
+          "audit_user_count": 32,
+          "worst_audit_user_id": 3990,
+          "worst_audit_user_silhouette": -0.05228576277595885
+        },
+        "warnings": [],
+        "error": null
+      },
+      {
+        "genre": "Romance",
+        "status": "SUCCESS",
+        "experiment_run_id": "memberb-iter4-v1-batch",
+        "report_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Romance/report.json",
+        "detail_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Romance/detail.json",
+        "tool_version": "kmeans-iter4-v1",
+        "summary": {
+          "fit_user_count": 1890,
+          "validation_user_count": 457,
+          "test_user_count": 585,
+          "candidate_k_results": [
+            {
+              "k": 2,
+              "valid": true,
+              "validation_silhouette": 0.2503684437198732,
+              "invalid_reason": null
+            },
+            {
+              "k": 3,
+              "valid": true,
+              "validation_silhouette": 0.24930574229111166,
+              "invalid_reason": null
+            },
+            {
+              "k": 4,
+              "valid": true,
+              "validation_silhouette": 0.19594572311310976,
+              "invalid_reason": null
+            },
+            {
+              "k": 5,
+              "valid": true,
+              "validation_silhouette": 0.19501051230608735,
+              "invalid_reason": null
+            },
+            {
+              "k": 6,
+              "valid": true,
+              "validation_silhouette": 0.17371268285603614,
+              "invalid_reason": null
+            }
+          ],
+          "selected_k": 2,
+          "validation_silhouette": 0.2503684437198732,
+          "test_silhouette": 0.25316872260548207,
+          "test_mean_squared_centroid_distance": 0.11872718788986442,
+          "clusters": [
+            {
+              "cluster_id": 0,
+              "test_user_count": 397,
+              "test_user_ratio": 0.6786324786324787,
+              "top_types": [
+                {
+                  "genre": "Drama",
+                  "weight": 0.4617666573726675
+                },
+                {
+                  "genre": "Comedy",
+                  "weight": 0.40075776830796483
+                },
+                {
+                  "genre": "Romance",
+                  "weight": 0.20611727864412954
+                }
+              ]
+            },
+            {
+              "cluster_id": 1,
+              "test_user_count": 188,
+              "test_user_ratio": 0.3213675213675214,
+              "top_types": [
+                {
+                  "genre": "Action",
+                  "weight": 0.4408853199855416
+                },
+                {
+                  "genre": "Drama",
+                  "weight": 0.2848681485676248
+                },
+                {
+                  "genre": "Comedy",
+                  "weight": 0.2731478879540626
+                }
+              ]
+            }
+          ],
+          "needs_review_count": 10,
+          "audit_user_count": 32,
+          "worst_audit_user_id": 5157,
+          "worst_audit_user_silhouette": -0.005896024855546717
+        },
+        "warnings": [],
+        "error": null
+      },
+      {
+        "genre": "Sci-Fi",
+        "status": "SUCCESS",
+        "experiment_run_id": "memberb-iter4-v1-batch",
+        "report_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Sci-Fi/report.json",
+        "detail_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Sci-Fi/detail.json",
+        "tool_version": "kmeans-iter4-v1",
+        "summary": {
+          "fit_user_count": 1781,
+          "validation_user_count": 445,
+          "test_user_count": 560,
+          "candidate_k_results": [
+            {
+              "k": 2,
+              "valid": true,
+              "validation_silhouette": 0.3057822562361494,
+              "invalid_reason": null
+            },
+            {
+              "k": 3,
+              "valid": true,
+              "validation_silhouette": 0.19157121486379125,
+              "invalid_reason": null
+            },
+            {
+              "k": 4,
+              "valid": true,
+              "validation_silhouette": 0.19729851170692594,
+              "invalid_reason": null
+            },
+            {
+              "k": 5,
+              "valid": true,
+              "validation_silhouette": 0.1894602066278007,
+              "invalid_reason": null
+            },
+            {
+              "k": 6,
+              "valid": true,
+              "validation_silhouette": 0.20221740787029935,
+              "invalid_reason": null
+            }
+          ],
+          "selected_k": 2,
+          "validation_silhouette": 0.3057822562361494,
+          "test_silhouette": 0.31244341053628033,
+          "test_mean_squared_centroid_distance": 0.13177724354538844,
+          "clusters": [
+            {
+              "cluster_id": 0,
+              "test_user_count": 165,
+              "test_user_ratio": 0.29464285714285715,
+              "top_types": [
+                {
+                  "genre": "Action",
+                  "weight": 0.5600847129890669
+                },
+                {
+                  "genre": "Sci-Fi",
+                  "weight": 0.4004827474924189
+                },
+                {
+                  "genre": "Thriller",
+                  "weight": 0.2962599119470009
+                }
+              ]
+            },
+            {
+              "cluster_id": 1,
+              "test_user_count": 395,
+              "test_user_ratio": 0.7053571428571429,
+              "top_types": [
+                {
+                  "genre": "Drama",
+                  "weight": 0.3933690315368014
+                },
+                {
+                  "genre": "Comedy",
+                  "weight": 0.3551838836715641
+                },
+                {
+                  "genre": "Action",
+                  "weight": 0.220673448536335
+                }
+              ]
+            }
+          ],
+          "needs_review_count": 27,
+          "audit_user_count": 32,
+          "worst_audit_user_id": 3819,
+          "worst_audit_user_silhouette": -0.06473839947423188
+        },
+        "warnings": [],
+        "error": null
+      },
+      {
+        "genre": "Thriller",
+        "status": "SUCCESS",
+        "experiment_run_id": "memberb-iter4-v1-batch",
+        "report_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Thriller/report.json",
+        "detail_uri": "reports/iter4/memberb-iter4-v1-batch/evaluate_kmeans_for_genre/Thriller/detail.json",
+        "tool_version": "kmeans-iter4-v1",
+        "summary": {
+          "fit_user_count": 2201,
+          "validation_user_count": 551,
+          "test_user_count": 696,
+          "candidate_k_results": [
+            {
+              "k": 2,
+              "valid": true,
+              "validation_silhouette": 0.2880222966588327,
+              "invalid_reason": null
+            },
+            {
+              "k": 3,
+              "valid": true,
+              "validation_silhouette": 0.17642490914549433,
+              "invalid_reason": null
+            },
+            {
+              "k": 4,
+              "valid": true,
+              "validation_silhouette": 0.1581813634722144,
+              "invalid_reason": null
+            },
+            {
+              "k": 5,
+              "valid": true,
+              "validation_silhouette": 0.16842848067183142,
+              "invalid_reason": null
+            },
+            {
+              "k": 6,
+              "valid": true,
+              "validation_silhouette": 0.1782370363851037,
+              "invalid_reason": null
+            }
+          ],
+          "selected_k": 2,
+          "validation_silhouette": 0.2880222966588327,
+          "test_silhouette": 0.29576072016075317,
+          "test_mean_squared_centroid_distance": 0.14020802107582417,
+          "clusters": [
+            {
+              "cluster_id": 0,
+              "test_user_count": 499,
+              "test_user_ratio": 0.7169540229885057,
+              "top_types": [
+                {
+                  "genre": "Drama",
+                  "weight": 0.436319427759244
+                },
+                {
+                  "genre": "Comedy",
+                  "weight": 0.33960056547405154
+                },
+                {
+                  "genre": "Thriller",
+                  "weight": 0.2011900124977059
+                }
+              ]
+            },
+            {
+              "cluster_id": 1,
+              "test_user_count": 197,
+              "test_user_ratio": 0.28304597701149425,
+              "top_types": [
+                {
+                  "genre": "Action",
+                  "weight": 0.5377355388722587
+                },
+                {
+                  "genre": "Sci-Fi",
+                  "weight": 0.35574997720622603
+                },
+                {
+                  "genre": "Thriller",
+                  "weight": 0.3101126931454885
+                }
+              ]
+            }
+          ],
+          "needs_review_count": 19,
+          "audit_user_count": 32,
+          "worst_audit_user_id": 3726,
+          "worst_audit_user_silhouette": -0.016826059622195952
+        },
+        "warnings": [],
+        "error": null
+      }
+    ]
+  },
+  "all_success": true
+}
