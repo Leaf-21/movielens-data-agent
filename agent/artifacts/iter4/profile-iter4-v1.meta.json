@@ -1,0 +1,356 @@
+{
+  "profile_version": "profile-iter4-v1",
+  "split_id": "split-iter4-v1",
+  "data_version": "movielens-1m-v2-clean-v1",
+  "t1": 974862386,
+  "t1_display": "2000-11-22",
+  "denominator_option": "A",
+  "formula": "x(u,g) = count(Timestamp<=T1 and Rating>=4 and movie includes genre g) / count(Timestamp<=T1 and Rating>=4)",
+  "min_ratings": 20,
+  "high_rating_threshold": 4,
+  "need_at_least_one_high_rating": true,
+  "standardization": "none",
+  "user_domain": "users.dat（孤儿评分排除并在报告登记）",
+  "feature_count": 18,
+  "feature_order": [
+    "Action",
+    "Adventure",
+    "Animation",
+    "Children's",
+    "Comedy",
+    "Crime",
+    "Documentary",
+    "Drama",
+    "Fantasy",
+    "Film-Noir",
+    "Horror",
+    "Musical",
+    "Mystery",
+    "Romance",
+    "Sci-Fi",
+    "Thriller",
+    "War",
+    "Western"
+  ],
+  "feature_dictionary": [
+    {
+      "index": 0,
+      "name": "Action",
+      "definition": "截至 T1 含类型 Action 电影的高分（Rating>=4）次数 / 截至 T1 该用户的高分（Rating>=4）总次数",
+      "denominator_option": "A",
+      "multi_genre_rule": "多类型电影在分子分别计入对应类型，分母不随类型重复累加",
+      "standardization": "none"
+    },
+    {
+      "index": 1,
+      "name": "Adventure",
+      "definition": "截至 T1 含类型 Adventure 电影的高分（Rating>=4）次数 / 截至 T1 该用户的高分（Rating>=4）总次数",
+      "denominator_option": "A",
+      "multi_genre_rule": "多类型电影在分子分别计入对应类型，分母不随类型重复累加",
+      "standardization": "none"
+    },
+    {
+      "index": 2,
+      "name": "Animation",
+      "definition": "截至 T1 含类型 Animation 电影的高分（Rating>=4）次数 / 截至 T1 该用户的高分（Rating>=4）总次数",
+      "denominator_option": "A",
+      "multi_genre_rule": "多类型电影在分子分别计入对应类型，分母不随类型重复累加",
+      "standardization": "none"
+    },
+    {
+      "index": 3,
+      "name": "Children's",
+      "definition": "截至 T1 含类型 Children's 电影的高分（Rating>=4）次数 / 截至 T1 该用户的高分（Rating>=4）总次数",
+      "denominator_option": "A",
+      "multi_genre_rule": "多类型电影在分子分别计入对应类型，分母不随类型重复累加",
+      "standardization": "none"
+    },
+    {
+      "index": 4,
+      "name": "Comedy",
+      "definition": "截至 T1 含类型 Comedy 电影的高分（Rating>=4）次数 / 截至 T1 该用户的高分（Rating>=4）总次数",
+      "denominator_option": "A",
+      "multi_genre_rule": "多类型电影在分子分别计入对应类型，分母不随类型重复累加",
+      "standardization": "none"
+    },
+    {
+      "index": 5,
+      "name": "Crime",
+      "definition": "截至 T1 含类型 Crime 电影的高分（Rating>=4）次数 / 截至 T1 该用户的高分（Rating>=4）总次数",
+      "denominator_option": "A",
+      "multi_genre_rule": "多类型电影在分子分别计入对应类型，分母不随类型重复累加",
+      "standardization": "none"
+    },
+    {
+      "index": 6,
+      "name": "Documentary",
+      "definition": "截至 T1 含类型 Documentary 电影的高分（Rating>=4）次数 / 截至 T1 该用户的高分（Rating>=4）总次数",
+      "denominator_option": "A",
+      "multi_genre_rule": "多类型电影在分子分别计入对应类型，分母不随类型重复累加",
+      "standardization": "none"
+    },
+    {
+      "index": 7,
+      "name": "Drama",
+      "definition": "截至 T1 含类型 Drama 电影的高分（Rating>=4）次数 / 截至 T1 该用户的高分（Rating>=4）总次数",
+      "denominator_option": "A",
+      "multi_genre_rule": "多类型电影在分子分别计入对应类型，分母不随类型重复累加",
+      "standardization": "none"
+    },
+    {
+      "index": 8,
+      "name": "Fantasy",
+      "definition": "截至 T1 含类型 Fantasy 电影的高分（Rating>=4）次数 / 截至 T1 该用户的高分（Rating>=4）总次数",
+      "denominator_option": "A",
+      "multi_genre_rule": "多类型电影在分子分别计入对应类型，分母不随类型重复累加",
+      "standardization": "none"
+    },
+    {
+      "index": 9,
+      "name": "Film-Noir",
+      "definition": "截至 T1 含类型 Film-Noir 电影的高分（Rating>=4）次数 / 截至 T1 该用户的高分（Rating>=4）总次数",
+      "denominator_option": "A",
+      "multi_genre_rule": "多类型电影在分子分别计入对应类型，分母不随类型重复累加",
+      "standardization": "none"
+    },
+    {
+      "index": 10,
+      "name": "Horror",
+      "definition": "截至 T1 含类型 Horror 电影的高分（Rating>=4）次数 / 截至 T1 该用户的高分（Rating>=4）总次数",
+      "denominator_option": "A",
+      "multi_genre_rule": "多类型电影在分子分别计入对应类型，分母不随类型重复累加",
+      "standardization": "none"
+    },
+    {
+      "index": 11,
+      "name": "Musical",
+      "definition": "截至 T1 含类型 Musical 电影的高分（Rating>=4）次数 / 截至 T1 该用户的高分（Rating>=4）总次数",
+      "denominator_option": "A",
+      "multi_genre_rule": "多类型电影在分子分别计入对应类型，分母不随类型重复累加",
+      "standardization": "none"
+    },
+    {
+      "index": 12,
+      "name": "Mystery",
+      "definition": "截至 T1 含类型 Mystery 电影的高分（Rating>=4）次数 / 截至 T1 该用户的高分（Rating>=4）总次数",
+      "denominator_option": "A",
+      "multi_genre_rule": "多类型电影在分子分别计入对应类型，分母不随类型重复累加",
+      "standardization": "none"
+    },
+    {
+      "index": 13,
+      "name": "Romance",
+      "definition": "截至 T1 含类型 Romance 电影的高分（Rating>=4）次数 / 截至 T1 该用户的高分（Rating>=4）总次数",
+      "denominator_option": "A",
+      "multi_genre_rule": "多类型电影在分子分别计入对应类型，分母不随类型重复累加",
+      "standardization": "none"
+    },
+    {
+      "index": 14,
+      "name": "Sci-Fi",
+      "definition": "截至 T1 含类型 Sci-Fi 电影的高分（Rating>=4）次数 / 截至 T1 该用户的高分（Rating>=4）总次数",
+      "denominator_option": "A",
+      "multi_genre_rule": "多类型电影在分子分别计入对应类型，分母不随类型重复累加",
+      "standardization": "none"
+    },
+    {
+      "index": 15,
+      "name": "Thriller",
+      "definition": "截至 T1 含类型 Thriller 电影的高分（Rating>=4）次数 / 截至 T1 该用户的高分（Rating>=4）总次数",
+      "denominator_option": "A",
+      "multi_genre_rule": "多类型电影在分子分别计入对应类型，分母不随类型重复累加",
+      "standardization": "none"
+    },
+    {
+      "index": 16,
+      "name": "War",
+      "definition": "截至 T1 含类型 War 电影的高分（Rating>=4）次数 / 截至 T1 该用户的高分（Rating>=4）总次数",
+      "denominator_option": "A",
+      "multi_genre_rule": "多类型电影在分子分别计入对应类型，分母不随类型重复累加",
+      "standardization": "none"
+    },
+    {
+      "index": 17,
+      "name": "Western",
+      "definition": "截至 T1 含类型 Western 电影的高分（Rating>=4）次数 / 截至 T1 该用户的高分（Rating>=4）总次数",
+      "denominator_option": "A",
+      "multi_genre_rule": "多类型电影在分子分别计入对应类型，分母不随类型重复累加",
+      "standardization": "none"
+    }
+  ],
+  "input_files": {
+    "ratings.dat": {
+      "lines": 996113,
+      "bytes": 24501943,
+      "sha256": "82be75a4cf84249e2f4747cc720078c410730e2461b916fdf1c1380667bfa0fd"
+    },
+    "movies.dat": {
+      "lines": 3883,
+      "bytes": 171416,
+      "sha256": "7ffe7c6a59340a131b42b2aabaf057bdf6078dec4950b070d549129486d91daa"
+    },
+    "users.dat": {
+      "lines": 6025,
+      "bytes": 133687,
+      "sha256": "9497271cb958f70ceacf7d32dee1f0a019457aaa2484302e6d2083ad50c14b23"
+    }
+  },
+  "input_sha256": {
+    "ratings.dat": "82be75a4cf84249e2f4747cc720078c410730e2461b916fdf1c1380667bfa0fd",
+    "movies.dat": "7ffe7c6a59340a131b42b2aabaf057bdf6078dec4950b070d549129486d91daa",
+    "users.dat": "9497271cb958f70ceacf7d32dee1f0a019457aaa2484302e6d2083ad50c14b23"
+  },
+  "data_quality": {
+    "users_in_domain": 6025,
+    "movies_in_catalog": 3883,
+    "total_ratings_rows": 996113,
+    "malformed_rating_rows": 0,
+    "ratings_le_t1_rows": 700148,
+    "in_domain_ratings_le_t1_rows": 698039,
+    "orphan_user_ratings_le_t1": 2109,
+    "orphan_movie_ratings_le_t1": 0,
+    "duplicate_user_movie_pairs_le_t1": 0,
+    "users_with_t1_ratings": 4857,
+    "excluded_no_t1_ratings": 1168,
+    "excluded_lt_min_ratings": 128,
+    "excluded_no_high_rating": 2,
+    "eligible_users": 4727,
+    "user_table_anomalies": {
+      "duplicate_user_ids": 0,
+      "malformed_user_rows": 0
+    },
+    "movie_table_anomalies": {
+      "duplicate_movie_ids": 0,
+      "malformed_movie_rows": 0,
+      "unknown_genre_tags": []
+    }
+  },
+  "vector_sum_stats": {
+    "min": 1.0,
+    "max": 3.357142857142857,
+    "mean": 2.1449217520029364,
+    "note": "方案 A 下多类型电影在分子分别计入，18 维之和 > 1 属预期正常现象"
+  },
+  "split_counts": {
+    "fit": 3025,
+    "validation": 756,
+    "test": 946,
+    "total": 4727
+  },
+  "genre_eligible_counts": {
+    "Action": {
+      "total": 3513,
+      "fit": 2268,
+      "validation": 563,
+      "test": 682
+    },
+    "Adventure": {
+      "total": 2648,
+      "fit": 1713,
+      "validation": 410,
+      "test": 525
+    },
+    "Animation": {
+      "total": 1193,
+      "fit": 764,
+      "validation": 183,
+      "test": 246
+    },
+    "Children's": {
+      "total": 1496,
+      "fit": 948,
+      "validation": 237,
+      "test": 311
+    },
+    "Comedy": {
+      "total": 4075,
+      "fit": 2590,
+      "validation": 657,
+      "test": 828
+    },
+    "Crime": {
+      "total": 2283,
+      "fit": 1444,
+      "validation": 360,
+      "test": 479
+    },
+    "Documentary": {
+      "total": 248,
+      "fit": 156,
+      "validation": 40,
+      "test": 52
+    },
+    "Drama": {
+      "total": 4329,
+      "fit": 2769,
+      "validation": 695,
+      "test": 865
+    },
+    "Fantasy": {
+      "total": 983,
+      "fit": 647,
+      "validation": 140,
+      "test": 196
+    },
+    "Film-Noir": {
+      "total": 707,
+      "fit": 460,
+      "validation": 101,
+      "test": 146
+    },
+    "Horror": {
+      "total": 1415,
+      "fit": 915,
+      "validation": 219,
+      "test": 281
+    },
+    "Musical": {
+      "total": 1094,
+      "fit": 711,
+      "validation": 159,
+      "test": 224
+    },
+    "Mystery": {
+      "total": 1264,
+      "fit": 827,
+      "validation": 187,
+      "test": 250
+    },
+    "Romance": {
+      "total": 2932,
+      "fit": 1890,
+      "validation": 457,
+      "test": 585
+    },
+    "Sci-Fi": {
+      "total": 2786,
+      "fit": 1781,
+      "validation": 445,
+      "test": 560
+    },
+    "Thriller": {
+      "total": 3448,
+      "fit": 2201,
+      "validation": 551,
+      "test": 696
+    },
+    "War": {
+      "total": 2368,
+      "fit": 1536,
+      "validation": 368,
+      "test": 464
+    },
+    "Western": {
+      "total": 538,
+      "fit": 356,
+      "validation": 73,
+      "test": 109
+    }
+  },
+  "generated_at": "2026-12-18T06:32:57Z",
+  "code_commit": "6b38649",
+  "files": {
+    "profile_jsonl": "profile-iter4-v1.jsonl",
+    "split_json": "split-iter4-v1.json"
+  }
+}
