@@ -1,0 +1,1189 @@
+{
+  "generated_at": "2026-12-18T13:35:50Z",
+  "model_id": [
+    "qwen3.8-flash"
+  ],
+  "prompt_ids": [
+    "P-KM-B",
+    "P-KM-S",
+    "P-PCA-B",
+    "P-PCA-S"
+  ],
+  "data_versions": [
+    "movielens-1m-v2-clean-v1"
+  ],
+  "profile_versions": [
+    "profile-iter4-v1"
+  ],
+  "split_ids": [
+    "split-iter4-v1"
+  ],
+  "t1": [
+    974862386
+  ],
+  "experiments": [
+    {
+      "experiment_id": "E1",
+      "run_id": "iter4-20261218-E1",
+      "run_dir": "reports/iter4/iter4-20261218-E1",
+      "mode": "STANDARD",
+      "status": "SUCCESS",
+      "model_id": "qwen3.8-flash",
+      "model_parameters": {
+        "max_tokens": 8192
+      },
+      "prompt_id": "P-PCA-S",
+      "prompt_rendered_sha256": "8cac828985af5e3a05a6c8fd4214582d22f19bdf75c9df5609052b1a6b137508",
+      "prompt_template_sha256": "31f8ec58835e95b27c30b82d888066fd55327d89ecb8f7146dbd005299285c4b",
+      "prompt_values": {
+        "data_version": "movielens-1m-v2-clean-v1",
+        "profile_version": "profile-iter4-v1",
+        "split_id": "split-iter4-v1",
+        "t1": "974862386"
+      },
+      "tool_names": [
+        "evaluate_pca_for_genre"
+      ],
+      "tool_versions": [
+        "pca-iter4-v1"
+      ],
+      "code_commits": [
+        "4d9aa0e"
+      ],
+      "data_versions": [
+        "movielens-1m-v2-clean-v1"
+      ],
+      "profile_versions": [
+        "profile-iter4-v1"
+      ],
+      "split_ids": [
+        "split-iter4-v1"
+      ],
+      "t1_values": [
+        974862386
+      ],
+      "report_statuses": {
+        "SUCCESS": 1
+      },
+      "report_file_count": 1,
+      "verification": {
+        "expected_tool_calls": 1,
+        "actual_tool_call_count": 1,
+        "tool_attempt_count": 1,
+        "rejected_call_count": 0,
+        "tool_call_count_matches": true,
+        "expected_tool_name": "evaluate_pca_for_genre",
+        "actual_tool_names": [
+          "evaluate_pca_for_genre"
+        ],
+        "tool_name_matches": true,
+        "expected_genres": [
+          "Action"
+        ],
+        "actual_genres": [
+          "Action"
+        ],
+        "genre_set_matches": true,
+        "genre_order_required": false,
+        "genre_order_matches": true,
+        "all_checks_passed": true,
+        "status_counts": {
+          "SUCCESS": 1
+        },
+        "total_tool_duration_ms": 1422
+      },
+      "expected_tool_calls": 1,
+      "actual_tool_call_count": 1,
+      "actual_genres": [
+        "Action"
+      ],
+      "all_checks_passed": true,
+      "usage": {
+        "model_request_count": 2,
+        "input_tokens_total": 3533,
+        "output_tokens_total": 1927,
+        "total_tokens_total": 5460,
+        "usage_complete": true,
+        "tokens_status": {
+          "input_tokens": "complete",
+          "output_tokens": "complete",
+          "total_tokens": "complete"
+        },
+        "total_tokens_sources": [
+          "server"
+        ],
+        "tool_call_count": 1,
+        "tool_attempt_count": 1,
+        "tool_total_duration_ms": 1422,
+        "tool_durations_ms": [
+          1422
+        ],
+        "tool_status_counts": {
+          "SUCCESS": 1
+        },
+        "cached_tokens_total": 1024,
+        "reasoning_tokens_total": 669,
+        "completion_text_tokens_total": 1256,
+        "prompt_text_tokens_total": 3533
+      },
+      "started_at": "2026-12-18T10:50:40.067203Z",
+      "finished_at": "2026-12-18T10:50:57.182170Z",
+      "ptc_execution": null,
+      "program_source_sha256": null,
+      "error": null,
+      "warnings": [],
+      "tool_name": "evaluate_pca_for_genre",
+      "direction_label": "降维（PCA）",
+      "task_scope": "专项 Action"
+    },
+    {
+      "experiment_id": "E2",
+      "run_id": "iter4-20261218-E2",
+      "run_dir": "reports/iter4/iter4-20261218-E2",
+      "mode": "PTC",
+      "status": "SUCCESS",
+      "model_id": "qwen3.8-flash",
+      "model_parameters": {
+        "max_tokens": 8192
+      },
+      "prompt_id": "P-PCA-S",
+      "prompt_rendered_sha256": "8cac828985af5e3a05a6c8fd4214582d22f19bdf75c9df5609052b1a6b137508",
+      "prompt_template_sha256": "31f8ec58835e95b27c30b82d888066fd55327d89ecb8f7146dbd005299285c4b",
+      "prompt_values": {
+        "data_version": "movielens-1m-v2-clean-v1",
+        "profile_version": "profile-iter4-v1",
+        "split_id": "split-iter4-v1",
+        "t1": "974862386"
+      },
+      "tool_names": [
+        "evaluate_pca_for_genre"
+      ],
+      "tool_versions": [
+        "pca-iter4-v1"
+      ],
+      "code_commits": [
+        "4d9aa0e"
+      ],
+      "data_versions": [
+        "movielens-1m-v2-clean-v1"
+      ],
+      "profile_versions": [
+        "profile-iter4-v1"
+      ],
+      "split_ids": [
+        "split-iter4-v1"
+      ],
+      "t1_values": [
+        974862386
+      ],
+      "report_statuses": {
+        "SUCCESS": 1
+      },
+      "report_file_count": 1,
+      "verification": {
+        "expected_tool_calls": 1,
+        "actual_tool_call_count": 1,
+        "tool_attempt_count": 1,
+        "rejected_call_count": 0,
+        "tool_call_count_matches": true,
+        "expected_tool_name": "evaluate_pca_for_genre",
+        "actual_tool_names": [
+          "evaluate_pca_for_genre"
+        ],
+        "tool_name_matches": true,
+        "expected_genres": [
+          "Action"
+        ],
+        "actual_genres": [
+          "Action"
+        ],
+        "genre_set_matches": true,
+        "genre_order_required": false,
+        "genre_order_matches": true,
+        "all_checks_passed": true,
+        "status_counts": {
+          "SUCCESS": 1
+        },
+        "total_tool_duration_ms": 1512
+      },
+      "expected_tool_calls": 1,
+      "actual_tool_call_count": 1,
+      "actual_genres": [
+        "Action"
+      ],
+      "all_checks_passed": true,
+      "usage": {
+        "model_request_count": 2,
+        "input_tokens_total": 3029,
+        "output_tokens_total": 6605,
+        "total_tokens_total": 9634,
+        "usage_complete": true,
+        "tokens_status": {
+          "input_tokens": "complete",
+          "output_tokens": "complete",
+          "total_tokens": "complete"
+        },
+        "total_tokens_sources": [
+          "server"
+        ],
+        "tool_call_count": 1,
+        "tool_attempt_count": 1,
+        "tool_total_duration_ms": 1512,
+        "tool_durations_ms": [
+          1512
+        ],
+        "tool_status_counts": {
+          "SUCCESS": 1
+        },
+        "cached_tokens_total": 1024,
+        "reasoning_tokens_total": 6181,
+        "completion_text_tokens_total": 422,
+        "prompt_text_tokens_total": 3029
+      },
+      "started_at": null,
+      "finished_at": "2026-12-18T11:04:24.778352Z",
+      "ptc_execution": {
+        "status": "SUCCESS",
+        "duration_ms": 1627,
+        "timed_out": false,
+        "tool_call_count": 1,
+        "events_path": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E2/artifacts/E2/execution_events.json",
+        "log_path": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E2/artifacts/E2/execution.log"
+      },
+      "program_source_sha256": "5e9ce2962be50dd0585f398e9635f454aad2d87aad4503ea414284f370d51174",
+      "error": null,
+      "warnings": [],
+      "tool_name": "evaluate_pca_for_genre",
+      "direction_label": "降维（PCA）",
+      "task_scope": "专项 Action"
+    },
+    {
+      "experiment_id": "E3",
+      "run_id": "iter4-20261218-E3",
+      "run_dir": "reports/iter4/iter4-20261218-E3",
+      "mode": "STANDARD",
+      "status": "SUCCESS",
+      "model_id": "qwen3.8-flash",
+      "model_parameters": {
+        "max_tokens": 8192
+      },
+      "prompt_id": "P-PCA-B",
+      "prompt_rendered_sha256": "d5e9c56e588320bdd4a401f19e794f9cd7a1672f85d37f6a82dffd794d622cbc",
+      "prompt_template_sha256": "1a7f02936e1545f1161441edf88d6775db9598b806f9737056005da7b305393d",
+      "prompt_values": {
+        "data_version": "movielens-1m-v2-clean-v1",
+        "profile_version": "profile-iter4-v1",
+        "split_id": "split-iter4-v1",
+        "t1": "974862386"
+      },
+      "tool_names": [
+        "evaluate_pca_for_genre"
+      ],
+      "tool_versions": [
+        "pca-iter4-v1"
+      ],
+      "code_commits": [
+        "4d9aa0e"
+      ],
+      "data_versions": [
+        "movielens-1m-v2-clean-v1"
+      ],
+      "profile_versions": [
+        "profile-iter4-v1"
+      ],
+      "split_ids": [
+        "split-iter4-v1"
+      ],
+      "t1_values": [
+        974862386
+      ],
+      "report_statuses": {
+        "SUCCESS": 10
+      },
+      "report_file_count": 10,
+      "verification": {
+        "expected_tool_calls": 10,
+        "actual_tool_call_count": 10,
+        "tool_attempt_count": 10,
+        "rejected_call_count": 0,
+        "tool_call_count_matches": true,
+        "expected_tool_name": "evaluate_pca_for_genre",
+        "actual_tool_names": [
+          "evaluate_pca_for_genre",
+          "evaluate_pca_for_genre",
+          "evaluate_pca_for_genre",
+          "evaluate_pca_for_genre",
+          "evaluate_pca_for_genre",
+          "evaluate_pca_for_genre",
+          "evaluate_pca_for_genre",
+          "evaluate_pca_for_genre",
+          "evaluate_pca_for_genre",
+          "evaluate_pca_for_genre"
+        ],
+        "tool_name_matches": true,
+        "expected_genres": [
+          "Action",
+          "Adventure",
+          "Animation",
+          "Comedy",
+          "Crime",
+          "Drama",
+          "Horror",
+          "Romance",
+          "Sci-Fi",
+          "Thriller"
+        ],
+        "actual_genres": [
+          "Action",
+          "Adventure",
+          "Animation",
+          "Comedy",
+          "Crime",
+          "Drama",
+          "Horror",
+          "Romance",
+          "Sci-Fi",
+          "Thriller"
+        ],
+        "genre_set_matches": true,
+        "genre_order_required": false,
+        "genre_order_matches": true,
+        "all_checks_passed": true,
+        "status_counts": {
+          "SUCCESS": 10
+        },
+        "total_tool_duration_ms": 9441
+      },
+      "expected_tool_calls": 10,
+      "actual_tool_call_count": 10,
+      "actual_genres": [
+        "Action",
+        "Adventure",
+        "Animation",
+        "Comedy",
+        "Crime",
+        "Drama",
+        "Horror",
+        "Romance",
+        "Sci-Fi",
+        "Thriller"
+      ],
+      "all_checks_passed": true,
+      "usage": {
+        "model_request_count": 11,
+        "input_tokens_total": 82708,
+        "output_tokens_total": 4745,
+        "total_tokens_total": 87453,
+        "usage_complete": true,
+        "tokens_status": {
+          "input_tokens": "complete",
+          "output_tokens": "complete",
+          "total_tokens": "complete"
+        },
+        "total_tokens_sources": [
+          "server"
+        ],
+        "tool_call_count": 10,
+        "tool_attempt_count": 10,
+        "tool_total_duration_ms": 9441,
+        "tool_durations_ms": [
+          1376,
+          734,
+          262,
+          1652,
+          572,
+          1774,
+          308,
+          859,
+          763,
+          1141
+        ],
+        "tool_status_counts": {
+          "SUCCESS": 10
+        },
+        "cached_tokens_total": 65536,
+        "reasoning_tokens_total": 2006,
+        "completion_text_tokens_total": 2728,
+        "prompt_text_tokens_total": 82708
+      },
+      "started_at": "2026-12-18T10:51:03.310827Z",
+      "finished_at": "2026-12-18T10:51:58.244176Z",
+      "ptc_execution": null,
+      "program_source_sha256": null,
+      "error": null,
+      "warnings": [],
+      "tool_name": "evaluate_pca_for_genre",
+      "direction_label": "降维（PCA）",
+      "task_scope": "十类型批量"
+    },
+    {
+      "experiment_id": "E4",
+      "run_id": "iter4-20261218-E4",
+      "run_dir": "reports/iter4/iter4-20261218-E4",
+      "mode": "PTC",
+      "status": "SUCCESS",
+      "model_id": "qwen3.8-flash",
+      "model_parameters": {
+        "max_tokens": 8192
+      },
+      "prompt_id": "P-PCA-B",
+      "prompt_rendered_sha256": "d5e9c56e588320bdd4a401f19e794f9cd7a1672f85d37f6a82dffd794d622cbc",
+      "prompt_template_sha256": "1a7f02936e1545f1161441edf88d6775db9598b806f9737056005da7b305393d",
+      "prompt_values": {
+        "data_version": "movielens-1m-v2-clean-v1",
+        "profile_version": "profile-iter4-v1",
+        "split_id": "split-iter4-v1",
+        "t1": "974862386"
+      },
+      "tool_names": [
+        "evaluate_pca_for_genre"
+      ],
+      "tool_versions": [
+        "pca-iter4-v1"
+      ],
+      "code_commits": [
+        "4d9aa0e"
+      ],
+      "data_versions": [
+        "movielens-1m-v2-clean-v1"
+      ],
+      "profile_versions": [
+        "profile-iter4-v1"
+      ],
+      "split_ids": [
+        "split-iter4-v1"
+      ],
+      "t1_values": [
+        974862386
+      ],
+      "report_statuses": {
+        "SUCCESS": 10
+      },
+      "report_file_count": 10,
+      "verification": {
+        "expected_tool_calls": 10,
+        "actual_tool_call_count": 10,
+        "tool_attempt_count": 10,
+        "rejected_call_count": 0,
+        "tool_call_count_matches": true,
+        "expected_tool_name": "evaluate_pca_for_genre",
+        "actual_tool_names": [
+          "evaluate_pca_for_genre",
+          "evaluate_pca_for_genre",
+          "evaluate_pca_for_genre",
+          "evaluate_pca_for_genre",
+          "evaluate_pca_for_genre",
+          "evaluate_pca_for_genre",
+          "evaluate_pca_for_genre",
+          "evaluate_pca_for_genre",
+          "evaluate_pca_for_genre",
+          "evaluate_pca_for_genre"
+        ],
+        "tool_name_matches": true,
+        "expected_genres": [
+          "Action",
+          "Adventure",
+          "Animation",
+          "Comedy",
+          "Crime",
+          "Drama",
+          "Horror",
+          "Romance",
+          "Sci-Fi",
+          "Thriller"
+        ],
+        "actual_genres": [
+          "Action",
+          "Adventure",
+          "Animation",
+          "Comedy",
+          "Crime",
+          "Drama",
+          "Horror",
+          "Romance",
+          "Sci-Fi",
+          "Thriller"
+        ],
+        "genre_set_matches": true,
+        "genre_order_required": true,
+        "genre_order_matches": true,
+        "all_checks_passed": true,
+        "status_counts": {
+          "SUCCESS": 10
+        },
+        "total_tool_duration_ms": 9772
+      },
+      "expected_tool_calls": 10,
+      "actual_tool_call_count": 10,
+      "actual_genres": [
+        "Action",
+        "Adventure",
+        "Animation",
+        "Comedy",
+        "Crime",
+        "Drama",
+        "Horror",
+        "Romance",
+        "Sci-Fi",
+        "Thriller"
+      ],
+      "all_checks_passed": true,
+      "usage": {
+        "model_request_count": 2,
+        "input_tokens_total": 12300,
+        "output_tokens_total": 13634,
+        "total_tokens_total": 25934,
+        "usage_complete": true,
+        "tokens_status": {
+          "input_tokens": "complete",
+          "output_tokens": "complete",
+          "total_tokens": "complete"
+        },
+        "total_tokens_sources": [
+          "server"
+        ],
+        "tool_call_count": 10,
+        "tool_attempt_count": 10,
+        "tool_total_duration_ms": 9772,
+        "tool_durations_ms": [
+          1476,
+          730,
+          272,
+          1651,
+          590,
+          1878,
+          312,
+          884,
+          817,
+          1162
+        ],
+        "tool_status_counts": {
+          "SUCCESS": 10
+        },
+        "cached_tokens_total": 1024,
+        "reasoning_tokens_total": 12198,
+        "completion_text_tokens_total": 1434,
+        "prompt_text_tokens_total": 12300
+      },
+      "started_at": null,
+      "finished_at": "2026-12-18T11:07:19.180441Z",
+      "ptc_execution": {
+        "status": "SUCCESS",
+        "duration_ms": 9834,
+        "timed_out": false,
+        "tool_call_count": 10,
+        "events_path": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E4/artifacts/E4/execution_events.json",
+        "log_path": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E4/artifacts/E4/execution.log"
+      },
+      "program_source_sha256": "0a6c5692766bc644970aaa984bd27c1059858e2d6605c46853dd6be5e194af0b",
+      "error": null,
+      "warnings": [],
+      "tool_name": "evaluate_pca_for_genre",
+      "direction_label": "降维（PCA）",
+      "task_scope": "十类型批量"
+    },
+    {
+      "experiment_id": "E5",
+      "run_id": "iter4-20261218-E5",
+      "run_dir": "reports/iter4/iter4-20261218-E5",
+      "mode": "STANDARD",
+      "status": "SUCCESS",
+      "model_id": "qwen3.8-flash",
+      "model_parameters": {
+        "max_tokens": 8192
+      },
+      "prompt_id": "P-KM-S",
+      "prompt_rendered_sha256": "d5002140f7cb6e4d2b186f2e28c80e5229f2a7d23976d8c7c61379874631cca4",
+      "prompt_template_sha256": "2d507dc09e428f117487efd6c1a9f1ed950b757c8dd508de15fbbfb07bee8640",
+      "prompt_values": {
+        "data_version": "movielens-1m-v2-clean-v1",
+        "profile_version": "profile-iter4-v1",
+        "split_id": "split-iter4-v1",
+        "t1": "974862386"
+      },
+      "tool_names": [
+        "evaluate_kmeans_for_genre"
+      ],
+      "tool_versions": [
+        "kmeans-iter4-v1"
+      ],
+      "code_commits": [
+        "4d9aa0e"
+      ],
+      "data_versions": [
+        "movielens-1m-v2-clean-v1"
+      ],
+      "profile_versions": [
+        "profile-iter4-v1"
+      ],
+      "split_ids": [
+        "split-iter4-v1"
+      ],
+      "t1_values": [
+        974862386
+      ],
+      "report_statuses": {
+        "SUCCESS": 1
+      },
+      "report_file_count": 1,
+      "verification": {
+        "expected_tool_calls": 1,
+        "actual_tool_call_count": 1,
+        "tool_attempt_count": 1,
+        "rejected_call_count": 0,
+        "tool_call_count_matches": true,
+        "expected_tool_name": "evaluate_kmeans_for_genre",
+        "actual_tool_names": [
+          "evaluate_kmeans_for_genre"
+        ],
+        "tool_name_matches": true,
+        "expected_genres": [
+          "Action"
+        ],
+        "actual_genres": [
+          "Action"
+        ],
+        "genre_set_matches": true,
+        "genre_order_required": false,
+        "genre_order_matches": true,
+        "all_checks_passed": true,
+        "status_counts": {
+          "SUCCESS": 1
+        },
+        "total_tool_duration_ms": 4391
+      },
+      "expected_tool_calls": 1,
+      "actual_tool_call_count": 1,
+      "actual_genres": [
+        "Action"
+      ],
+      "all_checks_passed": true,
+      "usage": {
+        "model_request_count": 2,
+        "input_tokens_total": 3460,
+        "output_tokens_total": 1711,
+        "total_tokens_total": 5171,
+        "usage_complete": true,
+        "tokens_status": {
+          "input_tokens": "complete",
+          "output_tokens": "complete",
+          "total_tokens": "complete"
+        },
+        "total_tokens_sources": [
+          "server"
+        ],
+        "tool_call_count": 1,
+        "tool_attempt_count": 1,
+        "tool_total_duration_ms": 4391,
+        "tool_durations_ms": [
+          4391
+        ],
+        "tool_status_counts": {
+          "SUCCESS": 1
+        },
+        "cached_tokens_total": 1024,
+        "reasoning_tokens_total": 734,
+        "completion_text_tokens_total": 975,
+        "prompt_text_tokens_total": 3460
+      },
+      "started_at": "2026-12-18T11:07:26.591664Z",
+      "finished_at": "2026-12-18T11:07:44.824650Z",
+      "ptc_execution": null,
+      "program_source_sha256": null,
+      "error": null,
+      "warnings": [],
+      "tool_name": "evaluate_kmeans_for_genre",
+      "direction_label": "聚类（K-means）",
+      "task_scope": "专项 Action"
+    },
+    {
+      "experiment_id": "E6",
+      "run_id": "iter4-20261218-E6",
+      "run_dir": "reports/iter4/iter4-20261218-E6",
+      "mode": "PTC",
+      "status": "SUCCESS",
+      "model_id": "qwen3.8-flash",
+      "model_parameters": {
+        "max_tokens": 8192
+      },
+      "prompt_id": "P-KM-S",
+      "prompt_rendered_sha256": "d5002140f7cb6e4d2b186f2e28c80e5229f2a7d23976d8c7c61379874631cca4",
+      "prompt_template_sha256": "2d507dc09e428f117487efd6c1a9f1ed950b757c8dd508de15fbbfb07bee8640",
+      "prompt_values": {
+        "data_version": "movielens-1m-v2-clean-v1",
+        "profile_version": "profile-iter4-v1",
+        "split_id": "split-iter4-v1",
+        "t1": "974862386"
+      },
+      "tool_names": [
+        "evaluate_kmeans_for_genre"
+      ],
+      "tool_versions": [
+        "kmeans-iter4-v1"
+      ],
+      "code_commits": [
+        "4d9aa0e"
+      ],
+      "data_versions": [
+        "movielens-1m-v2-clean-v1"
+      ],
+      "profile_versions": [
+        "profile-iter4-v1"
+      ],
+      "split_ids": [
+        "split-iter4-v1"
+      ],
+      "t1_values": [
+        974862386
+      ],
+      "report_statuses": {
+        "SUCCESS": 1
+      },
+      "report_file_count": 1,
+      "verification": {
+        "expected_tool_calls": 1,
+        "actual_tool_call_count": 1,
+        "tool_attempt_count": 1,
+        "rejected_call_count": 0,
+        "tool_call_count_matches": true,
+        "expected_tool_name": "evaluate_kmeans_for_genre",
+        "actual_tool_names": [
+          "evaluate_kmeans_for_genre"
+        ],
+        "tool_name_matches": true,
+        "expected_genres": [
+          "Action"
+        ],
+        "actual_genres": [
+          "Action"
+        ],
+        "genre_set_matches": true,
+        "genre_order_required": false,
+        "genre_order_matches": true,
+        "all_checks_passed": true,
+        "status_counts": {
+          "SUCCESS": 1
+        },
+        "total_tool_duration_ms": 4391
+      },
+      "expected_tool_calls": 1,
+      "actual_tool_call_count": 1,
+      "actual_genres": [
+        "Action"
+      ],
+      "all_checks_passed": true,
+      "usage": {
+        "model_request_count": 2,
+        "input_tokens_total": 3794,
+        "output_tokens_total": 6092,
+        "total_tokens_total": 9886,
+        "usage_complete": true,
+        "tokens_status": {
+          "input_tokens": "complete",
+          "output_tokens": "complete",
+          "total_tokens": "complete"
+        },
+        "total_tokens_sources": [
+          "server"
+        ],
+        "tool_call_count": 1,
+        "tool_attempt_count": 1,
+        "tool_total_duration_ms": 4391,
+        "tool_durations_ms": [
+          4391
+        ],
+        "tool_status_counts": {
+          "SUCCESS": 1
+        },
+        "cached_tokens_total": 1024,
+        "reasoning_tokens_total": 4672,
+        "completion_text_tokens_total": 1418,
+        "prompt_text_tokens_total": 3794
+      },
+      "started_at": null,
+      "finished_at": "2026-12-18T11:09:02.917508Z",
+      "ptc_execution": {
+        "status": "SUCCESS",
+        "duration_ms": 4508,
+        "timed_out": false,
+        "tool_call_count": 1,
+        "events_path": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E6/artifacts/E6/execution_events.json",
+        "log_path": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E6/artifacts/E6/execution.log"
+      },
+      "program_source_sha256": "b75311d2ded6a95efdb0755de436de94fbf8ddb84ec70a69a31842b35d7e506c",
+      "error": null,
+      "warnings": [],
+      "tool_name": "evaluate_kmeans_for_genre",
+      "direction_label": "聚类（K-means）",
+      "task_scope": "专项 Action"
+    },
+    {
+      "experiment_id": "E7",
+      "run_id": "iter4-20261218-E7",
+      "run_dir": "reports/iter4/iter4-20261218-E7",
+      "mode": "STANDARD",
+      "status": "SUCCESS",
+      "model_id": "qwen3.8-flash",
+      "model_parameters": {
+        "max_tokens": 8192
+      },
+      "prompt_id": "P-KM-B",
+      "prompt_rendered_sha256": "2a3a13badc6d94f6ad2b517452249a144b221fa89d68693438051ba6e0ddc005",
+      "prompt_template_sha256": "e3e828011cf53264c3f0703d170beb09e6c6c63946fed94659befd1698d4a5dc",
+      "prompt_values": {
+        "data_version": "movielens-1m-v2-clean-v1",
+        "profile_version": "profile-iter4-v1",
+        "split_id": "split-iter4-v1",
+        "t1": "974862386"
+      },
+      "tool_names": [
+        "evaluate_kmeans_for_genre"
+      ],
+      "tool_versions": [
+        "kmeans-iter4-v1"
+      ],
+      "code_commits": [
+        "4d9aa0e"
+      ],
+      "data_versions": [
+        "movielens-1m-v2-clean-v1"
+      ],
+      "profile_versions": [
+        "profile-iter4-v1"
+      ],
+      "split_ids": [
+        "split-iter4-v1"
+      ],
+      "t1_values": [
+        974862386
+      ],
+      "report_statuses": {
+        "SUCCESS": 10
+      },
+      "report_file_count": 10,
+      "verification": {
+        "expected_tool_calls": 10,
+        "actual_tool_call_count": 10,
+        "tool_attempt_count": 10,
+        "rejected_call_count": 0,
+        "tool_call_count_matches": true,
+        "expected_tool_name": "evaluate_kmeans_for_genre",
+        "actual_tool_names": [
+          "evaluate_kmeans_for_genre",
+          "evaluate_kmeans_for_genre",
+          "evaluate_kmeans_for_genre",
+          "evaluate_kmeans_for_genre",
+          "evaluate_kmeans_for_genre",
+          "evaluate_kmeans_for_genre",
+          "evaluate_kmeans_for_genre",
+          "evaluate_kmeans_for_genre",
+          "evaluate_kmeans_for_genre",
+          "evaluate_kmeans_for_genre"
+        ],
+        "tool_name_matches": true,
+        "expected_genres": [
+          "Action",
+          "Adventure",
+          "Animation",
+          "Comedy",
+          "Crime",
+          "Drama",
+          "Horror",
+          "Romance",
+          "Sci-Fi",
+          "Thriller"
+        ],
+        "actual_genres": [
+          "Action",
+          "Adventure",
+          "Animation",
+          "Comedy",
+          "Crime",
+          "Drama",
+          "Horror",
+          "Romance",
+          "Sci-Fi",
+          "Thriller"
+        ],
+        "genre_set_matches": true,
+        "genre_order_required": false,
+        "genre_order_matches": true,
+        "all_checks_passed": true,
+        "status_counts": {
+          "SUCCESS": 10
+        },
+        "total_tool_duration_ms": 20120
+      },
+      "expected_tool_calls": 10,
+      "actual_tool_call_count": 10,
+      "actual_genres": [
+        "Action",
+        "Adventure",
+        "Animation",
+        "Comedy",
+        "Crime",
+        "Drama",
+        "Horror",
+        "Romance",
+        "Sci-Fi",
+        "Thriller"
+      ],
+      "all_checks_passed": true,
+      "usage": {
+        "model_request_count": 11,
+        "input_tokens_total": 79900,
+        "output_tokens_total": 5312,
+        "total_tokens_total": 85212,
+        "usage_complete": true,
+        "tokens_status": {
+          "input_tokens": "complete",
+          "output_tokens": "complete",
+          "total_tokens": "complete"
+        },
+        "total_tokens_sources": [
+          "server"
+        ],
+        "tool_call_count": 10,
+        "tool_attempt_count": 10,
+        "tool_total_duration_ms": 20120,
+        "tool_durations_ms": [
+          3836,
+          1606,
+          540,
+          2873,
+          1517,
+          2928,
+          655,
+          2089,
+          1539,
+          2537
+        ],
+        "tool_status_counts": {
+          "SUCCESS": 10
+        },
+        "cached_tokens_total": 61696,
+        "reasoning_tokens_total": 2545,
+        "completion_text_tokens_total": 2756,
+        "prompt_text_tokens_total": 79900
+      },
+      "started_at": "2026-12-18T11:09:10.715422Z",
+      "finished_at": "2026-12-18T11:10:17.283649Z",
+      "ptc_execution": null,
+      "program_source_sha256": null,
+      "error": null,
+      "warnings": [],
+      "tool_name": "evaluate_kmeans_for_genre",
+      "direction_label": "聚类（K-means）",
+      "task_scope": "十类型批量"
+    },
+    {
+      "experiment_id": "E8",
+      "run_id": "iter4-20261218-E8",
+      "run_dir": "reports/iter4/iter4-20261218-E8",
+      "mode": "PTC",
+      "status": "SUCCESS",
+      "model_id": "qwen3.8-flash",
+      "model_parameters": {
+        "max_tokens": 8192
+      },
+      "prompt_id": "P-KM-B",
+      "prompt_rendered_sha256": "2a3a13badc6d94f6ad2b517452249a144b221fa89d68693438051ba6e0ddc005",
+      "prompt_template_sha256": "e3e828011cf53264c3f0703d170beb09e6c6c63946fed94659befd1698d4a5dc",
+      "prompt_values": {
+        "data_version": "movielens-1m-v2-clean-v1",
+        "profile_version": "profile-iter4-v1",
+        "split_id": "split-iter4-v1",
+        "t1": "974862386"
+      },
+      "tool_names": [
+        "evaluate_kmeans_for_genre"
+      ],
+      "tool_versions": [
+        "kmeans-iter4-v1"
+      ],
+      "code_commits": [
+        "4d9aa0e"
+      ],
+      "data_versions": [
+        "movielens-1m-v2-clean-v1"
+      ],
+      "profile_versions": [
+        "profile-iter4-v1"
+      ],
+      "split_ids": [
+        "split-iter4-v1"
+      ],
+      "t1_values": [
+        974862386
+      ],
+      "report_statuses": {
+        "SUCCESS": 10
+      },
+      "report_file_count": 10,
+      "verification": {
+        "expected_tool_calls": 10,
+        "actual_tool_call_count": 10,
+        "tool_attempt_count": 10,
+        "rejected_call_count": 0,
+        "tool_call_count_matches": true,
+        "expected_tool_name": "evaluate_kmeans_for_genre",
+        "actual_tool_names": [
+          "evaluate_kmeans_for_genre",
+          "evaluate_kmeans_for_genre",
+          "evaluate_kmeans_for_genre",
+          "evaluate_kmeans_for_genre",
+          "evaluate_kmeans_for_genre",
+          "evaluate_kmeans_for_genre",
+          "evaluate_kmeans_for_genre",
+          "evaluate_kmeans_for_genre",
+          "evaluate_kmeans_for_genre",
+          "evaluate_kmeans_for_genre"
+        ],
+        "tool_name_matches": true,
+        "expected_genres": [
+          "Action",
+          "Adventure",
+          "Animation",
+          "Comedy",
+          "Crime",
+          "Drama",
+          "Horror",
+          "Romance",
+          "Sci-Fi",
+          "Thriller"
+        ],
+        "actual_genres": [
+          "Action",
+          "Adventure",
+          "Animation",
+          "Comedy",
+          "Crime",
+          "Drama",
+          "Horror",
+          "Romance",
+          "Sci-Fi",
+          "Thriller"
+        ],
+        "genre_set_matches": true,
+        "genre_order_required": true,
+        "genre_order_matches": true,
+        "all_checks_passed": true,
+        "status_counts": {
+          "SUCCESS": 10
+        },
+        "total_tool_duration_ms": 33721
+      },
+      "expected_tool_calls": 10,
+      "actual_tool_call_count": 10,
+      "actual_genres": [
+        "Action",
+        "Adventure",
+        "Animation",
+        "Comedy",
+        "Crime",
+        "Drama",
+        "Horror",
+        "Romance",
+        "Sci-Fi",
+        "Thriller"
+      ],
+      "all_checks_passed": true,
+      "usage": {
+        "model_request_count": 2,
+        "input_tokens_total": 11127,
+        "output_tokens_total": 14607,
+        "total_tokens_total": 25734,
+        "usage_complete": true,
+        "tokens_status": {
+          "input_tokens": "complete",
+          "output_tokens": "complete",
+          "total_tokens": "complete"
+        },
+        "total_tokens_sources": [
+          "server"
+        ],
+        "tool_call_count": 10,
+        "tool_attempt_count": 10,
+        "tool_total_duration_ms": 33721,
+        "tool_durations_ms": [
+          6322,
+          2463,
+          1085,
+          4892,
+          2661,
+          5180,
+          1124,
+          3293,
+          2634,
+          4067
+        ],
+        "tool_status_counts": {
+          "SUCCESS": 10
+        },
+        "cached_tokens_total": 2048,
+        "reasoning_tokens_total": 12968,
+        "completion_text_tokens_total": 1637,
+        "prompt_text_tokens_total": 11127
+      },
+      "started_at": null,
+      "finished_at": "2026-12-18T11:16:44.902279Z",
+      "ptc_execution": {
+        "status": "SUCCESS",
+        "duration_ms": 33970,
+        "timed_out": false,
+        "tool_call_count": 10,
+        "events_path": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E8/artifacts/E8/execution_events.json",
+        "log_path": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E8/artifacts/E8/execution.log"
+      },
+      "program_source_sha256": "e43e1e9926b479410928901972a2ff8f80776b301a2d3a5622a35bc143701b5d",
+      "error": null,
+      "warnings": [],
+      "tool_name": "evaluate_kmeans_for_genre",
+      "direction_label": "聚类（K-means）",
+      "task_scope": "十类型批量"
+    }
+  ],
+  "pairs": [
+    {
+      "pair": "E1/E2",
+      "left": "E1",
+      "right": "E2",
+      "consistent": true,
+      "control_consistent": true,
+      "verification_ok": true,
+      "max_abs_diff": 0.0,
+      "compared_files": 2
+    },
+    {
+      "pair": "E3/E4",
+      "left": "E3",
+      "right": "E4",
+      "consistent": true,
+      "control_consistent": true,
+      "verification_ok": true,
+      "max_abs_diff": 0.0,
+      "compared_files": 20
+    },
+    {
+      "pair": "E5/E6",
+      "left": "E5",
+      "right": "E6",
+      "consistent": true,
+      "control_consistent": true,
+      "verification_ok": true,
+      "max_abs_diff": 1.1102230246251565e-16,
+      "compared_files": 3
+    },
+    {
+      "pair": "E7/E8",
+      "left": "E7",
+      "right": "E8",
+      "consistent": true,
+      "control_consistent": true,
+      "verification_ok": true,
+      "max_abs_diff": 1.1102230246251565e-16,
+      "compared_files": 30
+    }
+  ],
+  "overall_consistent": true
+}

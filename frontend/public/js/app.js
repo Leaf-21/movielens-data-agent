@@ -14,6 +14,10 @@
 
   let currentTaskId = null;
   let pollTimer = null;
+  // 新任务创建请求发出后、后端返回 task_id 前的乐观任务状态：
+  // 立即在队列与主区展示「创建中」，避免等待规划期间仍显示上一个任务。
+  let creatingTask = false;
+  let optimisticTaskId = null;
 
   // 并行任务：TaskStore 维护前端已知的全部任务及其轮询计时器。
   // 每个任务各自轮询，互不阻塞；切换查看只换"当前展示的任务"。
@@ -59,6 +63,7 @@
     cleaning:
       '请使用默认规则清洗 MovieLens 1M，评估清洗前后的 Accurate、Complete、Unique、' +
       'Up-to-date、Consistent 五个维度，并说明处理了哪些问题、还有哪些问题无法解决。',
+    // 迭代二原有用户级分析默认词
     clustering: '对用户做聚类分析，说明分成几个群体以及每个群体的特征。',
     // 特意不出现"聚类"：只保留降维关键词（主成分/二维/投影）
     dimensionality_reduction:
@@ -74,6 +79,16 @@
       '请对知识图谱做社区划分，用 Louvain 和 LPA 两种算法对照，说明划分结果与模块度差异。',
     recommendation:
       '请给用户 1208 推荐 10 部电影，并给出推荐理由与图谱证据。'
+  };
+
+  // 迭代四单类型 PCA / K-means 评估默认 Prompt（选择「迭代四」功能时使用）
+  const DEFAULT_PROMPT_ITER4 = {
+    clustering:
+      '请使用单类型工具 evaluate_kmeans_for_genre 对 Action 类型偏好用户执行 K-means 专项评估，' +
+      '并汇总工具返回的 status、三组人数、选定 K 与测试指标。',
+    dimensionality_reduction:
+      '请使用单类型工具 evaluate_pca_for_genre 对 Action 类型偏好用户执行 PCA 专项评估，' +
+      '并汇总工具返回的 status、三组人数、选定维数与测试指标。'
   };
 
   // 输入区必填/可选说明：字段本身已有默认值时，不把“可选”说成“必填”
@@ -196,6 +211,8 @@
 
     $('#submitBtn').addEventListener('click', onPrimaryClick);
     $('#taskType').addEventListener('change', () => updateTaskFields(false));
+    const engineSel = $('#analysisEngine');
+    if (engineSel) engineSel.addEventListener('change', () => updateTaskFields(false));
     // 链接分析：目标类型切换时只显示对应的一个输入框
     const linkKind = $('#linkTargetKind');
     if (linkKind) linkKind.addEventListener('change', updateLinkTargetFields);
@@ -205,6 +222,7 @@
     const ta = $('#prompt');
     ta.addEventListener('input', () => {
       autoGrow(ta);
+      syncEngineFromPrompt();
       syncPrimaryButton();
     });
     ta.addEventListener('keydown', e => {
@@ -213,6 +231,7 @@
         // 有当前任务时，主输入框 Enter 优先作为该任务的追问，
         // 无论任务处于 PENDING/RUNNING/SUCCESS/FAILED；
         // 没有当前任务时才提交新任务。终止任务仍通过按钮点击触发。
+        if (creatingTask) return;
         if (currentTaskId && ta.value.trim()) {
           continueConversation();
           return;
@@ -269,10 +288,10 @@
       if (saved && tasks.has(saved)) switchToTask(saved);
     });
 
-    // 右侧文件面板：默认展开，读取真实目录结构
+    // 右侧 Token 面板：默认展开，显示当前任务与各任务实际 Token 使用
     const shellEl = document.querySelector('.app-shell');
     if (shellEl) shellEl.classList.add('with-files');
-    initFilePanel();
+    initTokenPanel();
 
     // 知识图谱状态卡：可折叠；展开时若内容为空则重新拉一次
     const gsToggle = $('#graphStatusToggle');
@@ -387,12 +406,20 @@
     // 避免标题出现"任务"这种无信息占位。
     const taskType = $('#taskType').value || 'auto';
     const auto = taskType === 'auto';
-    const analysis = taskType !== 'cleaning' && !auto;
+    // 聚类 / 降维同时保留迭代二原功能与迭代四单类型评估：
+    // 「分析功能」选择 iter2 时显示原迭代二表单；选择 iter4 时只输入 Prompt
+    // 并按顶部执行模式（标准 / PTC）走迭代四 Harness。
+    const engineTask = taskType === 'clustering' || taskType === 'dimensionality_reduction';
+    const engine = ($('#analysisEngine') && $('#analysisEngine').value) || 'iter2';
+    const harnessTask = engineTask && engine === 'iter4';
+    const analysis = taskType !== 'cleaning' && !auto && !harnessTask;
     const link = taskType === 'link_analysis';
     const gm = taskType === 'graph_mining';
     const rec = taskType === 'recommendation';
+    const engineBox = $('#engineFields');
+    if (engineBox) engineBox.classList.toggle('hidden', !engineTask);
     $('#analysisFields').classList.toggle('hidden', !analysis);
-    $('#cleaningFields').classList.toggle('hidden', auto || analysis);
+    $('#cleaningFields').classList.toggle('hidden', auto || analysis || harnessTask);
     $('#linkFields').classList.toggle('hidden', !link);
     $('#graphMiningFields').classList.toggle('hidden', !gm);
     $('#recommendationFields').classList.toggle('hidden', !rec);
@@ -403,22 +430,43 @@
     const uidLabel = $('#userIdsLabelText');
     if (uidLabel) {
       uidLabel.textContent = rec
-        ? '目标用户 ID（推荐必填，仅填一个）' : '用户 ID（逗号分隔）';
+        ? '目标用户 ID（推荐必填，仅填一个）'
+        : (taskType === 'classification'
+          ? '用户 ID（分类必填，仅填一个）' : '用户 ID（逗号分隔）');
     }
     const uidInput = $('#analysisUserIds');
-    if (uidInput) uidInput.placeholder = rec ? '例如：1208' : '例如：1000, 2000';
+    if (uidInput) uidInput.placeholder = rec
+      ? '例如：1208'
+      : (taskType === 'classification' ? '例如：1' : '例如：1000, 2000');
     $('#profileVersionField').classList.toggle('hidden', link || gm || rec);
     const movieField = $('#analysisMovieId').closest('label');
     movieField.classList.toggle('hidden', taskType !== 'classification');
     const req = $('#taskRequirements');
-    if (req) req.textContent = TASK_REQUIREMENTS[taskType] || '';
+    if (req) {
+      if (harnessTask) {
+        req.textContent = taskType === 'clustering'
+          ? '必填：K-means 单类型实验 Prompt（可粘贴 Action 或十类型批量 Prompt）；顶部执行模式选择「标准模式」或「PTC 模式」。'
+          : '必填：PCA 单类型实验 Prompt（可粘贴 Action 或十类型批量 Prompt）；顶部执行模式选择「标准模式」或「PTC 模式」。';
+      } else {
+        req.textContent = (TASK_REQUIREMENTS[taskType] || '')
+          + '；顶部执行模式选择「标准模式」或「PTC 模式」。';
+      }
+    }
 
     // 顶栏标题 / 副标题 / 类型徽标 跟随当前类别
     const title = $('#pageTitle');
     const sub = $('#pageSub');
     const hint = $('#taskTypeHint');
     if (title) title.textContent = TASK_LABELS[taskType] || '任务';
-    if (sub) sub.textContent = TASK_SUBS[taskType] || '';
+    if (sub) {
+      if (harnessTask) {
+        sub.textContent = taskType === 'clustering'
+          ? '迭代四单类型 K-means 评估：可选择标准模式或 PTC 模式执行并查看实际 Token 消耗'
+          : '迭代四单类型 PCA 评估：可选择标准模式或 PTC 模式执行并查看实际 Token 消耗';
+      } else {
+        sub.textContent = TASK_SUBS[taskType] || '';
+      }
+    }
     if (hint) hint.textContent = taskType === 'dimensionality_reduction'
       ? 'dim_reduction' : taskType;
     syncNavActive();
@@ -427,7 +475,8 @@
     // 提示词：仅当为空或仍是某个默认提示词时替换，避免覆盖用户手写内容
     const cur = $('#prompt').value.trim();
     const isDefaultOrEmpty = !cur ||
-      Object.values(DEFAULT_PROMPT).some(t => t === cur);
+      Object.values(DEFAULT_PROMPT).some(t => t === cur) ||
+      Object.values(DEFAULT_PROMPT_ITER4).some(t => t === cur);
 
     if (analysis) {
       const d = DEFAULT_ANALYSIS[taskType] || {};
@@ -461,6 +510,10 @@
     } else if (auto) {
       if (isDefaultOrEmpty && DEFAULT_PROMPT.auto) {
         $('#prompt').value = DEFAULT_PROMPT.auto;
+      }
+    } else if (harnessTask) {
+      if (isDefaultOrEmpty && DEFAULT_PROMPT_ITER4[taskType]) {
+        $('#prompt').value = DEFAULT_PROMPT_ITER4[taskType];
       }
     } else if (!isInit) {
       // 从分析类型切回清洗：恢复清洗默认提示词
@@ -531,7 +584,8 @@
     const kind = $('#linkTargetKind').value;
     const payload = {
       query: prompt,
-      data_version: $('#analysisDataVersion').value.trim()
+      data_version: $('#analysisDataVersion').value.trim(),
+      execution_mode: ($('#executionMode') && $('#executionMode').value) || 'standard'
     };
     const rawParameters = ($('#analysisParameters').textContent || '').trim();
     if (rawParameters && rawParameters !== '{}') {
@@ -569,7 +623,8 @@
   function buildRecommendationPayload(prompt) {
     const payload = {
       query: prompt,
-      data_version: $('#analysisDataVersion').value.trim()
+      data_version: $('#analysisDataVersion').value.trim(),
+      execution_mode: ($('#executionMode') && $('#executionMode').value) || 'standard'
     };
     const rawIds = $('#analysisUserIds').value.trim();
     const first = rawIds.split(/[,\s]+/).filter(Boolean)[0];
@@ -617,7 +672,8 @@
   function buildGraphMiningPayload(prompt) {
     const payload = {
       query: prompt,
-      data_version: $('#analysisDataVersion').value.trim()
+      data_version: $('#analysisDataVersion').value.trim(),
+      execution_mode: ($('#executionMode') && $('#executionMode').value) || 'standard'
     };
     const rawParameters = ($('#analysisParameters').textContent || '').trim();
     if (rawParameters && rawParameters !== '{}') {
@@ -651,11 +707,14 @@
   // 只读取当前选中任务类型对应的字段，避免隐藏字段的旧值污染新请求。
   function collectStructuredParams(taskType, promptOverride) {
     const type = taskType || ($('#taskType') && $('#taskType').value) || 'auto';
-    if (!type || type === 'auto') return {};
     const val = id => {
       const el = document.getElementById(id);
       return el ? String(el.value || '').trim() : '';
     };
+    if (!type) return {};
+    if (type === 'auto') {
+      return { execution_mode: val('executionMode') || 'standard' };
+    }
     const intOrRaw = (raw) => {
       if (!raw) return null;
       const n = Number(raw);
@@ -669,7 +728,21 @@
         throw new Error('算法参数格式错误');
       }
     }
-    const out = { task_type_hint: type };
+    const out = {
+      task_type_hint: type,
+      execution_mode: val('executionMode') || 'standard'
+    };
+    if (type === 'clustering' || type === 'dimensionality_reduction') {
+      out.analysis_engine = val('analysisEngine') || 'iter2';
+    }
+
+    if ((type === 'clustering' || type === 'dimensionality_reduction')
+        && (val('analysisEngine') || 'iter2') === 'iter4') {
+      // 迭代四：使用所选标准 / PTC 模式执行单类型工具
+      out.task_type_hint = type;
+      return out;
+    }
+    // 迭代二：继续走下方原有用户级分析参数采集
 
     if (type === 'cleaning') {
       out.data_version = val('dataVersion') || 'movielens-1m-v2';
@@ -748,6 +821,9 @@
     const userIds = rawIds.split(/[,\s]+/).filter(Boolean)
       .map(x => Number(x)).filter(n => Number.isInteger(n) && n > 0);
     out.user_ids = userIds.length ? userIds : null;
+    if (type === 'classification') {
+      out.user_id = userIds.length ? userIds[0] : null;
+    }
     if (Object.keys(parameters).length) out.parameters = parameters;
     const algo = val('analysisAlgorithm');
     if (algo) out.algorithm = algo;
@@ -909,8 +985,106 @@
     }
   }
 
+  // 乐观创建任务：后端请求可能因模型规划耗时数秒，先在队列和主区占位。
+  function beginOptimisticTask(prompt, taskType) {
+    const tempId = 'creating_' + Date.now() + '_'
+      + Math.random().toString(36).slice(2, 7);
+    const modeRaw = ($('#executionMode') && $('#executionMode').value) || 'standard';
+    const mode = String(modeRaw).toLowerCase() === 'ptc' ? 'PTC' : 'STANDARD';
+    const engine = (taskType === 'clustering' || taskType === 'dimensionality_reduction')
+      ? (($('#analysisEngine') && $('#analysisEngine').value) || 'iter2') : null;
+    creatingTask = true;
+    optimisticTaskId = tempId;
+    currentTaskId = tempId;
+    dialogs.set(tempId, []);
+    dialogLoaded.add(tempId);
+    renderDialog(tempId);
+    taskStartedAt.set(tempId, Date.now());
+    tasks.set(tempId, {
+      id: tempId,
+      title: prompt,
+      prompt: prompt,
+      type: taskType,
+      mode: mode,
+      engine: engine,
+      status: 'PENDING',
+      stage: 'PARSE_REQUEST',
+      creating: true,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      lastActive: Date.now()
+    });
+    renderTaskList();
+    updateTaskCount();
+    renderTokenPanel();
+    hide($('#taskPanel'));
+    hide($('#resultPanel'));
+    hide($('#analysisResultPanel'));
+    hide($('#harnessResultPanel'));
+    hide($('#errorBox'));
+    show($('#statusPanel'));
+    show($('#chatPanel'));
+    Render.status({
+      task_id: null,
+      task_type: taskType,
+      mode: mode,
+      analysis_engine: engine,
+      status: 'PENDING',
+      stage: 'PARSE_REQUEST',
+      message: '正在创建任务（模型解析需求、选择工具）…'
+    }, taskStartedAt.get(tempId));
+    syncPrimaryButton();
+    return tempId;
+  }
+
+  function discardOptimisticTask(tempId) {
+    creatingTask = false;
+    optimisticTaskId = null;
+    if (tempId) {
+      tasks.delete(tempId);
+      dialogs.delete(tempId);
+      dialogLoaded.delete(tempId);
+      taskStartedAt.delete(tempId);
+    }
+    if (currentTaskId === tempId) {
+      currentTaskId = null;
+      rememberCurrentTask(null);
+      resetPanels();
+      hide($('#statusPanel'));
+      hide($('#taskPanel'));
+      hide($('#userMsgRow'));
+      hide($('#understandingBox'));
+      show($('#emptyState'));
+    }
+    renderTaskList();
+    updateTaskCount();
+    renderTokenPanel();
+    syncPrimaryButton();
+  }
+
+  // 迭代四冻结 Prompt 明确写出单类型工具名时，若当前仍是默认的迭代二功能，
+  // 自动切到迭代四功能，避免把迭代四实验 Prompt 发给旧用户级工具集合。
+  // 只识别精确注册工具名（不做自然语言关键词路由）。
+  function syncEngineFromPrompt() {
+    const taskType = ($('#taskType') && $('#taskType').value) || '';
+    if (taskType !== 'clustering' && taskType !== 'dimensionality_reduction') return;
+    const sel = $('#analysisEngine');
+    if (!sel) return;
+    const text = ($('#prompt') && $('#prompt').value) || '';
+    const hasIter4Tool = (taskType === 'clustering'
+        && /\bevaluate_kmeans_for_genre\b/.test(text))
+      || (taskType === 'dimensionality_reduction'
+        && /\bevaluate_pca_for_genre\b/.test(text));
+    if (hasIter4Tool && sel.value !== 'iter4') {
+      sel.value = 'iter4';
+      updateTaskFields(false);
+    }
+  }
+
   // ---------- 提交任务 ----------
   async function submit() {
+    if (creatingTask) return;
+    syncEngineFromPrompt();
     const prompt = $('#prompt').value.trim();
     if (!prompt) { alert('请输入自然语言需求'); return; }
 
@@ -931,20 +1105,30 @@
     hide($('#taskPanel'));
     hide($('#resultPanel'));
     hide($('#analysisResultPanel'));
+    hide($('#harnessResultPanel'));
     show($('#statusPanel'));
     show($('#chatPanel'));
     scrollToBottom();
 
+    let optimisticId = null;
     try {
+      // 在第一个 await 之前建立乐观任务：队列立刻出现新任务，
+      // 中间页面显示「正在创建任务」而不是上一个任务的状态/结果。
+      optimisticId = beginOptimisticTask(prompt, taskType);
       let created;
       if (taskType === 'auto') {
-        // 统一自然语言入口：模型识别需求属于哪个任务类别并调用对应工具
-        created = await AgentApi.createAgentTask({ query: prompt });
+        // 统一自然语言入口：模型识别需求属于哪个任务类别并调用对应工具；
+        // 同时携带执行模式，迭代四任务按所选标准/PTC 模式执行。
+        created = await AgentApi.createAgentTask({
+          query: prompt,
+          execution_mode: ($('#executionMode') && $('#executionMode').value) || 'standard'
+        });
       } else if (taskType === 'cleaning') {
         created = await AgentApi.createTask({
           prompt: prompt,
           data_version: $('#dataVersion').value.trim() || 'movielens-1m-v2',
-          rule_version: $('#ruleVersion').value.trim() || 'default'
+          rule_version: $('#ruleVersion').value.trim() || 'default',
+          execution_mode: ($('#executionMode') && $('#executionMode').value) || 'standard'
         });
       } else if (taskType === 'link_analysis') {
         // 图谱未就绪时不允许提交：给出明确原因，不建"注定失败"的任务
@@ -993,29 +1177,53 @@
           user_ids: userIds.length ? userIds : null,
           parameters
         };
+        if (taskType === 'classification') {
+          // 分类工具 schema 使用单数 user_id；前端同时保留 user_ids 兼容旧字段。
+          const uid = userIds.length ? Number(userIds[0]) : null;
+          payload.user_id = Number.isInteger(uid) && uid > 0 ? uid : null;
+        }
         const algorithm = $('#analysisAlgorithm').value.trim();
         if (algorithm) payload.algorithm = algorithm;
         const movieId = $('#analysisMovieId').value.trim();
         if (movieId) payload.movie_id = movieId;
+        const engine = ($('#analysisEngine') && $('#analysisEngine').value) || 'iter2';
+        payload.execution_mode =
+          ($('#executionMode') && $('#executionMode').value) || 'standard';
+        if (taskType === 'clustering' || taskType === 'dimensionality_reduction') {
+          // 聚类/降维同时支持迭代二旧工具与迭代四单类型工具，
+          // analysis_engine 决定后端走哪套工具，标准/PTC 模式对两者都生效。
+          payload.analysis_engine = engine;
+        }
         created = await AgentApi.createAnalysisTask(
           taskType === 'dimensionality_reduction'
             ? 'dimensionality-reduction' : taskType,
           payload);
       }
-      activateCreatedTask(created, prompt, taskType);
+      activateCreatedTask(created, prompt, taskType, optimisticId);
     } catch (err) {
+      if (optimisticId) discardOptimisticTask(optimisticId);
       showError(err);
       finishSubmit();
     }
   }
 
   // 新任务创建成功后的统一激活逻辑（首次提交与对话中识别为新任务共用）
-  function activateCreatedTask(created, prompt, fallbackType) {
+  function activateCreatedTask(created, prompt, fallbackType, optimisticId) {
+    const oid = optimisticId || optimisticTaskId;
+    if (oid) {
+      tasks.delete(oid);
+      dialogs.delete(oid);
+      dialogLoaded.delete(oid);
+      taskStartedAt.delete(oid);
+    }
+    creatingTask = false;
+    optimisticTaskId = null;
     resetPanels();
     hide($('#emptyState'));
     hide($('#taskPanel'));
     hide($('#resultPanel'));
     hide($('#analysisResultPanel'));
+    hide($('#harnessResultPanel'));
     hide($('#errorBox'));
     show($('#statusPanel'));
     show($('#chatPanel'));
@@ -1038,7 +1246,10 @@
     upsertTask({
       id: created.task_id,
       title: prompt,
+      prompt: prompt,
       type: created.task_type || fallbackType,
+      mode: created.mode || null,
+      engine: created.analysis_engine || null,
       status: created.status || 'PENDING',
       stage: created.stage || null,
       created_at: new Date().toISOString(),
@@ -1047,7 +1258,7 @@
     show($('#taskPanel'));
     taskStartedAt.set(created.task_id, Date.now());
     Render.status({ task_id: created.task_id, task_type: created.task_type,
-      status: created.status, message: created.message },
+      mode: created.mode, status: created.status, message: created.message },
       taskStartedAt.get(created.task_id));
 
     // 展示 Agent 对需求的解析说明（接口附加字段，可缺省）
@@ -1113,6 +1324,8 @@
           status: st.status,
           stage: st.stage,
           type: st.task_type,
+          mode: st.mode || null,
+          engine: st.analysis_engine || (tasks.get(taskId) || {}).engine || null,
           error_code: (st.error && st.error.code) || null
         });
 
@@ -1189,6 +1402,8 @@
   }
 
   function renderFull(result) {
+    rememberTaskUsage(result);
+    renderTokenPanel();
     if (result.task_type === 'chat') {
       const tid = result.task_id || currentTaskId;
       const answer = result.answer || '';
@@ -1205,6 +1420,7 @@
       }
       hide($('#resultPanel'));
       hide($('#analysisResultPanel'));
+      hide($('#harnessResultPanel'));
       hide($('#errorBox'));
       show($('#statusPanel'));
       show($('#chatPanel'));
@@ -1217,14 +1433,60 @@
       }
       return;
     }
+    if (result.runner === 'harness') {
+      Render.harness(result);
+      show($('#harnessResultPanel'));
+      hide($('#errorBox'));
+      show($('#chatPanel'));
+      // 旧任务类别（迭代一/二/三）的 PTC 结果同时保留原有详细结果面板
+      if (Array.isArray(result.results) && result.results.length
+          && result.task_type !== 'harness') {
+        Render.analysis(result);
+        show($('#analysisResultPanel'));
+        hide($('#resultPanel'));
+      } else if (result.task_type === 'cleaning'
+                 && (result.before_score || result.cleaning_result)) {
+        Render.scores(result);
+        Render.versions(result);
+        Render.statistics(result);
+        Render.problems(result);
+        Render.report(result);
+        Render.sample(result);
+        show($('#resultPanel'));
+        hide($('#analysisResultPanel'));
+      } else {
+        hide($('#resultPanel'));
+        hide($('#analysisResultPanel'));
+      }
+      if (result.task_id && result.task_id === currentTaskId) {
+        Render.status({
+          task_id: result.task_id, task_type: result.task_type || 'harness',
+          mode: result.mode, status: result.status || 'SUCCESS',
+          stage: 'COMPLETED',
+          message: result.status === 'SUCCESS'
+            ? ((String(result.mode || '').toUpperCase() === 'PTC' ? 'PTC' : '标准') + ' 模式任务完成')
+            : (result.message || '任务结束')
+        }, taskStartedAt.get(result.task_id));
+      }
+      return;
+    }
     if (result.task_type && result.task_type !== 'cleaning') {
       Render.analysis(result);
       hide($('#resultPanel'));
+      hide($('#harnessResultPanel'));
       show($('#analysisResultPanel'));
       hide($('#errorBox'));
       show($('#chatPanel'));
+      if (result.task_id && result.task_id === currentTaskId) {
+        Render.status({
+          task_id: result.task_id, task_type: result.task_type,
+          mode: result.mode, status: result.status || 'SUCCESS',
+          stage: 'COMPLETED', message: result.message || '任务完成'
+        }, taskStartedAt.get(result.task_id));
+      }
       return;
     }
+    hide($('#harnessResultPanel'));
     Render.scores(result);
     Render.versions(result);
     Render.statistics(result);
@@ -1242,11 +1504,33 @@
     hide($('#errorBox'));
     show($('#resultPanel'));
     show($('#chatPanel'));
+    if (result.task_id && result.task_id === currentTaskId) {
+      Render.status({
+        task_id: result.task_id, task_type: 'cleaning',
+        mode: result.mode, status: result.status || 'SUCCESS',
+        stage: 'COMPLETED', message: result.message || '任务完成'
+      }, taskStartedAt.get(result.task_id));
+    }
   }
 
   function renderPartial(partial) {
+    rememberTaskUsage(partial);
+    renderTokenPanel();
+    if (partial.runner === 'harness') {
+      Render.harness(partial);
+      show($('#harnessResultPanel'));
+      if (Array.isArray(partial.results) && partial.results.length
+          && partial.task_type !== 'harness') {
+        Render.analysis(partial);
+        show($('#analysisResultPanel'));
+      } else {
+        hide($('#analysisResultPanel'));
+      }
+      return;
+    }
     if (partial.task_type && partial.task_type !== 'cleaning') {
       Render.analysis(partial);
+      hide($('#harnessResultPanel'));
       show($('#analysisResultPanel'));
       return;
     }
@@ -1344,6 +1628,18 @@
     const ta = $('#prompt');
     const hasText = !!(ta && ta.value.trim());
 
+    // 创建任务请求进行中：显示创建等待态，防止重复提交或把占位任务当真实任务对话
+    if (creatingTask) {
+      btn.classList.remove('stop-mode', 'chat-mode');
+      btn.disabled = true;
+      btn.setAttribute('aria-label', '创建中');
+      if (label) label.textContent = '创建中…';
+      if (send) send.classList.add('hidden');
+      if (stop) stop.classList.add('hidden');
+      if (spin) spin.classList.remove('hidden');
+      return;
+    }
+
     // 对话请求进行中：显示等待态并暂时禁用按钮，防止重复提交
     if (isChatting()) {
       btn.classList.remove('stop-mode', 'chat-mode');
@@ -1381,6 +1677,7 @@
 
   // 按钮点击总入口：按当前状态决定「发送对话 / 终止 / 新建任务」
   function onPrimaryClick() {
+    if (creatingTask) return;
     const hasText = $('#prompt').value.trim().length > 0;
     if (isBusy()) {
       if (hasText) { continueConversation(); return; }
@@ -1393,7 +1690,7 @@
 
   // 当前查看的任务是否已经可以对话（所有状态都支持对话）
   function canContinue() {
-    return !!currentTaskId;
+    return !!currentTaskId && !creatingTask;
   }
 
   // 标记某任务是否正在对话中（用于左侧任务列表显示"进行中"并置顶）
@@ -1425,6 +1722,7 @@
 
   // 同一任务内继续对话：走 /ask，绝不新建任务
   async function continueConversation() {
+    if (creatingTask) return;
     const ta = $('#prompt');
     const q = ta.value.trim();
     if (!q) return;
@@ -1475,13 +1773,14 @@
   }
 
   function isBusy() {
+    if (creatingTask) return true;
     return !!(currentTaskId && ACTIVE.has((tasks.get(currentTaskId) || {}).status));
   }
 
   // 终止当前查看的任务
   async function terminateCurrent() {
     const id = currentTaskId;
-    if (!id) return;
+    if (!id || creatingTask) return;
     const btn = $('#submitBtn');
     if (btn) btn.disabled = true;                // 防重复点击
     try {
@@ -1506,6 +1805,7 @@
     hide($('#errorBox'));
     hide($('#resultNote'));
     hide($('#analysisResultPanel'));
+    hide($('#harnessResultPanel'));
   }
 
   // 「新建任务」：清空上一轮结果，回到空状态
@@ -1514,6 +1814,7 @@
     currentTaskId = null;
     rememberCurrentTask(null);
     resetPanels();
+    renderTokenPanel();
     hide($('#resultPanel'));
     hide($('#statusPanel'));
     hide($('#taskPanel'));
@@ -1535,30 +1836,20 @@
     if (s) s.scrollTop = s.scrollHeight;
   }
 
-  // ==================== 右侧文件面板 ====================
+  // ==================== 右侧 Token 面板 ====================
 
-  let fpRoot = 'raw';        // 当前分组
-  let fpPath = '';           // 当前目录（相对该分组）
-  let fpActive = null;       // 当前预览的文件相对路径
-
-  const FP_FILE_ICO = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';
-  const FP_DIR_ICO = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
-
-  function fmtSize(n) {
-    if (!n) return '';
-    if (n < 1024) return n + ' B';
-    if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
-    return (n / 1024 / 1024).toFixed(1) + ' MB';
-  }
-
-  function initFilePanel() {
+  function initTokenPanel() {
     const panel = $('#filePanel');
     if (!panel) return;
-    $('#fpClose').addEventListener('click', function () { toggleFilePanel(false); });
-    $('#fpRefresh').addEventListener('click', function () { loadFileTree(fpRoot, fpPath); });
+    const closeBtn = $('#fpClose');
+    if (closeBtn) closeBtn.addEventListener('click', function () { toggleFilePanel(false); });
+    const refreshBtn = $('#fpRefresh');
+    if (refreshBtn) refreshBtn.addEventListener('click', function () {
+      refreshTaskList().then(renderTokenPanel);
+    });
     const fab = $('#fpOpen');
     if (fab) fab.addEventListener('click', function () { toggleFilePanel(true); });
-    loadFileTree(fpRoot, '');
+    renderTokenPanel();
   }
 
   // 面板开合：收起时主区可用宽度变大，同时留一个浮动按钮恢复
@@ -1572,125 +1863,128 @@
     if (fab) fab.classList.toggle('hidden', !!show);
   }
 
-  function renderFileGroups(roots) {
-    const box = $('#fpGroups');
-    if (!box) return;
-    box.innerHTML = (roots || []).map(function (r) {
-      return '<button type="button" class="fp-group' + (r.key === fpRoot ? ' active' : '') + '"'
-        + ' data-fp-root="' + escapeHtml(r.key) + '"' + (r.exists ? '' : ' disabled') + '>'
-        + escapeHtml(r.label) + '</button>';
-    }).join('');
-    box.querySelectorAll('[data-fp-root]').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        fpRoot = btn.dataset.fpRoot;
-        fpPath = '';
-        fpActive = null;
-        loadFileTree(fpRoot, '');
-      });
-    });
+  function fmtTokens(v) {
+    if (v === null || v === undefined || v === '') return '不可获取';
+    if (typeof v === 'number' && Number.isFinite(v)) return v.toLocaleString('en-US');
+    return String(v);
   }
 
-  function renderCrumb() {
-    const parts = fpPath ? fpPath.split('/') : [];
-    let html = '<div class="fp-crumb"><a data-fp-up="">根</a>';
-    parts.forEach(function (p, i) {
-      const target = parts.slice(0, i + 1).join('/');
-      html += ' <span>/</span> <a data-fp-up="' + escapeHtml(target) + '">'
-        + escapeHtml(p) + '</a>';
-    });
-    return html + '</div>';
+  function tokenUsageFromResult(result) {
+    if (!result) return null;
+    const u = result.usage || result.usage_summary || null;
+    if (!u || typeof u !== 'object') return null;
+    return {
+      input_tokens_total: u.input_tokens_total,
+      output_tokens_total: u.output_tokens_total,
+      total_tokens_total: u.total_tokens_total,
+      model_request_count: u.model_request_count,
+      tool_call_count: u.tool_call_count,
+      usage_complete: u.usage_complete,
+      tokens_status: u.tokens_status || null
+    };
   }
 
-  async function loadFileTree(root, path) {
-    const box = $('#fpTree');
-    if (!box) return;
-    box.innerHTML = '<div class="fp-empty">加载中…</div>';
-    try {
-      const res = await AgentApi.listFiles(root, path);
-      fpRoot = res.root || root;
-      fpPath = res.path || '';
-      renderFileGroups(res.roots);
-      renderTree(res.entries || []);
-    } catch (e) {
-      box.innerHTML = '<div class="fp-empty">读取失败：'
-        + escapeHtml(e.message || '未知错误') + '</div>';
+  function rememberTaskUsage(result) {
+    if (!result || !result.task_id) return;
+    const t = tasks.get(result.task_id);
+    if (!t) return;
+    const usage = tokenUsageFromResult(result);
+    if (usage) t.usage = usage;
+    const rt = result.routing_trace || null;
+    if (rt && rt.usage) {
+      const u = rt.usage;
+      t.routing_usage = {
+        input_tokens: u.prompt_tokens !== undefined ? u.prompt_tokens : u.input_tokens,
+        output_tokens: u.completion_tokens !== undefined ? u.completion_tokens : u.output_tokens,
+        total_tokens: u.total_tokens,
+        model: rt.model || null
+      };
     }
+    if (result.mode) t.mode = result.mode;
+    if (result.analysis_engine) t.engine = result.analysis_engine;
+    if (result.task_type) t.type = result.task_type;
   }
 
-  function renderTree(entries) {
-    const box = $('#fpTree');
+  function renderTokenPanel() {
+    renderCurrentToken();
+    renderTokenTaskList();
+  }
+
+  function renderCurrentToken() {
+    const box = $('#tokenCurrent');
+    const nameEl = $('#tokenTaskName');
+    const modeEl = $('#tokenTaskMode');
     if (!box) return;
-    if (!entries.length) {
-      box.innerHTML = renderCrumb() + '<div class="fp-empty">（空目录）</div>';
-      wireCrumb(box);
+    if (!currentTaskId) {
+      if (nameEl) nameEl.textContent = '当前任务';
+      if (modeEl) modeEl.textContent = '';
+      box.innerHTML = '<span class="fp-hint">选择任务后查看实际 Token 使用情况</span>';
       return;
     }
-    let html = renderCrumb();
-    html += entries.map(function (e) {
-      const cls = 'fp-row' + (e.path === fpActive ? ' active' : '');
-      return '<button type="button" class="' + cls + '" data-fp-path="' + escapeHtml(e.path) + '"'
-        + ' data-fp-dir="' + (e.is_dir ? '1' : '') + '">'
-        + '<span class="fp-ico">' + (e.is_dir ? FP_DIR_ICO : FP_FILE_ICO) + '</span>'
-        + '<span class="fp-name">' + escapeHtml(e.name) + '</span>'
-        + '<span class="fp-size">' + (e.is_dir ? '' : fmtSize(e.size)) + '</span>'
-        + '</button>';
-    }).join('');
-    box.innerHTML = html;
-
-    box.querySelectorAll('[data-fp-path]').forEach(function (el) {
-      el.addEventListener('click', function () {
-        const p = el.dataset.fpPath;
-        if (el.dataset.fpDir) {
-          loadFileTree(fpRoot, p);
-        } else {
-          fpActive = p;
-          renderTree(entries);
-          previewFile(p);
-        }
-      });
-    });
-    wireCrumb(box);
-  }
-
-  function wireCrumb(box) {
-    box.querySelectorAll('[data-fp-up]').forEach(function (el) {
-      el.addEventListener('click', function () { loadFileTree(fpRoot, el.dataset.fpUp); });
-    });
-  }
-
-  async function previewFile(path) {
-    const body = $('#fpPreview');
-    const nameEl = $('#fpFileName');
-    const metaEl = $('#fpFileMeta');
-    if (!body) return;
-    if (nameEl) nameEl.textContent = path.split('/').pop();
-    if (metaEl) metaEl.textContent = '';
-    body.innerHTML = '<div class="fp-empty">加载中…</div>';
-    try {
-      const res = await AgentApi.readFile(fpRoot, path);
-      if (metaEl) metaEl.textContent = fmtSize(res.size);
-      if (!res.is_text) {
-        body.innerHTML = '<div class="fp-note">'
-          + escapeHtml(res.note || '该格式不支持预览') + '</div>';
-        return;
-      }
-      if (res.content === null || res.content === undefined) {
-        body.innerHTML = '<div class="fp-note">'
-          + escapeHtml(res.note || '超过预览上限，未加载内容') + '</div>';
-        return;
-      }
-      // 只渲染前若干行，避免超大文本把 DOM 撑爆
-      const all = res.content.split('\n');
-      const LIMIT = 400;
-      const shown = all.slice(0, LIMIT).join('\n');
-      const more = all.length > LIMIT
-        ? '<div class="fp-note">已截断显示前 ' + LIMIT + ' 行（共 ' + all.length + ' 行）</div>'
-        : '';
-      body.innerHTML = '<pre>' + escapeHtml(shown) + '</pre>' + more;
-    } catch (e) {
-      body.innerHTML = '<div class="fp-note">预览失败：'
-        + escapeHtml(e.message || '未知错误') + '</div>';
+    const t = tasks.get(currentTaskId) || {};
+    const usage = t.usage || null;
+    if (nameEl) nameEl.textContent = t.prompt || t.title || t.id || '当前任务';
+    if (modeEl) modeEl.textContent = t.mode
+      ? (String(t.mode).toUpperCase() === 'PTC' ? 'PTC' : 'STANDARD') : '';
+    if (!usage) {
+      const running = ACTIVE.has(t.status) || t.chatting;
+      box.innerHTML = `<span class="fp-hint">${running
+        ? '任务执行中，完成后显示实际 Token 消耗'
+        : '该任务没有可用的 Token 统计（旧版分析任务或尚未完成）'}</span>`;
+      return;
     }
+    const cells = [
+      ['输入 Token', usage.input_tokens_total],
+      ['输出 Token', usage.output_tokens_total],
+      ['总 Token', usage.total_tokens_total],
+      ['模型请求', usage.model_request_count],
+      ['工具调用', usage.tool_call_count]
+    ];
+    let html = '<div class="token-cards">' + cells.map(([k, v]) =>
+      `<div class="token-card"><div class="token-k">${escapeHtml(k)}</div>`
+      + `<div class="token-v">${escapeHtml(fmtTokens(v))}</div></div>`
+    ).join('') + '</div>';
+    if (t.routing_usage) {
+      html += '<div class="token-routing"><div class="token-k">自动路由规划 Token</div>'
+        + '<div class="token-routing-v">输入 '
+        + escapeHtml(fmtTokens(t.routing_usage.input_tokens)) + ' / 输出 '
+        + escapeHtml(fmtTokens(t.routing_usage.output_tokens)) + ' / 总 '
+        + escapeHtml(fmtTokens(t.routing_usage.total_tokens)) + '</div></div>';
+    }
+    html += `<div class="token-foot">任务 ${escapeHtml(t.id || '')}`
+      + `${t.mode ? ' · ' + escapeHtml(String(t.mode).toUpperCase() === 'PTC' ? 'PTC 模式' : '标准模式') : ''}</div>`;
+    box.innerHTML = html;
+  }
+
+  function renderTokenTaskList() {
+    const box = $('#tokenTaskList');
+    if (!box) return;
+    const list = [...tasks.values()].sort((a, b) => {
+      const at = Date.parse(a.updated_at || a.created_at || '') || 0;
+      const bt = Date.parse(b.updated_at || b.created_at || '') || 0;
+      return bt - at;
+    });
+    if (!list.length) {
+      box.innerHTML = '<div class="fp-empty">暂无任务</div>';
+      return;
+    }
+    box.innerHTML = list.map(t => {
+      const u = t.usage;
+      const total = u ? fmtTokens(u.total_tokens_total) : '—';
+      const active = t.id === currentTaskId ? ' active' : '';
+      const modeTxt = t.mode
+        ? (String(t.mode).toUpperCase() === 'PTC' ? 'PTC' : 'STANDARD') : '';
+      return `<button type="button" class="token-row${active}" data-token-task="${escapeHtml(t.id)}">
+        <span class="token-row-title">${escapeHtml(t.prompt || t.title || t.id)}</span>
+        <span class="token-row-meta">
+          <span>${escapeHtml(modeTxt)}</span>
+          <span class="token-row-total">${escapeHtml(total)}</span>
+        </span>
+      </button>`;
+    }).join('');
+    box.querySelectorAll('[data-token-task]').forEach(el => {
+      el.addEventListener('click', () => switchToTask(el.dataset.tokenTask));
+    });
   }
 
   // ==================== 并行任务列表 ====================
@@ -1716,7 +2010,8 @@
     FEATURE_BUILD: '特征构建',
     TRAIN: '训练模型',
     PREDICT: '预测',
-    DR_FIT: '降维拟合'
+    DR_FIT: '降维拟合',
+    HARNESS_RUN: '执行 Harness 任务'
   };
 
   function stageText(stage) {
@@ -1733,6 +2028,7 @@
     renderTaskList();
     updateTaskCount();
     syncPrimaryButton();
+    renderTokenPanel();
   }
 
   // 按钮态跟随"当前查看的任务是否在运行"
@@ -1745,7 +2041,9 @@
   function updateComposerHint() {
     const ta = $('#prompt');
     if (!ta) return;
-    if (isChatting()) {
+    if (creatingTask) {
+      ta.placeholder = '正在创建任务…';
+    } else if (isChatting()) {
       ta.placeholder = 'Agent 正在回复对话…';
     } else if (isBusy()) {
       ta.placeholder = '任务执行中… 输入问题后按 Enter 发送对话；清空输入后点击按钮可终止任务';
@@ -1803,26 +2101,31 @@
   function taskItemHtml(t) {
     const active = t.id === currentTaskId;
     const chatting = !!t.chatting;
-    const isRunning = chatting || ACTIVE.has(t.status);
+    const isCreating = !!t.creating;
+    const isRunning = chatting || isCreating || ACTIVE.has(t.status);
     const cls = 'task-item'
       + (active ? ' active' : '')
       + (isRunning ? ' is-running' : '')
       + (chatting ? ' is-chatting' : '')
+      + (isCreating ? ' is-creating' : '')
       + (t.status === 'FAILED' ? ' is-failed' : '');
+    const fullInput = t.prompt || t.title || '';
     const title = escapeHtml(t.title || t.prompt || t.id);
-    const dotStatus = chatting ? 'RUNNING' : (t.status || 'PENDING');
+    const dotStatus = chatting ? 'RUNNING'
+      : (isCreating ? 'PENDING' : (t.status || 'PENDING'));
     const stage = chatting
       ? '进行中'
-      : (t.status === 'FAILED'
-        ? ('失败' + (t.error_code ? ' · ' + t.error_code : ''))
-        : stageText(t.stage));
-    return `<button type="button" class="${cls}" data-task-id="${escapeHtml(t.id)}">
+      : (isCreating ? '创建中'
+        : (t.status === 'FAILED'
+          ? ('失败' + (t.error_code ? ' · ' + t.error_code : ''))
+          : stageText(t.stage)));
+    return `<button type="button" class="${cls}" data-task-id="${escapeHtml(t.id)}" title="${escapeHtml(fullInput)}">
       <span class="task-top">
         <span class="task-dot ${escapeHtml(dotStatus)}"></span>
         <span class="task-title">${title}</span>
       </span>
       <span class="task-meta">
-        <span class="task-stage">${escapeHtml(stage)}</span>
+        <span class="task-stage">${escapeHtml(stage)}${t.mode ? ' · ' + (String(t.mode).toUpperCase() === 'PTC' ? 'PTC' : 'STANDARD') : ''}</span>
       </span>
     </button>`;
   }
@@ -1836,10 +2139,15 @@
         tasks.set(r.task_id, Object.assign({}, tasks.get(r.task_id) || {}, {
           id: r.task_id,
           title: r.prompt || r.task_id,
+          prompt: r.prompt_full || r.prompt || r.task_id,
           type: r.task_type,
+          mode: r.mode || null,
+          engine: r.analysis_engine || (tasks.get(r.task_id) || {}).engine || null,
           status: r.status,
           stage: r.stage,
           error_code: r.error_code,
+          usage: r.usage || (tasks.get(r.task_id) || {}).usage || null,
+          routing_usage: r.routing_usage || (tasks.get(r.task_id) || {}).routing_usage || null,
           created_at: r.created_at,
           updated_at: r.updated_at,
           lastActive: Date.parse(r.updated_at || r.created_at) || 0
@@ -1847,6 +2155,7 @@
       });
       renderTaskList();
       updateTaskCount();
+      renderTokenPanel();
       // 仍在进行的任务，恢复它们的独立轮询
       rows.forEach(r => {
         if (ACTIVE.has(r.status) && !taskTimers.has(r.task_id)) {
@@ -1859,9 +2168,12 @@
   // 切换左侧任务：只换当前查看的对象，不影响其它任务继续运行
   async function switchToTask(taskId) {
     if (!taskId) return;
+    const target = tasks.get(taskId);
+    if (target && target.creating) return;
     currentTaskId = taskId;
     rememberCurrentTask(taskId);
     renderTaskList();
+    renderTokenPanel();
     syncPrimaryButton();   // 切换到运行中的任务 -> 按钮变"终止任务"
     closeSidebar();
 
@@ -1874,11 +2186,21 @@
       const opt = document.querySelector(
         `#taskType option[value="${t.type || 'auto'}"]`);
       typeSelect.value = opt ? (t.type || 'auto') : 'auto';
+      const engineSel = $('#analysisEngine');
+      if (engineSel && (t.type === 'clustering' || t.type === 'dimensionality_reduction')) {
+        const eng = t.engine || (t.mode ? 'iter4' : 'iter2');
+        engineSel.value = eng === 'iter4' ? 'iter4' : 'iter2';
+      }
       updateTaskFields(true);
+      const modeSel = $('#executionMode');
+      if (modeSel && (t.type === 'harness' || t.mode)) {
+        modeSel.value = String(t.mode || 'STANDARD').toLowerCase() === 'ptc' ? 'ptc' : 'standard';
+      }
       $('#prompt').value = draft;
       autoGrow($('#prompt'));
     }
     showTurnForTask(t);
+    hide($('#errorBox'));
 
     // 恢复该任务的对话历史（优先读取后端持久化记录）
     await loadDialog(taskId);
@@ -1912,17 +2234,21 @@
     hide($('#emptyState'));
     hide($('#resultPanel'));
     hide($('#analysisResultPanel'));
+    hide($('#harnessResultPanel'));
     hide($('#errorBox'));
     show($('#chatPanel'));
 
     const row = $('#userMsgRow');
-    if (row && (t.title || t.prompt)) {
-      $('#userMsgText').textContent = t.title || t.prompt;
+    const fullInput = t.prompt || t.title || '';
+    if (row && fullInput) {
+      $('#userMsgText').textContent = fullInput;
       show(row);
     }
     show($('#statusPanel'));
     Render.status({
       task_id: t.id,
+      task_type: t.type,
+      mode: t.mode || null,
       status: t.status || 'PENDING',
       stage: t.stage,
       message: t.status === 'RUNNING'

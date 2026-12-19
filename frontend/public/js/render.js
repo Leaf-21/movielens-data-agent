@@ -38,6 +38,11 @@ const Render = (function () {
     { key: 'GRAPH_CHECK', cn: '图谱检查' }
   ];
   const STAGES_V3 = {
+    harness: [
+      { key: 'PARSE_REQUEST', cn: '解析需求' },
+      { key: 'HARNESS_RUN', cn: '执行 Harness 任务' },
+      { key: 'COMPLETED', cn: '完成' }
+    ],
     link_analysis: STAGES_V3_COMMON.concat([
       { key: 'LINK_ANALYSIS', cn: '链接分析' },
       { key: 'RESULT_PUBLISH', cn: '发布结果' },
@@ -63,6 +68,13 @@ const Render = (function () {
 
   const ACTION_CN = { fix: '修复', dedupe: '去重', isolate: '隔离', keep: '保留' };
   const SEV_CN = { high: '高', medium: '中', low: '低', info: '提示' };
+
+  function harnessModeLabel(mode) {
+    const m = String(mode || '').toUpperCase();
+    if (m === 'PTC') return 'PTC 模式（PTC）';
+    if (m === 'STANDARD') return '标准模式（STANDARD）';
+    return mode || '—';
+  }
 
   function $(sel, root) { return (root || document).querySelector(sel); }
 
@@ -146,9 +158,14 @@ const Render = (function () {
     badge.className = 'badge ' + (resp.status || 'PENDING');
     $('#statusMsg').textContent = resp.message || '';
 
-    // 阶段进度条：迭代三的三类任务用各自的阶段（否则会显示成迭代二的
-    // "构建用户画像/清洗前评分"，看起来像卡住不动）。
-    const stages = stagesFor(resp.task_type);
+    // 迭代四 Harness 与通用 PTC 任务使用 HARNESS_RUN 阶段条；
+    // 旧任务标准模式仍按其原有阶段条显示。
+    const useHarnessStages = resp.task_type === 'harness'
+      || String(resp.mode || '').toUpperCase() === 'PTC'
+      || (resp.mode && (resp.analysis_engine === 'iter4'
+        || (!resp.analysis_engine && (resp.task_type === 'clustering'
+          || resp.task_type === 'dimensionality_reduction'))));
+    const stages = useHarnessStages ? STAGES_V3.harness : stagesFor(resp.task_type);
     const box = $('#stageBox');
     const cur = resp.stage;
     const curIdx = stages.findIndex(s => s.key === cur);
@@ -170,6 +187,9 @@ const Render = (function () {
       ['状态', STATUS_CN[resp.status] || raw(resp.status)],
       ['当前阶段', cur ? (stages.find(s => s.key === cur) || {}).cn || cur : '—']
     ];
+    if (resp.mode) {
+      items.splice(2, 0, ['执行模式', harnessModeLabel(resp.mode)]);
+    }
     if (resp.graph_version) {
       items.push(['输入图谱版本', raw(resp.graph_version)]);
     }
@@ -1724,6 +1744,213 @@ const Render = (function () {
     return html;
   }
 
+  // ---------- 轻量 Markdown 渲染（模型回答中的表格/标题/列表/代码） ----------
+  function mdInline(s) {
+    let out = esc(s);
+    out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
+    out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    out = out.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+    out = out.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+    return out;
+  }
+
+  function mdRow(line) {
+    let s = String(line || '').trim();
+    if (s.startsWith('|')) s = s.slice(1);
+    if (s.endsWith('|')) s = s.slice(0, -1);
+    return s.split('|').map(x => x.trim());
+  }
+
+  function mdIsSeparator(line) {
+    const cells = mdRow(line);
+    return cells.length > 0 && cells.every(c => /^:?-{2,}:?$/.test(c));
+  }
+
+  function mdToHtml(text) {
+    const lines = String(text || '').replace(/\r\n?/g, '\n').split('\n');
+    const out = [];
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i];
+      if (!line.trim()) { i++; continue; }
+      if (/^\s*```/.test(line)) {
+        const code = [];
+        i++;
+        while (i < lines.length && !/^\s*```/.test(lines[i])) {
+          code.push(lines[i]); i++;
+        }
+        if (i < lines.length) i++;
+        out.push('<pre class="md-code"><code>' + esc(code.join('\n')) + '</code></pre>');
+        continue;
+      }
+      if (line.includes('|') && i + 1 < lines.length && mdIsSeparator(lines[i + 1])) {
+        const headers = mdRow(line);
+        const seps = mdRow(lines[i + 1]);
+        const aligns = seps.map(c => (c.startsWith(':') && c.endsWith(':')) ? 'center'
+          : (c.endsWith(':') ? 'right' : 'left'));
+        i += 2;
+        const rows = [];
+        while (i < lines.length && lines[i].trim() && lines[i].includes('|')) {
+          rows.push(mdRow(lines[i])); i++;
+        }
+        let html = '<div class="table-scroll"><table class="score metric-table md-table"><thead><tr>';
+        html += headers.map((h, idx) =>
+          `<th style="text-align:${aligns[idx] || 'left'}">${mdInline(h)}</th>`).join('');
+        html += '</tr></thead><tbody>';
+        html += rows.map(r => '<tr>' + headers.map((h, idx) =>
+          `<td style="text-align:${aligns[idx] || 'left'}">${mdInline(r[idx] || '')}</td>`).join('') + '</tr>').join('');
+        html += '</tbody></table></div>';
+        out.push(html);
+        continue;
+      }
+      const h = line.match(/^(#{1,4})\s+(.*)$/);
+      if (h) {
+        const lvl = Math.min(5, h[1].length + 2);
+        out.push(`<h${lvl}>${mdInline(h[2])}</h${lvl}>`);
+        i++; continue;
+      }
+      if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { out.push('<hr>'); i++; continue; }
+      if (/^\s*[-*+]\s+/.test(line)) {
+        const items = [];
+        while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
+          items.push(lines[i].replace(/^\s*[-*+]\s+/, '')); i++;
+        }
+        out.push('<ul>' + items.map(x => '<li>' + mdInline(x) + '</li>').join('') + '</ul>');
+        continue;
+      }
+      if (/^\s*\d+\.\s+/.test(line)) {
+        const items = [];
+        while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
+          items.push(lines[i].replace(/^\s*\d+\.\s+/, '')); i++;
+        }
+        out.push('<ol>' + items.map(x => '<li>' + mdInline(x) + '</li>').join('') + '</ol>');
+        continue;
+      }
+      if (/^\s*>\s?/.test(line)) {
+        const arr = [];
+        while (i < lines.length && /^\s*>\s?/.test(lines[i])) {
+          arr.push(lines[i].replace(/^\s*>\s?/, '')); i++;
+        }
+        out.push('<blockquote>' + arr.map(mdInline).join('<br>') + '</blockquote>');
+        continue;
+      }
+      const para = [line];
+      i++;
+      while (i < lines.length && lines[i].trim()
+             && !/^(#{1,4}\s|\s*[-*+]\s+|\s*\d+\.\s+|\s*```|\s*>)/.test(lines[i])
+             && !(lines[i].includes('|') && i + 1 < lines.length && mdIsSeparator(lines[i + 1]))) {
+        para.push(lines[i]); i++;
+      }
+      out.push('<p>' + para.map(mdInline).join('<br>') + '</p>');
+    }
+    return out.join('');
+  }
+
+  // ---------- 迭代四 Harness 任务结果（标准 / PTC） ----------
+  function harness(result) {
+    const mode = result.mode || '';
+    const usage = result.usage || result.usage_summary || {};
+    const verification = result.verification || {};
+    const toolCalls = Array.isArray(result.tool_calls) ? result.tool_calls : [];
+    const tok = (v) => {
+      if (v === null || v === undefined || v === '') return '不可获取';
+      if (typeof v === 'number' && Number.isFinite(v)) return v.toLocaleString('en-US');
+      return String(v);
+    };
+    const badge = $('#harnessModeBadge');
+    if (badge) badge.textContent = harnessModeLabel(mode);
+    const toolCount = (verification.actual_tool_call_count !== undefined &&
+                       verification.actual_tool_call_count !== null)
+      ? verification.actual_tool_call_count
+      : toolCalls.filter(t => t.executed).length;
+    const items = [
+      ['任务 ID', raw(result.task_id)],
+      ['所选任务', raw(result.task_type)],
+      ['执行模式', harnessModeLabel(mode)],
+      ['模型', raw(result.model_id)],
+      ['模型请求次数', tok(usage.model_request_count)],
+      ['实际工具调用次数', toolCount],
+      ['输入 Token', tok(usage.input_tokens_total)],
+      ['输出 Token', tok(usage.output_tokens_total)],
+      ['总 Token', tok(usage.total_tokens_total)],
+      ['工具总耗时 (ms)', raw(verification.total_tool_duration_ms)],
+      ['任务状态', raw(result.status)]
+    ];
+    const meta = $('#harnessMeta');
+    if (meta) {
+      meta.innerHTML = items.map(([k, v]) =>
+        `<div class="meta-item"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`
+      ).join('');
+    }
+
+    const usageBox = $('#harnessUsage');
+    if (usageBox) {
+      let html = '<div class="analysis-entry"><h3>Token 消耗汇总</h3>' + kvGrid([
+        ['输入 Token', tok(usage.input_tokens_total), '来自服务端真实 usage'],
+        ['输出 Token', tok(usage.output_tokens_total), 'PTC 程序生成 Token 已计入输出，不重复加计'],
+        ['总 Token', tok(usage.total_tokens_total), '服务端给定值'],
+        ['模型请求次数', tok(usage.model_request_count)]
+      ]) + '<p class="sub">缺失字段明确显示「不可获取」，不估算、不填 0。</p></div>';
+      const rt = result.routing_trace || null;
+      const rtu = rt && rt.usage ? rt.usage : null;
+      if (rtu) {
+        const rIn = rtu.prompt_tokens !== undefined ? rtu.prompt_tokens : rtu.input_tokens;
+        const rOut = rtu.completion_tokens !== undefined ? rtu.completion_tokens : rtu.output_tokens;
+        const rTot = rtu.total_tokens;
+        html += '<div class="analysis-entry"><h3>自动路由规划调用</h3>'
+          + `<p class="sub">模型 ${esc(raw(rt.model))}：输入 ${esc(tok(rIn))} / 输出 ${esc(tok(rOut))} / 总 ${esc(tok(rTot))} tokens`
+          + '（用于自动识别任务类别，不计入下方 Harness 执行 Token；执行 Token 仅统计标准/PTC 执行阶段模型请求）。</p></div>';
+      }
+      const reqs = Array.isArray(result.usage_requests) ? result.usage_requests : [];
+      if (reqs.length) {
+        html += '<div class="analysis-entry"><h3>逐请求 Token 明细</h3>'
+          + '<div class="table-scroll"><table class="score metric-table"><thead><tr>'
+          + '<th>#</th><th>模型 / 请求 ID</th><th>输入 Token</th><th>输出 Token</th><th>总 Token</th>'
+          + '</tr></thead><tbody>'
+          + reqs.map((r, i) => `<tr>
+              <td>${esc(raw(r.request_index || i + 1))}</td>
+              <td class="mono">${esc(raw(r.response_model || r.model_id))}<br>
+                <span class="sub">${esc(raw(r.request_id))}</span></td>
+              <td>${esc(tok(r.input_tokens))}</td>
+              <td>${esc(tok(r.output_tokens))}</td>
+              <td>${esc(tok(r.total_tokens))}</td>
+            </tr>`).join('')
+          + '</tbody></table></div></div>';
+      }
+      usageBox.innerHTML = html;
+    }
+
+    const toolsBox = $('#harnessTools');
+    if (toolsBox) {
+      if (toolCalls.length) {
+        toolsBox.innerHTML = '<div class="analysis-entry"><h3>实际工具调用明细</h3>'
+          + '<div class="table-scroll"><table class="score metric-table"><thead><tr>'
+          + '<th>#</th><th>工具</th><th>类型 / 算法</th><th>状态</th><th>耗时 (ms)</th><th>报告 / 明细</th>'
+          + '</tr></thead><tbody>'
+          + toolCalls.map((t, i) => `<tr>
+              <td>${esc(raw(t.call_seq || i + 1))}</td>
+              <td class="mono">${esc(raw(t.tool_name))}</td>
+              <td>${esc(raw(t.algorithm || t.genre))}</td>
+              <td>${esc(raw(t.status || (t.executed ? undefined : '未执行')))}</td>
+              <td>${esc(raw(t.duration_ms))}</td>
+              <td class="mono">${esc(raw(t.report_uri))}<br><span class="sub">${esc(raw(t.detail_uri))}</span></td>
+            </tr>`).join('')
+          + '</tbody></table></div></div>';
+      } else {
+        toolsBox.innerHTML = '<div class="analysis-entry"><h3>实际工具调用明细</h3>'
+          + '<p class="sub">本次运行未调用业务工具。</p></div>';
+      }
+    }
+
+    const ansBox = $('#harnessAnswer');
+    if (ansBox) {
+      const text = result.answer || result.final_answer || '';
+      ansBox.innerHTML = text
+        ? `<div class="md-body">${mdToHtml(text)}</div>`
+        : '<p class="sub">模型没有返回最终回答。</p>';
+    }
+  }
+
   return { status, scores, versions, statistics, problems, report, sample, analysis,
-           graphStatus, DIMS };
+           harness, graphStatus, DIMS };
 })();

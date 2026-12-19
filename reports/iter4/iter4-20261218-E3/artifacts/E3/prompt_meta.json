@@ -1,0 +1,14 @@
+{
+  "prompt_id": "P-PCA-B",
+  "task": "PCA 十类型批量",
+  "template_path": "/home/dax/movielens-data-agent/docs/迭代四/分工/prompts_v1/P-PCA-B.txt",
+  "template_sha256": "1a7f02936e1545f1161441edf88d6775db9598b806f9737056005da7b305393d",
+  "rendered_sha256": "d5e9c56e588320bdd4a401f19e794f9cd7a1672f85d37f6a82dffd794d622cbc",
+  "values": {
+    "data_version": "movielens-1m-v2-clean-v1",
+    "profile_version": "profile-iter4-v1",
+    "split_id": "split-iter4-v1",
+    "t1": "974862386"
+  },
+  "prompt_text_path": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E3/artifacts/E3/prompt.txt"
+}

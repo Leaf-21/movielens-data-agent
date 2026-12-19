@@ -61,6 +61,12 @@ PROMPT_DIR = os.path.join(os.path.dirname(_SRC_DIR), 'config', 'prompts')
 #: （保留该常量是为了兼容 parser.py 里 `and llm.AVAILABLE` 的写法）
 AVAILABLE = True
 SDK_ERROR = None                   # 历史字段，保留以免调用方 KeyError
+_LAST_TOOL_ERROR = None            # 最近一次 chat_with_tools 失败原因（脱敏）
+
+
+def get_last_tool_error():
+    """返回最近一次 chat_with_tools 失败原因字符串（无则为 None）。"""
+    return _LAST_TOOL_ERROR
 
 # 服务商 → (协议, 默认 base_url, 建议默认模型)
 PROVIDERS = {
@@ -431,7 +437,8 @@ def _normalize_usage(data):
             'total_tokens': t, 'raw': usage}
 
 
-def _call_openai_tools(cfg, messages, tools, max_tokens, temperature=None):
+def _call_openai_tools(cfg, messages, tools, max_tokens, temperature=None,
+                       timeout=None):
     url = cfg['base_url'] + '/chat/completions'
     body = {'model': cfg['model'], 'max_tokens': max_tokens,
             'messages': messages}
@@ -444,7 +451,8 @@ def _call_openai_tools(cfg, messages, tools, max_tokens, temperature=None):
     headers = {'content-type': 'application/json'}
     if cfg['api_key'] and cfg['provider'] != 'ollama':
         headers['authorization'] = 'Bearer ' + cfg['api_key']
-    data = _post_json(url, body, headers, cfg['timeout'])
+    effective_timeout = cfg['timeout'] if timeout is None else float(timeout)
+    data = _post_json(url, body, headers, effective_timeout)
     choices = data.get('choices') or []
     if not choices:
         raise RuntimeError('响应缺少 choices')
@@ -547,7 +555,8 @@ def _anthropic_messages(messages):
     return '\n\n'.join(systems), out
 
 
-def _call_anthropic_tools(cfg, messages, tools, max_tokens, temperature=None):
+def _call_anthropic_tools(cfg, messages, tools, max_tokens, temperature=None,
+                          timeout=None):
     system_text, anthropic_messages = _anthropic_messages(messages)
     url = _join_v1(cfg['base_url'], '/messages')
     body = {'model': cfg['model'], 'max_tokens': max_tokens,
@@ -562,7 +571,8 @@ def _call_anthropic_tools(cfg, messages, tools, max_tokens, temperature=None):
     headers = {'content-type': 'application/json',
                'anthropic-version': '2023-06-01',
                'x-api-key': cfg['api_key']}
-    data = _post_json(url, body, headers, cfg['timeout'])
+    effective_timeout = cfg['timeout'] if timeout is None else float(timeout)
+    data = _post_json(url, body, headers, effective_timeout)
     stop = data.get('stop_reason')
     if stop not in (None, 'end_turn', 'max_tokens', 'tool_use'):
         return None
@@ -595,18 +605,24 @@ def _call_anthropic_tools(cfg, messages, tools, max_tokens, temperature=None):
     }
 
 
-def chat_with_tools(messages, tools=None, max_tokens=2048, temperature=None):
+def chat_with_tools(messages, tools=None, max_tokens=2048, temperature=None,
+                    timeout=None):
     """
     带 tools 的模型调用，返回规范化 dict：
       {content, tool_calls:[{id,name,arguments,arguments_raw,parse_error}],
        finish_reason, usage, model, provider, raw}
     未配置 / 调用失败返回 None（调用方据此如实返回不可用，不静默降级）。
-    temperature 仅用于单次调用覆盖（Harness 实验参数冻结），None 表示沿用配置。
+    temperature / timeout 仅用于单次调用覆盖（Harness 实验参数冻结），
+    None 表示沿用配置。
     """
+    global _LAST_TOOL_ERROR
+    _LAST_TOOL_ERROR = None
     cfg = resolve()
     if not cfg or 'error' in cfg or disabled_by_flag():
+        _LAST_TOOL_ERROR = '大模型未配置或已禁用'
         return None
     if not isinstance(messages, list) or not messages:
+        _LAST_TOOL_ERROR = 'messages 为空'
         return None
     try:
         if cfg['protocol'] == 'anthropic':
@@ -617,16 +633,19 @@ def chat_with_tools(messages, tools=None, max_tokens=2048, temperature=None):
         last = None
         for _ in range(attempts):
             try:
-                return fn(cfg, messages, tools, max_tokens, temperature)
+                return fn(cfg, messages, tools, max_tokens, temperature,
+                          timeout)
             except RuntimeError as e:
                 last = e
                 if 'HTTP 4' in str(e):
                     break
+        _LAST_TOOL_ERROR = str(last) if last is not None else '未知错误'
         print('[agent.llm] 工具调用失败（%s）: %s'
-              % (cfg['provider'], last))
+              % (cfg['provider'], last), flush=True)
         return None
     except Exception as e:                  # 兜底：绝不影响主流程
-        print('[agent.llm] 工具调用异常: %s' % e)
+        _LAST_TOOL_ERROR = '%s: %s' % (type(e).__name__, e)
+        print('[agent.llm] 工具调用异常: %s' % e, flush=True)
         return None
 
 

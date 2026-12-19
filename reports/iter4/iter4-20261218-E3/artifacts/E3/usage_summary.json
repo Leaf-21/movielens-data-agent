@@ -1,0 +1,47 @@
+{
+  "model_request_count": 11,
+  "input_tokens_total": 82708,
+  "output_tokens_total": 4745,
+  "total_tokens_total": 87453,
+  "tokens_status": {
+    "input_tokens": "complete",
+    "output_tokens": "complete",
+    "total_tokens": "complete"
+  },
+  "missing_request_counts": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "total_tokens": 0
+  },
+  "total_tokens_sources": [
+    "server"
+  ],
+  "usage_complete": true,
+  "unavailable_fields": [],
+  "ptc_program_token_note": "PTC 程序生成 Token 已计入对应模型请求输出 Token，不单独重复计数",
+  "tool_call_count": 10,
+  "tool_attempt_count": 10,
+  "tool_total_duration_ms": 9441,
+  "tool_durations_ms": [
+    1376,
+    734,
+    262,
+    1652,
+    572,
+    1774,
+    308,
+    859,
+    763,
+    1141
+  ],
+  "tool_status_counts": {
+    "SUCCESS": 10
+  },
+  "mode": "STANDARD",
+  "experiment_id": "E3",
+  "experiment_run_id": "iter4-20261218-E3",
+  "model_id": "qwen3.8-flash",
+  "model_parameters": {
+    "max_tokens": 8192
+  }
+}

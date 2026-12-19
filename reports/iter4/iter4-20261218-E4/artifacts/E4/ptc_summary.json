@@ -1,0 +1,772 @@
+[
+  {
+    "genre": "Action",
+    "status": "SUCCESS",
+    "summary": {
+      "fit_user_count": 2268,
+      "validation_user_count": 563,
+      "test_user_count": 682,
+      "candidate_results": [
+        {
+          "dimension": 2,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.5852506050524363,
+          "validation_neighbor_retention": 0.13730017761989344,
+          "validation_reconstruction_rmse": 0.06837977077846102,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 4,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.7560624940523072,
+          "validation_neighbor_retention": 0.3747779751332149,
+          "validation_reconstruction_rmse": 0.05156276626567241,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 6,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.8502141649378587,
+          "validation_neighbor_retention": 0.5687388987566607,
+          "validation_reconstruction_rmse": 0.041335784461323105,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 8,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.9149151095138331,
+          "validation_neighbor_retention": 0.6879218472468916,
+          "validation_reconstruction_rmse": 0.030323113552814245,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 10,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.9543557967395511,
+          "validation_neighbor_retention": 0.8097690941385435,
+          "validation_reconstruction_rmse": 0.02214172270448429,
+          "meets_thresholds": true,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 12,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.9761798668796943,
+          "validation_neighbor_retention": 0.87797513321492,
+          "validation_reconstruction_rmse": 0.016016718540090194,
+          "meets_thresholds": true,
+          "invalid_reason": null
+        }
+      ],
+      "selected_dimension": 10,
+      "fallback_to_full_dimension": false,
+      "compression_ratio": 0.4444444444444444,
+      "test_neighbor_retention": 0.7986803519061584,
+      "test_reconstruction_rmse": 0.02144653308015223,
+      "acceptance_status": "REVIEW",
+      "fallback_candidate_count": 8,
+      "audit_user_count": 32,
+      "worst_user_id": 4222,
+      "worst_user_retained_count": 5
+    },
+    "report_uri": "reports/iter4/iter4-20261218-E4/evaluate_pca_for_genre/Action/report.json",
+    "detail_uri": "reports/iter4/iter4-20261218-E4/evaluate_pca_for_genre/Action/detail.json"
+  },
+  {
+    "genre": "Adventure",
+    "status": "SUCCESS",
+    "summary": {
+      "fit_user_count": 1713,
+      "validation_user_count": 410,
+      "test_user_count": 525,
+      "candidate_results": [
+        {
+          "dimension": 2,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.6091586155513541,
+          "validation_neighbor_retention": 0.16170731707317074,
+          "validation_reconstruction_rmse": 0.06353014638168897,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 4,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.7769254423673659,
+          "validation_neighbor_retention": 0.40853658536585363,
+          "validation_reconstruction_rmse": 0.04709246784842619,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 6,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.8720042761000576,
+          "validation_neighbor_retention": 0.6063414634146341,
+          "validation_reconstruction_rmse": 0.035963239246318744,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 8,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.9269968245622422,
+          "validation_neighbor_retention": 0.723170731707317,
+          "validation_reconstruction_rmse": 0.02596868479233096,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 10,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.9567191580456175,
+          "validation_neighbor_retention": 0.7965853658536586,
+          "validation_reconstruction_rmse": 0.020662184085514877,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 12,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.9772480264956794,
+          "validation_neighbor_retention": 0.8873170731707317,
+          "validation_reconstruction_rmse": 0.014457520466999167,
+          "meets_thresholds": true,
+          "invalid_reason": null
+        }
+      ],
+      "selected_dimension": 12,
+      "fallback_to_full_dimension": false,
+      "compression_ratio": 0.33333333333333337,
+      "test_neighbor_retention": 0.884,
+      "test_reconstruction_rmse": 0.01498614937174279,
+      "acceptance_status": "PASS",
+      "fallback_candidate_count": 0,
+      "audit_user_count": 32,
+      "worst_user_id": 2259,
+      "worst_user_retained_count": 8
+    },
+    "report_uri": "reports/iter4/iter4-20261218-E4/evaluate_pca_for_genre/Adventure/report.json",
+    "detail_uri": "reports/iter4/iter4-20261218-E4/evaluate_pca_for_genre/Adventure/detail.json"
+  },
+  {
+    "genre": "Animation",
+    "status": "SUCCESS",
+    "summary": {
+      "fit_user_count": 764,
+      "validation_user_count": 183,
+      "test_user_count": 246,
+      "candidate_results": [
+        {
+          "dimension": 2,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.5863593150611691,
+          "validation_neighbor_retention": 0.23333333333333334,
+          "validation_reconstruction_rmse": 0.05473357188133771,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 4,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.7975638196163437,
+          "validation_neighbor_retention": 0.5131147540983606,
+          "validation_reconstruction_rmse": 0.03623376407310355,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 6,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.8840722194353443,
+          "validation_neighbor_retention": 0.7076502732240437,
+          "validation_reconstruction_rmse": 0.027089699730879456,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 8,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.9315159303992628,
+          "validation_neighbor_retention": 0.7918032786885246,
+          "validation_reconstruction_rmse": 0.02180983140990469,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 10,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.9597536019544043,
+          "validation_neighbor_retention": 0.8573770491803279,
+          "validation_reconstruction_rmse": 0.016693152751068478,
+          "meets_thresholds": true,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 12,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.9788117754230711,
+          "validation_neighbor_retention": 0.9081967213114754,
+          "validation_reconstruction_rmse": 0.012690220745211004,
+          "meets_thresholds": true,
+          "invalid_reason": null
+        }
+      ],
+      "selected_dimension": 10,
+      "fallback_to_full_dimension": false,
+      "compression_ratio": 0.4444444444444444,
+      "test_neighbor_retention": 0.8524390243902439,
+      "test_reconstruction_rmse": 0.01596487452525478,
+      "acceptance_status": "PASS",
+      "fallback_candidate_count": 1,
+      "audit_user_count": 32,
+      "worst_user_id": 3946,
+      "worst_user_retained_count": 7
+    },
+    "report_uri": "reports/iter4/iter4-20261218-E4/evaluate_pca_for_genre/Animation/report.json",
+    "detail_uri": "reports/iter4/iter4-20261218-E4/evaluate_pca_for_genre/Animation/detail.json"
+  },
+  {
+    "genre": "Comedy",
+    "status": "SUCCESS",
+    "summary": {
+      "fit_user_count": 2590,
+      "validation_user_count": 657,
+      "test_user_count": 828,
+      "candidate_results": [
+        {
+          "dimension": 2,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.5986864278049805,
+          "validation_neighbor_retention": 0.11887366818873668,
+          "validation_reconstruction_rmse": 0.06514805383606753,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 4,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.7543426580778767,
+          "validation_neighbor_retention": 0.3634703196347032,
+          "validation_reconstruction_rmse": 0.05181719786528306,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 6,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.8650951025722493,
+          "validation_neighbor_retention": 0.5461187214611872,
+          "validation_reconstruction_rmse": 0.038516087050293774,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 8,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.9149648339492686,
+          "validation_neighbor_retention": 0.658751902587519,
+          "validation_reconstruction_rmse": 0.029685949181054605,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 10,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.9501091158159567,
+          "validation_neighbor_retention": 0.7939117199391172,
+          "validation_reconstruction_rmse": 0.02211863465191009,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 12,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.971388028002887,
+          "validation_neighbor_retention": 0.8649923896499239,
+          "validation_reconstruction_rmse": 0.017065243040737806,
+          "meets_thresholds": true,
+          "invalid_reason": null
+        }
+      ],
+      "selected_dimension": 12,
+      "fallback_to_full_dimension": false,
+      "compression_ratio": 0.33333333333333337,
+      "test_neighbor_retention": 0.8553140096618358,
+      "test_reconstruction_rmse": 0.01774821984822549,
+      "acceptance_status": "PASS",
+      "fallback_candidate_count": 5,
+      "audit_user_count": 32,
+      "worst_user_id": 2811,
+      "worst_user_retained_count": 5
+    },
+    "report_uri": "reports/iter4/iter4-20261218-E4/evaluate_pca_for_genre/Comedy/report.json",
+    "detail_uri": "reports/iter4/iter4-20261218-E4/evaluate_pca_for_genre/Comedy/detail.json"
+  },
+  {
+    "genre": "Crime",
+    "status": "SUCCESS",
+    "summary": {
+      "fit_user_count": 1444,
+      "validation_user_count": 360,
+      "test_user_count": 479,
+      "candidate_results": [
+        {
+          "dimension": 2,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.6424170447321581,
+          "validation_neighbor_retention": 0.18638888888888888,
+          "validation_reconstruction_rmse": 0.05544604273791246,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 4,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.8000396206988476,
+          "validation_neighbor_retention": 0.43333333333333335,
+          "validation_reconstruction_rmse": 0.040593675152227185,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 6,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.8738874259736716,
+          "validation_neighbor_retention": 0.6330555555555556,
+          "validation_reconstruction_rmse": 0.03209282327377229,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 8,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.9257724012940846,
+          "validation_neighbor_retention": 0.7538888888888889,
+          "validation_reconstruction_rmse": 0.024479610493338678,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 10,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.9570161765699268,
+          "validation_neighbor_retention": 0.8355555555555556,
+          "validation_reconstruction_rmse": 0.017427736782797732,
+          "meets_thresholds": true,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 12,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.9764954258392321,
+          "validation_neighbor_retention": 0.8875,
+          "validation_reconstruction_rmse": 0.01248710724551425,
+          "meets_thresholds": true,
+          "invalid_reason": null
+        }
+      ],
+      "selected_dimension": 10,
+      "fallback_to_full_dimension": false,
+      "compression_ratio": 0.4444444444444444,
+      "test_neighbor_retention": 0.8279749478079332,
+      "test_reconstruction_rmse": 0.020857185025292074,
+      "acceptance_status": "PASS",
+      "fallback_candidate_count": 6,
+      "audit_user_count": 32,
+      "worst_user_id": 3359,
+      "worst_user_retained_count": 7
+    },
+    "report_uri": "reports/iter4/iter4-20261218-E4/evaluate_pca_for_genre/Crime/report.json",
+    "detail_uri": "reports/iter4/iter4-20261218-E4/evaluate_pca_for_genre/Crime/detail.json"
+  },
+  {
+    "genre": "Drama",
+    "status": "SUCCESS",
+    "summary": {
+      "fit_user_count": 2769,
+      "validation_user_count": 695,
+      "test_user_count": 865,
+      "candidate_results": [
+        {
+          "dimension": 2,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.6046015579018755,
+          "validation_neighbor_retention": 0.11611510791366907,
+          "validation_reconstruction_rmse": 0.06617034344038548,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 4,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.7577680553588555,
+          "validation_neighbor_retention": 0.3502158273381295,
+          "validation_reconstruction_rmse": 0.051619901586919155,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 6,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.8642371507369452,
+          "validation_neighbor_retention": 0.5294964028776978,
+          "validation_reconstruction_rmse": 0.03981275221002293,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 8,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.9117041435765603,
+          "validation_neighbor_retention": 0.6713669064748201,
+          "validation_reconstruction_rmse": 0.03102720316751669,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 10,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.9509412122367549,
+          "validation_neighbor_retention": 0.7953956834532374,
+          "validation_reconstruction_rmse": 0.022606733934380476,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 12,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.9712765720207054,
+          "validation_neighbor_retention": 0.8605755395683453,
+          "validation_reconstruction_rmse": 0.01689082449548798,
+          "meets_thresholds": true,
+          "invalid_reason": null
+        }
+      ],
+      "selected_dimension": 12,
+      "fallback_to_full_dimension": false,
+      "compression_ratio": 0.33333333333333337,
+      "test_neighbor_retention": 0.8513294797687861,
+      "test_reconstruction_rmse": 0.019545611033650347,
+      "acceptance_status": "PASS",
+      "fallback_candidate_count": 6,
+      "audit_user_count": 32,
+      "worst_user_id": 5192,
+      "worst_user_retained_count": 5
+    },
+    "report_uri": "reports/iter4/iter4-20261218-E4/evaluate_pca_for_genre/Drama/report.json",
+    "detail_uri": "reports/iter4/iter4-20261218-E4/evaluate_pca_for_genre/Drama/detail.json"
+  },
+  {
+    "genre": "Horror",
+    "status": "SUCCESS",
+    "summary": {
+      "fit_user_count": 915,
+      "validation_user_count": 219,
+      "test_user_count": 281,
+      "candidate_results": [
+        {
+          "dimension": 2,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.5639979255084141,
+          "validation_neighbor_retention": 0.18812785388127853,
+          "validation_reconstruction_rmse": 0.058029345965939796,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 4,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.8066564788354714,
+          "validation_neighbor_retention": 0.48447488584474885,
+          "validation_reconstruction_rmse": 0.03740185699330317,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 6,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.9076094760537311,
+          "validation_neighbor_retention": 0.6602739726027397,
+          "validation_reconstruction_rmse": 0.02625537916953278,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 8,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.9447137557995884,
+          "validation_neighbor_retention": 0.8082191780821918,
+          "validation_reconstruction_rmse": 0.020900808337957703,
+          "meets_thresholds": true,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 10,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.9672155374614061,
+          "validation_neighbor_retention": 0.8753424657534247,
+          "validation_reconstruction_rmse": 0.015253638803879298,
+          "meets_thresholds": true,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 12,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.9820788148667645,
+          "validation_neighbor_retention": 0.9168949771689497,
+          "validation_reconstruction_rmse": 0.01197197782633186,
+          "meets_thresholds": true,
+          "invalid_reason": null
+        }
+      ],
+      "selected_dimension": 8,
+      "fallback_to_full_dimension": false,
+      "compression_ratio": 0.5555555555555556,
+      "test_neighbor_retention": 0.802846975088968,
+      "test_reconstruction_rmse": 0.022681787965147047,
+      "acceptance_status": "PASS",
+      "fallback_candidate_count": 13,
+      "audit_user_count": 32,
+      "worst_user_id": 1212,
+      "worst_user_retained_count": 5
+    },
+    "report_uri": "reports/iter4/iter4-20261218-E4/evaluate_pca_for_genre/Horror/report.json",
+    "detail_uri": "reports/iter4/iter4-20261218-E4/evaluate_pca_for_genre/Horror/detail.json"
+  },
+  {
+    "genre": "Romance",
+    "status": "SUCCESS",
+    "summary": {
+      "fit_user_count": 1890,
+      "validation_user_count": 457,
+      "test_user_count": 585,
+      "candidate_results": [
+        {
+          "dimension": 2,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.643106230768353,
+          "validation_neighbor_retention": 0.1514223194748359,
+          "validation_reconstruction_rmse": 0.056767405186750754,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 4,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.8006091294274783,
+          "validation_neighbor_retention": 0.40678336980306345,
+          "validation_reconstruction_rmse": 0.04413685546944839,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 6,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.8910477357494139,
+          "validation_neighbor_retention": 0.5925601750547046,
+          "validation_reconstruction_rmse": 0.03246220218577524,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 8,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.9319703276603136,
+          "validation_neighbor_retention": 0.7262582056892779,
+          "validation_reconstruction_rmse": 0.02443644238805039,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 10,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.960786272104703,
+          "validation_neighbor_retention": 0.824945295404814,
+          "validation_reconstruction_rmse": 0.01816216562718665,
+          "meets_thresholds": true,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 12,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.9789286121877696,
+          "validation_neighbor_retention": 0.8820568927789935,
+          "validation_reconstruction_rmse": 0.012974950693382488,
+          "meets_thresholds": true,
+          "invalid_reason": null
+        }
+      ],
+      "selected_dimension": 10,
+      "fallback_to_full_dimension": false,
+      "compression_ratio": 0.4444444444444444,
+      "test_neighbor_retention": 0.8138461538461539,
+      "test_reconstruction_rmse": 0.021592577063035846,
+      "acceptance_status": "PASS",
+      "fallback_candidate_count": 7,
+      "audit_user_count": 32,
+      "worst_user_id": 1778,
+      "worst_user_retained_count": 6
+    },
+    "report_uri": "reports/iter4/iter4-20261218-E4/evaluate_pca_for_genre/Romance/report.json",
+    "detail_uri": "reports/iter4/iter4-20261218-E4/evaluate_pca_for_genre/Romance/detail.json"
+  },
+  {
+    "genre": "Sci-Fi",
+    "status": "SUCCESS",
+    "summary": {
+      "fit_user_count": 1781,
+      "validation_user_count": 445,
+      "test_user_count": 560,
+      "candidate_results": [
+        {
+          "dimension": 2,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.5954471218725226,
+          "validation_neighbor_retention": 0.15820224719101122,
+          "validation_reconstruction_rmse": 0.06430926922975345,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 4,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.7842071618933644,
+          "validation_neighbor_retention": 0.3986516853932584,
+          "validation_reconstruction_rmse": 0.04672142790228112,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 6,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.8796887239889922,
+          "validation_neighbor_retention": 0.5775280898876405,
+          "validation_reconstruction_rmse": 0.034118120334161124,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 8,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.9296136330539303,
+          "validation_neighbor_retention": 0.717752808988764,
+          "validation_reconstruction_rmse": 0.025578833766790744,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 10,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.9588023192200831,
+          "validation_neighbor_retention": 0.8262921348314607,
+          "validation_reconstruction_rmse": 0.01914822113647321,
+          "meets_thresholds": true,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 12,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.9782075980183041,
+          "validation_neighbor_retention": 0.8862921348314606,
+          "validation_reconstruction_rmse": 0.01369171023842595,
+          "meets_thresholds": true,
+          "invalid_reason": null
+        }
+      ],
+      "selected_dimension": 10,
+      "fallback_to_full_dimension": false,
+      "compression_ratio": 0.4444444444444444,
+      "test_neighbor_retention": 0.8251785714285714,
+      "test_reconstruction_rmse": 0.021040318728230454,
+      "acceptance_status": "PASS",
+      "fallback_candidate_count": 5,
+      "audit_user_count": 32,
+      "worst_user_id": 1630,
+      "worst_user_retained_count": 7
+    },
+    "report_uri": "reports/iter4/iter4-20261218-E4/evaluate_pca_for_genre/Sci-Fi/report.json",
+    "detail_uri": "reports/iter4/iter4-20261218-E4/evaluate_pca_for_genre/Sci-Fi/detail.json"
+  },
+  {
+    "genre": "Thriller",
+    "status": "SUCCESS",
+    "summary": {
+      "fit_user_count": 2201,
+      "validation_user_count": 551,
+      "test_user_count": 696,
+      "candidate_results": [
+        {
+          "dimension": 2,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.5856422725532298,
+          "validation_neighbor_retention": 0.1368421052631579,
+          "validation_reconstruction_rmse": 0.0658529546091264,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 4,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.7639067260285972,
+          "validation_neighbor_retention": 0.37295825771324864,
+          "validation_reconstruction_rmse": 0.04852994824199241,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 6,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.8548496415089393,
+          "validation_neighbor_retention": 0.5506352087114338,
+          "validation_reconstruction_rmse": 0.037170440688615115,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 8,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.9185067276484696,
+          "validation_neighbor_retention": 0.7065335753176043,
+          "validation_reconstruction_rmse": 0.027999580197447246,
+          "meets_thresholds": false,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 10,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.9555533765650638,
+          "validation_neighbor_retention": 0.8150635208711434,
+          "validation_reconstruction_rmse": 0.02007973483149692,
+          "meets_thresholds": true,
+          "invalid_reason": null
+        },
+        {
+          "dimension": 12,
+          "valid": true,
+          "cumulative_explained_variance_ratio": 0.9756802990976507,
+          "validation_neighbor_retention": 0.8731397459165154,
+          "validation_reconstruction_rmse": 0.014724627799138293,
+          "meets_thresholds": true,
+          "invalid_reason": null
+        }
+      ],
+      "selected_dimension": 10,
+      "fallback_to_full_dimension": false,
+      "compression_ratio": 0.4444444444444444,
+      "test_neighbor_retention": 0.8001436781609196,
+      "test_reconstruction_rmse": 0.02345104109132429,
+      "acceptance_status": "PASS",
+      "fallback_candidate_count": 10,
+      "audit_user_count": 32,
+      "worst_user_id": 5197,
+      "worst_user_retained_count": 2
+    },
+    "report_uri": "reports/iter4/iter4-20261218-E4/evaluate_pca_for_genre/Thriller/report.json",
+    "detail_uri": "reports/iter4/iter4-20261218-E4/evaluate_pca_for_genre/Thriller/detail.json"
+  }
+]

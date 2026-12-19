@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>MovieLens 数据治理 Agent</title>
-<link rel="stylesheet" href="style.css?v=20261202h">
+<link rel="stylesheet" href="style.css?v=20261219i">
 </head>
 <body>
 
@@ -93,6 +93,13 @@
         <p id="pageSub" class="sub">Agent 驱动的 Hadoop 数据清洗与五维质量评估</p>
       </div>
       <div class="topbar-right">
+        <label class="mode-switch" title="所有新建任务均可选择标准模式（模型直接调用工具）或 PTC 模式（模型生成程序调用工具）">
+          <span class="mode-switch-label">执行模式</span>
+          <select id="executionMode" aria-label="执行模式（标准 / PTC）">
+            <option value="standard" selected>标准模式（STANDARD）</option>
+            <option value="ptc">PTC 模式（PTC）</option>
+          </select>
+        </label>
         <span class="pill" id="taskTypeHint">cleaning</span>
       </div>
     </header>
@@ -164,6 +171,25 @@
         <section class="turn-card">
           <div class="turn-head"><h2>评价报告与追溯信息</h2></div>
           <div id="analysisReport" class="report-block"></div>
+        </section>
+      </div>
+
+      <!-- 3b. Harness 标准/PTC 任务结果 -->
+      <div id="harnessResultPanel" class="hidden">
+        <section class="turn-card">
+          <div class="turn-head"><h2>任务执行结果</h2><span class="sub" id="harnessModeBadge"></span></div>
+          <div id="harnessMeta" class="meta-grid"></div>
+        </section>
+
+        <section class="turn-card">
+          <div class="turn-head"><h2>实际 Token 消耗与工具调用</h2></div>
+          <div id="harnessUsage"></div>
+          <div id="harnessTools"></div>
+        </section>
+
+        <section class="turn-card">
+          <div class="turn-head"><h2>模型回答</h2></div>
+          <div id="harnessAnswer" class="report-block"></div>
         </section>
       </div>
 
@@ -261,6 +287,14 @@
             </label>
             <label class="field">清洗规则版本
               <input id="ruleVersion" value="default" spellcheck="false">
+            </label>
+          </div>
+          <div id="engineFields" class="field-row hidden">
+            <label class="field" title="迭代二为原有用户级分析；迭代四为按电影类型单类型评估；两者均支持顶部所选标准/PTC 模式">分析功能
+              <select id="analysisEngine" aria-label="选择聚类/降维功能版本">
+                <option value="iter2" selected>迭代二：K-means / DBSCAN、PCA / t-SNE</option>
+                <option value="iter4">迭代四：单类型评估（标准 / PTC）</option>
+              </select>
             </label>
           </div>
           <div id="analysisFields" class="field-row hidden">
@@ -374,12 +408,12 @@
 
   </div>
 
-  <!-- ===== 右侧文件面板 ===== -->
-  <aside class="file-panel" id="filePanel" aria-label="数据集与文件预览">
+  <!-- ===== 右侧 Token 面板 ===== -->
+  <aside class="file-panel token-panel" id="filePanel" aria-label="任务 Token 统计">
     <div class="fp-head">
-      <span class="fp-title">文件</span>
+      <span class="fp-title">Token 统计</span>
       <div class="fp-tools">
-        <button id="fpRefresh" class="icon-btn" type="button" title="刷新列表" aria-label="刷新">
+        <button id="fpRefresh" class="icon-btn" type="button" title="刷新 Token 统计" aria-label="刷新">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/>
           </svg>
@@ -392,25 +426,27 @@
       </div>
     </div>
 
-    <!-- 上半部分：数据集结构 -->
-    <div class="fp-section fp-tree-wrap">
-      <div class="fp-groups" id="fpGroups"></div>
-      <div class="fp-tree" id="fpTree"></div>
+    <!-- 当前任务 Token 详情 -->
+    <div class="fp-section token-current-wrap">
+      <div class="fp-preview-head">
+        <span id="tokenTaskName">当前任务</span>
+        <span id="tokenTaskMode" class="fp-meta"></span>
+      </div>
+      <div class="fp-preview token-current" id="tokenCurrent">
+        <span class="fp-hint">选择任务后查看实际 Token 使用情况</span>
+      </div>
     </div>
 
-    <!-- 下半部分：预览 -->
-    <div class="fp-section fp-preview-wrap">
-      <div class="fp-preview-head">
-        <span id="fpFileName">选择一个文件</span>
-        <span id="fpFileMeta" class="fp-meta"></span>
-      </div>
-      <div class="fp-preview" id="fpPreview">
-        <span class="fp-hint">选择文件后在此预览</span>
+    <!-- 各任务 Token 列表 -->
+    <div class="fp-section token-list-wrap">
+      <div class="token-list-head">各任务 Token 使用</div>
+      <div class="token-task-list" id="tokenTaskList">
+        <div class="fp-empty">暂无任务</div>
       </div>
     </div>
   </aside>
 
-  <button id="fpOpen" class="fp-fab hidden" type="button" title="打开文件面板" aria-label="打开文件面板">
+  <button id="fpOpen" class="fp-fab hidden" type="button" title="打开 Token 面板" aria-label="打开 Token 面板">
     <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
       <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
       <path d="M14 2v6h6"/>
@@ -418,13 +454,13 @@
   </button>
 </div>
 
-<footer class="page-foot">
+  <footer class="page-foot">
   所有数值均来自实际执行结果 · 未完成的任务不显示任何占位数值
-<span class="ui-version" id="uiVersion">界面版本 ui-20261202h</span>
+<span class="ui-version" id="uiVersion">界面版本 ui-20261219a</span>
     </footer>
 
-<script src="js/api.js?v=20261202h"></script>
-<script src="js/render.js?v=20261202h"></script>
-<script src="js/app.js?v=20261202h"></script>
+<script src="js/api.js?v=20261219i"></script>
+<script src="js/render.js?v=20261219i"></script>
+<script src="js/app.js?v=20261219i"></script>
 </body>
 </html>

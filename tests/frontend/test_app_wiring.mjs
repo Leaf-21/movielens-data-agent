@@ -63,6 +63,32 @@ test('推荐入口走真实 API，并带 top_k/排除项/图谱版本', () => {
   assert(/flex:\s*1 1 100%/.test(css), '分析类任务的任务类型应独占一行');
 });
 
+test('所有新建任务均携带标准/PTC执行模式与迭代二/四功能标识', () => {
+  assert(app.includes('payload.execution_mode'), '分析任务缺少 execution_mode');
+  assert(app.includes('payload.analysis_engine = engine'), '聚类/降维缺少 analysis_engine');
+  assert(app.includes(`execution_mode: val('executionMode') || 'standard'`),
+    '对话结构化参数缺少 execution_mode');
+  assert(app.includes(`out.analysis_engine = val('analysisEngine') || 'iter2'`),
+    '对话结构化参数缺少 analysis_engine');
+  assert((app.match(/execution_mode:/g) || []).length >= 6,
+    '仍有新建任务提交路径未携带 execution_mode');
+  assert(app.includes('payload.user_id = Number.isInteger(uid)'), '分类任务未映射单数 user_id');
+  assert(app.includes('out.user_id = userIds.length ? userIds[0] : null'),
+    '对话参数中分类任务未映射 user_id');
+  assert(app.includes("result.runner === 'harness'"), '结果页未识别通用 PTC 结果');
+  assert(app.includes('prompt: r.prompt_full || r.prompt || r.task_id'),
+    '历史任务列表未保留完整输入');
+  assert(app.includes('const fullInput = t.prompt || t.title'),
+    '历史任务切换未展示完整输入');
+  assert(app.includes('function beginOptimisticTask') && app.includes('optimisticId = beginOptimisticTask(prompt, taskType)'),
+    '创建任务时缺少队列/主区乐观占位');
+  assert(app.includes('creatingTask') && app.includes("label.textContent = '创建中…'"),
+    '创建任务等待态未阻止重复提交');
+  assert(app.includes('isCreating ? \'创建中\''), '任务队列未显示创建中状态');
+  assert(app.includes('function syncEngineFromPrompt') && app.includes('\\bevaluate_kmeans_for_genre\\b'),
+    '粘贴迭代四工具 Prompt 时未自动切换分析功能');
+});
+
 test('对话输入通过统一 chat 接口区分新任务与追问', () => {
   assert(app.includes('AgentApi.chat('), 'continueConversation 未走统一对话入口');
   assert(app.includes("resp.action === 'new_task'"), '未处理对话中识别为新任务');

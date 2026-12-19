@@ -54,8 +54,11 @@ import router_v3 as nl_router_v3   # noqa: E402  迭代三计划构建
 import agent_planner         # noqa: E402  大模型工具调用规划器
 import graph_state              # noqa: E402  图谱前置检查
 import registry              # noqa: E402
+import tool_catalog          # noqa: E402
 import explainer             # noqa: E402
 import llm                   # noqa: E402
+from harness import model_client as harness_model_client  # noqa: E402
+from harness import real_tools as harness_real_tools      # noqa: E402
 from errors import (build_error_response, INVALID_REQUEST,  # noqa: E402
                     AGENT_EXECUTION_ERROR)
 from hadoop_tool import HadoopTool       # noqa: E402
@@ -77,6 +80,8 @@ RE_ANALYSIS = re.compile(r'^/api/analysis/(clustering|classification|'
                          r'dimensionality-reduction)/tasks$')
 
 MAX_PROMPT_LEN = 2000
+# Harness 任务的 Prompt 直接来自实验模板/用户输入，放宽到 8000 字符
+MAX_HARNESS_PROMPT_LEN = 8000
 
 # 由 serve() 注入
 G = {}
@@ -119,6 +124,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._create_agent_task()
             elif path == '/api/agent/chat':
                 self._agent_chat()
+            elif path == '/api/harness/tasks':
+                self._create_harness_task()
             elif RE_ANALYSIS_V3.match(path):
                 self._create_analysis_task_v3(RE_ANALYSIS_V3.match(path).group(1))
             elif RE_ANALYSIS.match(path):
@@ -131,7 +138,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._fail(None, models.PARSE_REQUEST, INVALID_REQUEST,
                            '未知接口路径: POST %s' % path,
                            '可用接口: POST /api/agent/tasks, POST /api/agent/chat, '
-                           'POST /api/tasks, '
+                           'POST /api/harness/tasks, POST /api/tasks, '
                            'POST /api/analysis/'
                            '{clustering|classification|dimensionality-reduction}/tasks, '
                            'POST /api/analysis/'
@@ -146,10 +153,322 @@ class Handler(BaseHTTPRequestHandler):
                        'Agent 服务内部错误: %s' % e,
                        traceback.format_exc()[-2000:])
 
+    @staticmethod
+    def _normalize_harness_mode(req):
+        raw = req.get('execution_mode')
+        if raw in (None, ''):
+            raw = req.get('mode')
+        mode = str(raw if raw is not None else 'standard').strip().lower()
+        if mode in ('standard', 'std'):
+            return 'STANDARD'
+        if mode in ('ptc', 'programmatic', 'programmatic_tool_calling'):
+            return 'PTC'
+        raise AnalysisError(
+            INVALID_REQUEST,
+            'execution_mode 必须是 standard 或 ptc，当前为: %r' % (raw,),
+            {'execution_mode': raw})
+
+    def _start_harness_task(self, req, task_type='harness', tool_hint=None,
+                            planner_trace=None, planner_notes=None):
+        """创建迭代四 Harness 任务（可挂到已有任务类型 clustering / dimensionality_reduction）。"""
+        prompt = req.get('prompt') or req.get('query') or ''
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise AnalysisError(INVALID_REQUEST,
+                                '缺少必填字段 prompt（请输入实验 Prompt）')
+        prompt = prompt.strip()
+        if len(prompt) > MAX_HARNESS_PROMPT_LEN:
+            raise AnalysisError(
+                INVALID_REQUEST,
+                'prompt 超过 %d 字符上限' % MAX_HARNESS_PROMPT_LEN)
+        mode = self._normalize_harness_mode(req)
+
+        if not llm.enabled():
+            raise AnalysisError(
+                'LLM_UNAVAILABLE',
+                '大模型未接入或已禁用，无法执行 Harness 任务；请配置 ML_LLM_* 后重试')
+        model_id = harness_model_client.default_model_id()
+        if not model_id:
+            raise AnalysisError('LLM_UNAVAILABLE',
+                                '无法获取当前接入的模型标识，请检查 .env 配置')
+        tool_status = harness_real_tools.describe_real_tool_status(
+            repo_root_path=os.path.dirname(os.path.dirname(_SRC_DIR)))
+        available = [k for k, v in tool_status.items() if v.get('available')]
+        if tool_hint:
+            available = [tool_hint] if tool_status.get(
+                tool_hint, {}).get('available') else []
+        if not available:
+            raise AnalysisError(
+                'ALGORITHM_NOT_READY',
+                '迭代四真实单类型工具未接入（%s）'
+                % (tool_hint or 'evaluate_pca_for_genre / evaluate_kmeans_for_genre 均不可用'),
+                tool_status)
+
+        max_tokens = req.get('max_tokens', 8192)
+        try:
+            max_tokens = int(max_tokens) if max_tokens is not None else 8192
+        except (TypeError, ValueError):
+            max_tokens = 8192
+        if max_tokens <= 0:
+            max_tokens = 8192
+        model_parameters = {'max_tokens': max_tokens}
+        if req.get('temperature') is not None:
+            try:
+                model_parameters['temperature'] = float(req.get('temperature'))
+            except (TypeError, ValueError):
+                pass
+
+        store = G['store']
+        task_id = store.new_task_id()
+        run_id = 'web_%s' % task_id
+        plan = {
+            'task_type': task_type,
+            'runner': 'harness',
+            'mode': mode,
+            'prompt': prompt,
+            'run_id': run_id,
+            'model_id': model_id,
+            'model_parameters': model_parameters,
+            'max_rounds': 20,
+            'ptc_timeout_s': 300.0,
+            'llm_timeout_s': 300.0,
+            'tools_available': available,
+            'tool_hint': tool_hint,
+            'analysis_engine': 'iter4',
+            'planner_trace': planner_trace,
+            'notes': ([
+                '任务类型：%s' % task_type,
+                '执行模式：%s' % mode,
+                '实际工具：%s' % (tool_hint or '、'.join(available)),
+                '模型：%s（max_tokens=%d）' % (model_id, max_tokens),
+            ] + list(planner_notes or []))[:6],
+        }
+        label = 'Harness' if task_type == 'harness' else task_type
+        store.create(
+            task_id, prompt, plan, task_type=task_type,
+            message='%s 任务已创建（%s 模式），等待调度' % (label, mode))
+        G['scheduler'].submit(task_id)
+        return {
+            'task_id': task_id,
+            'task_type': task_type,
+            'mode': mode,
+            'analysis_engine': 'iter4',
+            'status': models.PENDING,
+            'message': '%s 任务已创建（%s 模式），等待调度' % (label, mode),
+            'prompt': prompt,
+            'model_id': model_id,
+            'model_parameters': model_parameters,
+            'tools': available,
+            'understanding': plan['notes'],
+            'algorithms': [],
+            'requested_user_ids': [],
+            'tool_calls': [],
+            'llm': {
+                'provider': (llm.display_name() or {}).get('provider'),
+                'model': model_id,
+            },
+        }
+
+    def _request_mode(self, req):
+        """请求是否显式携带执行模式；未携带返回 None（保持旧调用语义）。"""
+        if req.get('execution_mode') is None and req.get('mode') is None:
+            return None
+        return self._normalize_harness_mode(req)
+
+    @staticmethod
+    def _old_task_types():
+        return ('cleaning', 'classification', 'clustering',
+                'dimensionality_reduction', 'graph_mining',
+                'link_analysis', 'recommendation')
+
+    def _start_mode_task(self, req, task_type, mode='PTC',
+                         planner_trace=None, planner_notes=None,
+                         request_context=None, prompt=None):
+        """创建旧任务类别（迭代一/二/三）的 PTC 模式任务。"""
+        task_type = ('dimensionality_reduction'
+                     if task_type in ('dimensionality-reduction',)
+                     else task_type)
+        if task_type not in self._old_task_types():
+            raise AnalysisError(INVALID_REQUEST,
+                                '不支持的模式任务类型: %r' % (task_type,))
+        mode = self._normalize_harness_mode({'execution_mode': mode})
+        if mode != 'PTC':
+            raise AnalysisError(INVALID_REQUEST,
+                                '通用模式执行器当前仅用于 PTC 任务')
+        text = prompt if prompt is not None else (
+            req.get('prompt') or req.get('query') or '')
+        if not isinstance(text, str) or not text.strip():
+            raise AnalysisError(INVALID_REQUEST,
+                                '缺少必填字段 prompt/query（请输入任务需求）')
+        text = text.strip()
+        if len(text) > MAX_HARNESS_PROMPT_LEN:
+            raise AnalysisError(
+                INVALID_REQUEST,
+                'prompt 超过 %d 字符上限' % MAX_HARNESS_PROMPT_LEN)
+
+        if not llm.enabled():
+            raise AnalysisError(
+                'LLM_UNAVAILABLE',
+                '大模型未接入或已禁用，无法执行 PTC 模式任务；请配置 ML_LLM_* 后重试')
+        model_id = harness_model_client.default_model_id()
+        if not model_id:
+            raise AnalysisError('LLM_UNAVAILABLE',
+                                '无法获取当前接入的模型标识，请检查 .env 配置')
+
+        if task_type == 'cleaning':
+            tools = [tool_catalog.CLEANING_TOOL_NAME]
+        else:
+            acfg = config.load_analysis()
+            tools = [t['function']['name']
+                     for t in tool_catalog.openai_tools(task_type, acfg)]
+            if not tools:
+                raise AnalysisError(
+                    'ALGORITHM_NOT_READY',
+                    '类别 %s 尚无已登记算法' % task_type)
+
+        if request_context is None:
+            request_context = {
+                k: v for k, v in req.items()
+                if k not in ('query', 'prompt', 'history', 'execution_mode',
+                             'mode', 'task_type_hint', 'task_id',
+                             'current_task_id', 'analysis_engine')
+            }
+        if not isinstance(request_context, dict):
+            request_context = {}
+        if task_type in ('clustering', 'dimensionality_reduction'):
+            request_context = dict(request_context)
+            request_context.setdefault(
+                'analysis_engine', req.get('analysis_engine') or 'iter2')
+        if task_type == 'classification':
+            request_context = dict(request_context)
+            if request_context.get('user_id') is None:
+                ids = request_context.get('user_ids')
+                if isinstance(ids, list) and ids:
+                    request_context['user_id'] = ids[0]
+
+        max_tokens = req.get('max_tokens', 8192)
+        try:
+            max_tokens = int(max_tokens) if max_tokens is not None else 8192
+        except (TypeError, ValueError):
+            max_tokens = 8192
+        if max_tokens <= 0:
+            max_tokens = 8192
+        model_parameters = {'max_tokens': max_tokens}
+        if req.get('temperature') is not None:
+            try:
+                model_parameters['temperature'] = float(req.get('temperature'))
+            except (TypeError, ValueError):
+                pass
+
+        store = G['store']
+        task_id = store.new_task_id()
+        run_id = 'web_%s' % task_id
+        engine = req.get('analysis_engine')
+        plan = {
+            'task_type': task_type,
+            'runner': 'mode',
+            'mode': mode,
+            'prompt': text,
+            'run_id': run_id,
+            'model_id': model_id,
+            'model_parameters': model_parameters,
+            'max_rounds': 20,
+            'ptc_timeout_s': 300.0,
+            'llm_timeout_s': 300.0,
+            'tools_available': tools,
+            'request_context': request_context,
+            'planner_trace': planner_trace,
+            'notes': ([
+                '任务类型：%s' % task_type,
+                '执行模式：%s' % mode,
+                '可用工具：%s' % '、'.join(tools),
+                '模型：%s（max_tokens=%d）' % (model_id, max_tokens),
+            ] + list(planner_notes or []))[:6],
+        }
+        if task_type in ('clustering', 'dimensionality_reduction'):
+            plan['analysis_engine'] = engine or 'iter2'
+        store.create(task_id, text, plan, task_type=task_type,
+                     message='%s 任务已创建（%s 模式），等待调度'
+                             % (task_type, mode))
+        G['scheduler'].submit(task_id)
+        return {
+            'task_id': task_id,
+            'task_type': task_type,
+            'mode': mode,
+            'status': models.PENDING,
+            'message': '%s 任务已创建（%s 模式），等待调度'
+                       % (task_type, mode),
+            'prompt': text,
+            'model_id': model_id,
+            'model_parameters': model_parameters,
+            'tools': tools,
+            'understanding': plan['notes'],
+            'algorithms': [],
+            'requested_user_ids': [],
+            'tool_calls': [],
+            'llm': {
+                'provider': (llm.display_name() or {}).get('provider'),
+                'model': model_id,
+            },
+            'analysis_engine': plan.get('analysis_engine'),
+        }
+
+    def _create_harness_task(self):
+        """POST /api/harness/tasks：前端直接输入 Prompt 并选择标准/PTC 模式。"""
+        req = self._read_body()
+        if not isinstance(req, dict):
+            raise ValueError('请求体必须是 JSON 对象')
+        try:
+            resp = self._start_harness_task(req)
+        except AnalysisError as e:
+            self._fail(None, models.PARSE_REQUEST, e.code, e.message,
+                       json.dumps(e.details, ensure_ascii=False)
+                       if e.details else None)
+            return
+        self._send_json(resp)
+
     def _start_agent_task(self, req):
         """校验、规划并创建统一自然语言任务，返回创建响应 dict。"""
+        hint = req.get('task_type_hint')
+        hint_norm = ('dimensionality_reduction'
+                     if hint == 'dimensionality-reduction' else hint)
+        req_mode = self._request_mode(req)
+        engine = req.get('analysis_engine')
+        if hint_norm == 'harness':
+            return self._start_harness_task(req)
+        if (hint_norm in ('clustering', 'dimensionality_reduction')
+                and req_mode is not None and engine != 'iter2'):
+            tool_hint = {
+                'clustering': 'evaluate_kmeans_for_genre',
+                'dimensionality_reduction': 'evaluate_pca_for_genre',
+            }.get(hint_norm)
+            return self._start_harness_task(
+                req, task_type=hint_norm, tool_hint=tool_hint)
+        if (hint_norm in self._old_task_types() and req_mode == 'PTC'):
+            if hint_norm in nl_router_v3.ANALYSIS_CATEGORIES_V3:
+                graph_state.check(requested_version=req.get('graph_version'))
+            return self._start_mode_task(
+                req, hint_norm, mode='PTC',
+                prompt=req.get('query') or req.get('prompt'))
         plan = agent_planner.plan_unified(req)
+        if plan.get('runner') == 'harness':
+            resp = self._start_harness_task(
+                req, task_type=plan.get('task_type') or 'harness',
+                tool_hint=plan.get('tool_hint'),
+                planner_trace=plan.get('agent_trace'),
+                planner_notes=plan.get('notes'))
+            resp['auto_routed'] = True
+            return resp
         category = plan['task_type']
+        if category in self._old_task_types() and req_mode == 'PTC':
+            if category in nl_router_v3.ANALYSIS_CATEGORIES_V3:
+                graph_state.check(requested_version=plan.get('graph_version'))
+            resp = self._start_mode_task(
+                req, category, mode='PTC',
+                planner_trace=plan.get('agent_trace'),
+                planner_notes=plan.get('notes'),
+                prompt=req.get('query') or req.get('prompt'))
+            resp['auto_routed'] = True
+            return resp
         if category == 'chat':
             # 无关信息/问候：也建立普通对话任务并直接完成，保留消息与回复
             store = G['store']
@@ -191,6 +510,10 @@ class Handler(BaseHTTPRequestHandler):
                 'graph_version': None,
                 'graph_status': None,
             }
+        if req_mode is not None:
+            plan['mode'] = req_mode
+        if category in ('clustering', 'dimensionality_reduction'):
+            plan['analysis_engine'] = engine or 'iter2'
         if category in nl_router_v3.ANALYSIS_CATEGORIES_V3:
             gst = graph_state.check(requested_version=plan.get('graph_version'))
             plan['graph_status'] = {
@@ -226,6 +549,8 @@ class Handler(BaseHTTPRequestHandler):
             'graph_version': plan.get('graph_version') or
                              (plan.get('graph_status') or {}).get('graph_version'),
             'graph_status': plan.get('graph_status'),
+            'mode': plan.get('mode'),
+            'analysis_engine': plan.get('analysis_engine'),
         }
         if category == 'cleaning':
             resp['do_clean'] = plan.get('do_clean')
@@ -271,9 +596,15 @@ class Handler(BaseHTTPRequestHandler):
             self._fail(None, models.PARSE_REQUEST, INVALID_REQUEST,
                        '缺少必填字段 query（字符串）')
             return
-        if len(query) > MAX_PROMPT_LEN:
+        hint = req.get('task_type_hint')
+        hint_norm = ('dimensionality_reduction'
+                     if hint == 'dimensionality-reduction' else hint)
+        harness_hint = (hint_norm == 'harness' or (
+            req.get('execution_mode') is not None or req.get('mode') is not None))
+        max_len = MAX_HARNESS_PROMPT_LEN if harness_hint else MAX_PROMPT_LEN
+        if len(query) > max_len:
             self._fail(None, models.PARSE_REQUEST, INVALID_REQUEST,
-                       'query 超过 %d 字符上限' % MAX_PROMPT_LEN)
+                       'query 超过 %d 字符上限' % max_len)
             return
         query = query.strip()
         task_id = req.get('task_id') or req.get('current_task_id')
@@ -297,6 +628,19 @@ class Handler(BaseHTTPRequestHandler):
             if (isinstance(hint_norm, str) and hint_norm not in ('', 'auto')
                     and hint_norm != current_type):
                 action = 'new_task'
+            elif (isinstance(hint_norm, str)
+                  and hint_norm not in ('', 'auto')
+                  and hint_norm == current_type
+                  and (req.get('execution_mode') is not None
+                       or req.get('mode') is not None)):
+                # 同一任务类型下切换了标准/PTC 执行模式时按新任务处理
+                try:
+                    hint_mode = self._normalize_harness_mode(req)
+                except AnalysisError:
+                    hint_mode = None
+                cur_mode = (rec.get('plan') or {}).get('mode')
+                if hint_mode and cur_mode and hint_mode != cur_mode:
+                    action = 'new_task'
             elif llm.enabled():
                 context = {
                     'task_id': rec.get('task_id'),
@@ -351,6 +695,45 @@ class Handler(BaseHTTPRequestHandler):
         req = self._read_body()
         if not isinstance(req, dict):
             raise ValueError('请求体必须是 JSON 对象')
+        # 迭代四：PCA / 聚类任务选择标准或 PTC 模式时走 Harness 真实单类型工具；
+        # 未传 execution_mode 的旧请求保持原迭代二计划校验路径（兼容旧测试/客户端）。
+        norm_category = ('dimensionality_reduction'
+                         if url_category == 'dimensionality-reduction'
+                         else url_category)
+        try:
+            req_mode = self._request_mode(req)
+        except AnalysisError as e:
+            self._fail(None, models.PARSE_REQUEST, e.code, e.message,
+                       json.dumps(e.details, ensure_ascii=False)
+                       if e.details else None)
+            return
+        engine = req.get('analysis_engine')
+        if (norm_category in ('clustering', 'dimensionality_reduction')
+                and req_mode is not None and engine != 'iter2'):
+            tool_hint = ('evaluate_kmeans_for_genre'
+                         if norm_category == 'clustering'
+                         else 'evaluate_pca_for_genre')
+            try:
+                resp = self._start_harness_task(
+                    req, task_type=norm_category, tool_hint=tool_hint)
+            except AnalysisError as e:
+                self._fail(None, models.PARSE_REQUEST, e.code, e.message,
+                           json.dumps(e.details, ensure_ascii=False)
+                           if e.details else None)
+                return
+            self._send_json(resp)
+            return
+        if req_mode == 'PTC':
+            try:
+                resp = self._start_mode_task(
+                    req, norm_category, mode='PTC')
+            except AnalysisError as e:
+                self._fail(None, models.PARSE_REQUEST, e.code, e.message,
+                           json.dumps(e.details, ensure_ascii=False)
+                           if e.details else None)
+                return
+            self._send_json(resp)
+            return
         try:
             plan = agent_planner.plan_analysis(url_category, req)
         except AnalysisError as e:
@@ -358,6 +741,10 @@ class Handler(BaseHTTPRequestHandler):
                        json.dumps(e.details, ensure_ascii=False)
                        if e.details else None)
             return
+        if req_mode is not None:
+            plan['mode'] = req_mode
+        if norm_category in ('clustering', 'dimensionality_reduction'):
+            plan['analysis_engine'] = engine or 'iter2'
         store = G['store']
         task_id = store.new_task_id()
         prompt = req.get('query') or req.get('prompt') or \
@@ -377,6 +764,8 @@ class Handler(BaseHTTPRequestHandler):
             'tool_calls': trace.get('tool_calls') or [],
             'llm': {'provider': trace.get('provider'),
                     'model': trace.get('model')},
+            'mode': plan.get('mode'),
+            'analysis_engine': plan.get('analysis_engine'),
         })
 
     def _create_analysis_task_v3(self, url_category):
@@ -391,6 +780,39 @@ class Handler(BaseHTTPRequestHandler):
         req = self._read_body()
         if not isinstance(req, dict):
             raise ValueError('请求体必须是 JSON 对象')
+        try:
+            req_mode = self._request_mode(req)
+        except AnalysisError as e:
+            self._fail(None, models.PARSE_REQUEST, e.code, e.message,
+                       json.dumps(e.details, ensure_ascii=False)
+                       if e.details else None)
+            return
+        if req_mode == 'PTC':
+            category = nl_router_v3.URL_CATEGORY_V3.get(url_category)
+            try:
+                gst = graph_state.check(
+                    requested_version=req.get('graph_version'))
+                resp = self._start_mode_task(req, category, mode='PTC')
+            except AnalysisError as e:
+                self._fail(None, models.PARSE_REQUEST, e.code, e.message,
+                           json.dumps(e.details, ensure_ascii=False)
+                           if e.details else None)
+                return
+            except graph_state.GraphNotReady as e:
+                self._fail(None, e.stage, e.code, e.message,
+                           json.dumps(e.details, ensure_ascii=False)
+                           if e.details else None)
+                return
+            resp['graph_version'] = gst.get('graph_version')
+            resp['graph_status'] = {
+                'graph_version': gst.get('graph_version'),
+                'schema_version': gst.get('schema_version'),
+                'train_cutoff': gst.get('train_cutoff'),
+                'entity_counts': gst.get('entity_counts'),
+                'relationship_counts': gst.get('relationship_counts'),
+            }
+            self._send_json(resp)
+            return
 
         # ---- 1) 大模型识别输入并调用工具（失败直接返回不可用，不降级）----
         try:
@@ -400,6 +822,8 @@ class Handler(BaseHTTPRequestHandler):
                        json.dumps(e.details, ensure_ascii=False)
                        if e.details else None)
             return
+        if req_mode is not None:
+            plan['mode'] = req_mode
 
         category = plan['task_type']
 
@@ -456,12 +880,20 @@ class Handler(BaseHTTPRequestHandler):
             'tool_calls': trace.get('tool_calls') or [],
             'llm': {'provider': trace.get('provider'),
                     'model': trace.get('model')},
+            'mode': plan.get('mode'),
         })
 
     def _create_task(self):
         req = self._read_body()
         if not isinstance(req, dict):
             raise ValueError('请求体必须是 JSON 对象')
+        try:
+            req_mode = self._request_mode(req)
+        except AnalysisError as e:
+            self._fail(None, models.PARSE_REQUEST, e.code, e.message,
+                       json.dumps(e.details, ensure_ascii=False)
+                       if e.details else None)
+            return
 
         # ---- prompt（必填，接口规范第 4 节）----
         prompt = req.get('prompt')
@@ -469,9 +901,11 @@ class Handler(BaseHTTPRequestHandler):
             self._fail(None, models.PARSE_REQUEST, INVALID_REQUEST,
                        '缺少必填字段 prompt（用户自然语言需求，非空字符串）')
             return
-        if len(prompt) > MAX_PROMPT_LEN:
+        max_len = (MAX_HARNESS_PROMPT_LEN if req_mode is not None
+                   else MAX_PROMPT_LEN)
+        if len(prompt) > max_len:
             self._fail(None, models.PARSE_REQUEST, INVALID_REQUEST,
-                       'prompt 超过 %d 字符上限' % MAX_PROMPT_LEN)
+                       'prompt 超过 %d 字符上限' % max_len)
             return
 
         cfg = config.load_rules()
@@ -505,6 +939,24 @@ class Handler(BaseHTTPRequestHandler):
                            '维度名取值: %s' % list(models.DIM_ORDER))
                 return
 
+        if req_mode == 'PTC':
+            try:
+                resp = self._start_mode_task(
+                    req, 'cleaning', mode='PTC',
+                    prompt=prompt,
+                    request_context={
+                        'data_version': dv,
+                        'rule_version': rv,
+                        'score_config': sc,
+                    })
+            except AnalysisError as e:
+                self._fail(None, models.PARSE_REQUEST, e.code, e.message,
+                           json.dumps(e.details, ensure_ascii=False)
+                           if e.details else None)
+                return
+            self._send_json(resp)
+            return
+
         # ---- 解析 + 建档 + 入队（自然语言统一由大模型解析）----
         try:
             plan = req_parser.build_plan(prompt, dv, rv, sc)
@@ -513,6 +965,8 @@ class Handler(BaseHTTPRequestHandler):
                        json.dumps(e.details, ensure_ascii=False)
                        if e.details else None)
             return
+        if req_mode is not None:
+            plan['mode'] = req_mode
         store = G['store']
         task_id = store.new_task_id()
         store.create(task_id, prompt, plan)
@@ -520,6 +974,8 @@ class Handler(BaseHTTPRequestHandler):
 
         self._send_json({
             'task_id': task_id,
+            'task_type': 'cleaning',
+            'mode': plan.get('mode'),
             'status': models.PENDING,
             'message': '任务已创建',
             # 附加字段：让用户立刻看到 Agent 理解成了什么（接口文档已登记）
@@ -652,6 +1108,10 @@ class Handler(BaseHTTPRequestHandler):
         # 执行状态也要能追溯本次输入图谱版本：计划里已有，直接回传；
         # 未指定版本的旧任务不伪造，前端不显示该行。
         plan = rec.get('plan') or {}
+        if plan.get('mode'):
+            resp['mode'] = plan['mode']
+        if plan.get('analysis_engine'):
+            resp['analysis_engine'] = plan['analysis_engine']
         if plan.get('graph_version'):
             resp['graph_version'] = plan['graph_version']
         pos = G['store'].queue_position(task_id)

@@ -92,3 +92,8 @@ agent/artifacts/graph_mining/projections/
 agent/artifacts/link_analysis/projection-*.json
 !agent/artifacts/link_analysis/projection-*.meta.json
 
+# ===== 本地工具计划缓存 / 前端运行期任务产物 =====
+.zcode/
+reports/modes/
+reports/iter4/web_task_*/
+

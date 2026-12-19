@@ -283,6 +283,7 @@ class TaskStore(object):
             for rec in sorted(self._tasks.values(),
                               key=lambda r: r['created_at']):
                 prompt = rec.get('prompt') or ''
+                prompt_full = prompt
                 if len(prompt) > 120:
                     prompt = prompt[:120] + '…'
                 err = rec.get('error') or {}
@@ -290,7 +291,37 @@ class TaskStore(object):
                        ('task_id', 'task_type', 'status', 'stage', 'message',
                         'created_at', 'updated_at')}
                 row['prompt'] = prompt
+                # 列表标题仍用截断 prompt 保持紧凑；完整历史输入单独返回，
+                # 供前端切回历史任务时在主区完整展示。
+                row['prompt_full'] = prompt_full
                 row['error_code'] = err.get('code') if isinstance(err, dict) else None
+                plan = rec.get('plan') or {}
+                if plan.get('mode'):
+                    row['mode'] = plan.get('mode')
+                if plan.get('analysis_engine'):
+                    row['analysis_engine'] = plan.get('analysis_engine')
+                # 轻量 Token 摘要：供前端右侧 Token 面板展示每个任务的真实消耗
+                result = rec.get('result') or {}
+                usage = result.get('usage') or result.get('usage_summary') or {}
+                if isinstance(usage, dict) and usage:
+                    row['usage'] = {
+                        'input_tokens_total': usage.get('input_tokens_total'),
+                        'output_tokens_total': usage.get('output_tokens_total'),
+                        'total_tokens_total': usage.get('total_tokens_total'),
+                        'model_request_count': usage.get('model_request_count'),
+                        'tool_call_count': usage.get('tool_call_count'),
+                        'usage_complete': usage.get('usage_complete'),
+                        'tokens_status': usage.get('tokens_status'),
+                    }
+                rt = result.get('routing_trace') or {}
+                rtu = rt.get('usage') if isinstance(rt, dict) else None
+                if isinstance(rtu, dict) and rtu:
+                    row['routing_usage'] = {
+                        'input_tokens': rtu.get('prompt_tokens', rtu.get('input_tokens')),
+                        'output_tokens': rtu.get('completion_tokens', rtu.get('output_tokens')),
+                        'total_tokens': rtu.get('total_tokens'),
+                        'model': rt.get('model'),
+                    }
                 out.append(row)
             return out
 

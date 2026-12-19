@@ -1,0 +1,214 @@
+{
+  "status": "SUCCESS",
+  "mode": "PTC",
+  "experiment_id": "E6",
+  "experiment_run_id": "iter4-20261218-E6",
+  "model_id": "qwen3.8-flash",
+  "model_parameters": {
+    "max_tokens": 8192
+  },
+  "prompt_id": "P-KM-S",
+  "prompt_rendered_sha256": "d5002140f7cb6e4d2b186f2e28c80e5229f2a7d23976d8c7c61379874631cca4",
+  "final_answer": "## 动作片（Action）K-means 专项聚类评估摘要\n\n### 1. 基础状态与文件位置\n\n| 项目 | 结果 |\n|---|---|\n| status | `SUCCESS` |\n| genre | `Action` |\n| report_uri | `reports/iter4/iter4-20261218-E6/evaluate_kmeans_for_genre/Action/report.json` |\n| detail_uri | `reports/iter4/iter4-20261218-E6/evaluate_kmeans_for_genre/Action/detail.json` |\n\n---\n\n### 2. 拟合、验证、测试三组人数\n\n| 数据分组 | 人数 |\n|---|---:|\n| 拟合组 `fit_user_count` | 2268 |\n| 验证组 `validation_user_count` | 563 |\n| 测试组 `test_user_count` | 682 |\n\n---\n\n### 3. 候选 K 评估结果\n\n| 候选 K | 有效状态 | 验证平均轮廓系数 |\n|---:|---|---:|\n| 2 | `valid = true` | 0.2813852283618403 |\n| 3 | `valid = true` | 0.17696417735499523 |\n| 4 | `valid = true` | 0.1783617210675274 |\n| 5 | `valid = true` | 0.16681385678961327 |\n| 6 | `valid = true` | 0.16039133754681034 |\n\n---\n\n### 4. 选定聚类结果指标\n\n| 指标 | 数值 |\n|---|---:|\n| 选定 K `selected_k` | 2 |\n| 验证平均轮廓系数 `validation_silhouette` | 0.2813852283618403 |\n| 测试平均轮廓系数 `test_silhouette` | 0.2980487248756151 |\n| 测试平均平方簇心距离 `test_mean_squared_centroid_distance` | 0.1423911997240039 |\n\n---\n\n### 5. 各簇人数、占比及权重最高的三个电影类型\n\n#### Cluster 0\n\n| 项目 | 数值 |\n|---|---:|\n| cluster_id | 0 |\n| 测试人数 `test_user_count` | 485 |\n| 测试占比 `test_user_ratio` | 0.7111436950146628 |\n\n| 排名 | 电影类型 | 实际权重 |\n|---:|---|---:|\n| 1 | Drama | 0.4259800088653618 |\n| 2 | Comedy | 0.3524016564984161 |\n| 3 | Action | 0.21578795192551425 |\n\n#### Cluster 1\n\n| 项目 | 数值 |\n|---|---:|\n| cluster_id | 1 |\n| 测试人数 `test_user_count` | 197 |\n| 测试占比 `test_user_ratio` | 0.28885630498533726 |\n\n| 排名 | 电影类型 | 实际权重 |\n|---:|---|---:|\n| 1 | Action | 0.5508620615928546 |\n| 2 | Sci-Fi | 0.36385798160198896 |\n| 3 | Thriller | 0.2917009518894727 |\n\n---\n\n### 6. 人工核查与抽查信息\n\n| 指标 | 数值 |\n|---|---:|\n| 需核查人数 `needs_review_count` | 29 |\n| 抽查人数 `audit_user_count` | 32 |\n| 最差抽查用户 UserID `worst_audit_user_id` | 2224 |\n| 最差抽查用户个人轮廓系数 `worst_audit_user_silhouette` | -0.02445523258538882 |\n\n---\n\n### 7. 结论\n\n本次动作片 `Action` 偏好用户 18 维画像 K-means 专项聚类评估状态为 `SUCCESS`。候选 K 均有效，最终选定 K=2。测试集上，簇 0 占比更高，测试占比为 0.7111436950146628，其权重最高的三个电影类型为 Drama、Comedy、Action；簇 1 测试占比为 0.28885630498533726，其权重最高的三个电影类型为 Action、Sci-Fi、Thriller。最差抽查用户为 `UserID=2224`，其个人轮廓系数为 -0.02445523258538882。",
+  "error": null,
+  "warnings": [],
+  "verification": {
+    "expected_tool_calls": 1,
+    "actual_tool_call_count": 1,
+    "tool_attempt_count": 1,
+    "rejected_call_count": 0,
+    "tool_call_count_matches": true,
+    "expected_tool_name": "evaluate_kmeans_for_genre",
+    "actual_tool_names": [
+      "evaluate_kmeans_for_genre"
+    ],
+    "tool_name_matches": true,
+    "expected_genres": [
+      "Action"
+    ],
+    "actual_genres": [
+      "Action"
+    ],
+    "genre_set_matches": true,
+    "genre_order_required": false,
+    "genre_order_matches": true,
+    "all_checks_passed": true,
+    "status_counts": {
+      "SUCCESS": 1
+    },
+    "total_tool_duration_ms": 4391
+  },
+  "usage_summary": {
+    "model_request_count": 2,
+    "input_tokens_total": 3794,
+    "output_tokens_total": 6092,
+    "total_tokens_total": 9886,
+    "tokens_status": {
+      "input_tokens": "complete",
+      "output_tokens": "complete",
+      "total_tokens": "complete"
+    },
+    "missing_request_counts": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0
+    },
+    "total_tokens_sources": [
+      "server"
+    ],
+    "usage_complete": true,
+    "unavailable_fields": [],
+    "ptc_program_token_note": "PTC 程序生成 Token 已计入对应模型请求输出 Token，不单独重复计数",
+    "tool_call_count": 1,
+    "tool_attempt_count": 1,
+    "tool_total_duration_ms": 4391,
+    "tool_durations_ms": [
+      4391
+    ],
+    "tool_status_counts": {
+      "SUCCESS": 1
+    },
+    "mode": "PTC",
+    "experiment_id": "E6",
+    "experiment_run_id": "iter4-20261218-E6",
+    "model_id": "qwen3.8-flash",
+    "model_parameters": {
+      "max_tokens": 8192
+    },
+    "ptc_result_fields_returned_to_model": [
+      "program summary object only (not full tool reports)"
+    ]
+  },
+  "program_source_sha256": "b75311d2ded6a95efdb0755de436de94fbf8ddb84ec70a69a31842b35d7e506c",
+  "ptc_summary": {
+    "genre": "Action",
+    "status": "SUCCESS",
+    "summary": {
+      "fit_user_count": 2268,
+      "validation_user_count": 563,
+      "test_user_count": 682,
+      "candidate_k_results": [
+        {
+          "k": 2,
+          "valid": true,
+          "validation_silhouette": 0.2813852283618403,
+          "invalid_reason": null
+        },
+        {
+          "k": 3,
+          "valid": true,
+          "validation_silhouette": 0.17696417735499523,
+          "invalid_reason": null
+        },
+        {
+          "k": 4,
+          "valid": true,
+          "validation_silhouette": 0.1783617210675274,
+          "invalid_reason": null
+        },
+        {
+          "k": 5,
+          "valid": true,
+          "validation_silhouette": 0.16681385678961327,
+          "invalid_reason": null
+        },
+        {
+          "k": 6,
+          "valid": true,
+          "validation_silhouette": 0.16039133754681034,
+          "invalid_reason": null
+        }
+      ],
+      "selected_k": 2,
+      "validation_silhouette": 0.2813852283618403,
+      "test_silhouette": 0.2980487248756151,
+      "test_mean_squared_centroid_distance": 0.1423911997240039,
+      "clusters": [
+        {
+          "cluster_id": 0,
+          "test_user_count": 485,
+          "test_user_ratio": 0.7111436950146628,
+          "top_types": [
+            {
+              "genre": "Drama",
+              "weight": 0.4259800088653618
+            },
+            {
+              "genre": "Comedy",
+              "weight": 0.3524016564984161
+            },
+            {
+              "genre": "Action",
+              "weight": 0.21578795192551425
+            }
+          ]
+        },
+        {
+          "cluster_id": 1,
+          "test_user_count": 197,
+          "test_user_ratio": 0.28885630498533726,
+          "top_types": [
+            {
+              "genre": "Action",
+              "weight": 0.5508620615928546
+            },
+            {
+              "genre": "Sci-Fi",
+              "weight": 0.36385798160198896
+            },
+            {
+              "genre": "Thriller",
+              "weight": 0.2917009518894727
+            }
+          ]
+        }
+      ],
+      "needs_review_count": 29,
+      "audit_user_count": 32,
+      "worst_audit_user_id": 2224,
+      "worst_audit_user_silhouette": -0.02445523258538882
+    },
+    "report_uri": "reports/iter4/iter4-20261218-E6/evaluate_kmeans_for_genre/Action/report.json",
+    "detail_uri": "reports/iter4/iter4-20261218-E6/evaluate_kmeans_for_genre/Action/detail.json"
+  },
+  "execution": {
+    "status": "SUCCESS",
+    "duration_ms": 4508,
+    "timed_out": false,
+    "tool_call_count": 1,
+    "events_path": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E6/artifacts/E6/execution_events.json",
+    "log_path": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E6/artifacts/E6/execution.log"
+  },
+  "events": [
+    {
+      "round": 1,
+      "event": "model_program_request",
+      "status": "OK"
+    },
+    {
+      "round": 2,
+      "event": "model_summary_request",
+      "status": "OK"
+    },
+    {
+      "round": 2,
+      "event": "final_answer"
+    }
+  ],
+  "artifact_dir": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E6/artifacts/E6",
+  "files": {
+    "prompt": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E6/artifacts/E6/prompt.txt",
+    "prompt_meta": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E6/artifacts/E6/prompt_meta.json",
+    "ptc_interface": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E6/artifacts/E6/ptc_interface.txt",
+    "program_source": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E6/artifacts/E6/program.ts",
+    "ptc_summary": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E6/artifacts/E6/ptc_summary.json",
+    "transcript": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E6/artifacts/E6/transcript.json",
+    "trajectory": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E6/artifacts/E6/trajectory.jsonl",
+    "model_responses": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E6/artifacts/E6/model_responses.jsonl",
+    "usage_requests": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E6/artifacts/E6/usage_requests.jsonl",
+    "usage_summary": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E6/artifacts/E6/usage_summary.json",
+    "execution_events": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E6/artifacts/E6/execution_events.json",
+    "execution_log": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E6/artifacts/E6/execution.log"
+  },
+  "finished_at": "2026-12-18T11:09:02.917508Z"
+}

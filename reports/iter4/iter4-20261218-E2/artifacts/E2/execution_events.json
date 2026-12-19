@@ -1,0 +1,46 @@
+{
+  "program_path": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E2/artifacts/E2/sandbox/program.ts",
+  "program_source_sha256": "5e9ce2962be50dd0585f398e9635f454aad2d87aad4503ea414284f370d51174",
+  "events": [
+    {
+      "timestamp": "2026-12-18T11:04:18.978146Z",
+      "type": "ready"
+    },
+    {
+      "timestamp": "2026-12-18T11:04:19.000737Z",
+      "type": "tool_call",
+      "call_id": 1,
+      "tool_name": "evaluate_pca_for_genre",
+      "input": {
+        "genre": "Action",
+        "data_version": "movielens-1m-v2-clean-v1",
+        "profile_version": "profile-iter4-v1",
+        "split_id": "split-iter4-v1",
+        "t1": 974862386
+      }
+    },
+    {
+      "timestamp": "2026-12-18T11:04:20.513812Z",
+      "type": "tool_result",
+      "call_id": 1,
+      "status": "SUCCESS",
+      "report_uri": "reports/iter4/iter4-20261218-E2/evaluate_pca_for_genre/Action/report.json",
+      "detail_uri": "reports/iter4/iter4-20261218-E2/evaluate_pca_for_genre/Action/detail.json",
+      "error": null
+    },
+    {
+      "timestamp": "2026-12-18T11:04:20.514613Z",
+      "type": "program_log",
+      "level": "log",
+      "text": "{\"genre\":\"Action\",\"status\":\"SUCCESS\",\"report_uri\":\"reports/iter4/iter4-20261218-E2/evaluate_pca_for_genre/Action/report.json\",\"detail_uri\":\"reports/iter4/iter4-20261218-E2/evaluate_pca_for_genre/Action/detail.json\",\"summary\":{\"fit_user_count\":2268,\"validation_user_count\":563,\"test_user_count\":682,\"candidate_results\":[{\"dimension\":2,\"valid\":true,\"cumulative_explained_variance_ratio\":0.5852506050524363,\"validation_neighbor_retention\":0.13730017761989344,\"validation_reconstruction_rmse\":0.06837977077846102,\"meets_thresholds\":false,\"invalid_reason\":null},{\"dimension\":4,\"valid\":true,\"cumulative_explained_variance_ratio\":0.7560624940523072,\"validation_neighbor_retention\":0.3747779751332149,\"validation_reconstruction_rmse\":0.05156276626567241,\"meets_thresholds\":false,\"invalid_reason\":null},{\"dimension\":6,\"valid\":true,\"cumulative_explained_variance_ratio\":0.8502141649378587,\"validation_neighbor_retention\":0.5687388987566607,\"validation_reconstruction_rmse\":0.041335784461323105,\"meets_thresholds\":false,\"invalid_reason\":null},{\"dimension\":8,\"valid\":true,\"cumulative_explained_variance_ratio\":0.9149151095138331,\"validation_neighbor_retention\":0.6879218472468916,\"validation_reconstruction_rmse\":0.030323113552814245,\"meets_thresholds\":false,\"invalid_reason\":null},{\"dimension\":10,\"valid\":true,\"cumulative_explained_variance_ratio\":0.9543557967395511,\"validation_neighbor_retention\":0.8097690941385435,\"validation_reconstruction_rmse\":0.02214172270448429,\"meets_thresholds\":true,\"invalid_reason\":null},{\"dimension\":12,\"valid\":true,\"cumulative_explained_variance_ratio\":0.9761798668796943,\"validation_neighbor_retention\":0.87797513321492,\"validation_reconstruction_rmse\":0.016016718540090194,\"meets_thresholds\":true,\"invalid_reason\":null}],\"selected_dimension\":10,\"fallback_to_full_dimension\":false,\"compression_ratio\":0.4444444444444444,\"test_neighbor_retention\":0.7986803519061584,\"test_reconstruction_rmse\":0.02144653308015223,\"acceptance_status\":\"REVIEW\",\"fallback_candidate_count\":8,\"audit_user_count\":32,\"worst_user_id\":4222,\"worst_user_retained_count\":5},\"error\":null}"
+    },
+    {
+      "timestamp": "2026-12-18T11:04:20.518876Z",
+      "type": "done",
+      "has_result": true
+    }
+  ],
+  "status": "SUCCESS",
+  "error": null,
+  "exit_code": 0
+}

@@ -76,6 +76,11 @@ const AgentApi = (function () {
       return request('POST', '/api/agent/tasks', payload);
     },
 
+    // 迭代四 Harness 任务：直接输入 Prompt + 选择标准/PTC 模式
+    createHarnessTask(payload) {
+      return request('POST', '/api/harness/tasks', payload);
+    },
+
     createAnalysisTask(category, payload) {
       return request('POST', '/api/analysis/' + encodeURIComponent(category) + '/tasks',
                      payload);

@@ -1,0 +1,14 @@
+{
+  "prompt_id": "P-KM-S",
+  "task": "K-means 专项 Action",
+  "template_path": "/home/dax/movielens-data-agent/docs/迭代四/分工/prompts_v1/P-KM-S.txt",
+  "template_sha256": "2d507dc09e428f117487efd6c1a9f1ed950b757c8dd508de15fbbfb07bee8640",
+  "rendered_sha256": "d5002140f7cb6e4d2b186f2e28c80e5229f2a7d23976d8c7c61379874631cca4",
+  "values": {
+    "data_version": "movielens-1m-v2-clean-v1",
+    "profile_version": "profile-iter4-v1",
+    "split_id": "split-iter4-v1",
+    "t1": "974862386"
+  },
+  "prompt_text_path": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E6/artifacts/E6/prompt.txt"
+}
