@@ -41,6 +41,7 @@ import config                      # noqa: E402
 import models                      # noqa: E402
 import registry                    # noqa: E402
 from common import AnalysisError   # noqa: E402
+from harness import usage as harness_usage  # noqa: E402
 
 RUNTIME_ANALYSIS_DIR = os.path.join(config.AGENT_DIR, 'runtime', 'analysis')
 
@@ -566,6 +567,35 @@ def run_task(store, task_id, results_dir):
             'created_at': rec['created_at'],
             '_assembled_by': 'agent/analysis(成员B)',
         }
+        if plan.get('mode'):
+            result['mode'] = plan['mode']
+        if plan.get('analysis_engine'):
+            result['analysis_engine'] = plan['analysis_engine']
+        trace = plan.get('agent_trace') or {}
+        if isinstance(trace, dict) and trace.get('source') == 'llm_tool_calls':
+            try:
+                tool_wall = sum(int((r.get('_execution') or {}).get(
+                    'wall_ms') or 0) for r in results)
+                rec_u, summary_u = harness_usage.summarize_agent_trace(
+                    trace, task_id, plan.get('mode') or 'STANDARD',
+                    len(results), tool_wall)
+                result['usage'] = summary_u
+                result['usage_summary'] = summary_u
+                result['usage_requests'] = [{
+                    'request_index': 1,
+                    'request_id': rec_u.get('request_id'),
+                    'timestamp': rec_u.get('timestamp'),
+                    'input_tokens': rec_u.get('input_tokens'),
+                    'output_tokens': rec_u.get('output_tokens'),
+                    'total_tokens': rec_u.get('total_tokens'),
+                    'total_tokens_source': rec_u.get('total_tokens_source'),
+                    'usage_status': rec_u.get('usage_status'),
+                    'missing_fields': rec_u.get('missing_fields') or [],
+                    'model_id': rec_u.get('model_id'),
+                    'response_model': rec_u.get('response_model'),
+                }]
+            except Exception:
+                pass
         _write_result_file(results_dir, task_id, result)
         store.update(task_id, status=models.SUCCESS, stage=models.COMPLETED,
                      message='分析任务完成（%s：%s）' % (

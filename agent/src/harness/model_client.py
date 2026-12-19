@@ -128,6 +128,16 @@ def make_model_call(model_config=None):
             temperature = float(temperature)
         except (TypeError, ValueError):
             temperature = None
+    timeout = config.get('timeout_s', params.get('timeout_s'))
+    if timeout is not None and not isinstance(timeout, bool):
+        try:
+            timeout = float(timeout)
+            if timeout <= 0:
+                timeout = None
+        except (TypeError, ValueError):
+            timeout = None
+    else:
+        timeout = None
 
     def model_call(messages, tools=None):
         if not llm_module.enabled():
@@ -136,12 +146,22 @@ def make_model_call(model_config=None):
             raise RuntimeError(
                 '模型未接入或已禁用%s；请配置 ML_LLM_* 后重试'
                 % (('（%s）' % reason) if reason else ''))
-        resp = llm_module.chat_with_tools(
-            messages, tools=tools, max_tokens=max_tokens,
-            temperature=temperature)
+        kwargs = dict(messages=messages, tools=tools,
+                      max_tokens=max_tokens, temperature=temperature)
+        if timeout is not None:
+            kwargs['timeout'] = timeout
+        resp = llm_module.chat_with_tools(**kwargs)
         if not resp:
+            detail = None
+            getter = getattr(llm_module, 'get_last_tool_error', None)
+            if callable(getter):
+                try:
+                    detail = getter()
+                except Exception:
+                    detail = None
             raise RuntimeError(
-                '模型调用失败（详见 Agent 日志 [agent.llm]）')
+                '模型调用失败%s'
+                % (('：%s' % detail) if detail else '（详见 Agent 日志 [agent.llm]）'))
         return to_openai_compatible_response(resp)
 
     return model_call

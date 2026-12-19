@@ -153,6 +153,20 @@ def failure_answer(record):
 def build_evidence(record):
     """给 LLM 的只读证据摘录：只放已执行产生的数字与文案，控制体积。"""
     r = record.get('result') or {}
+    if (r.get('task_type') or record.get('task_type')) == 'harness':
+        return {
+            'task_id': record.get('task_id'),
+            'task_type': 'harness',
+            'status': record.get('status'),
+            'mode': r.get('mode'),
+            'prompt': r.get('prompt') or record.get('prompt'),
+            'model_id': r.get('model_id'),
+            'answer': r.get('answer') or r.get('final_answer'),
+            'usage': r.get('usage') or r.get('usage_summary'),
+            'tool_calls': r.get('tool_calls') or [],
+            'verification': r.get('verification'),
+            'error': r.get('error'),
+        }
     report = r.get('report') or {}
     return {
         'task_id': record.get('task_id'),

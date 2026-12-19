@@ -112,7 +112,8 @@ def cmd_run(args):
     result = run_experiment(
         frozen, args.experiment, args.run_id, registry, model_call,
         artifact_dir=args.artifact_dir, model_id=cfg.get('model_id'),
-        model_parameters=model_config['model_parameters'], root=_REPO)
+        model_parameters=model_config['model_parameters'],
+        ptc_timeout_s=args.ptc_timeout, root=_REPO)
     summary = {
         'status': result.get('status'),
         'experiment_id': result.get('experiment_id'),
@@ -143,6 +144,8 @@ def main(argv=None):
     p_run.add_argument('--model-id', default=None)
     p_run.add_argument('--temperature', type=float, default=None)
     p_run.add_argument('--max-tokens', type=int, default=None)
+    p_run.add_argument('--ptc-timeout', type=float, default=300.0,
+                       help='PTC TypeScript 程序执行超时秒数（默认 300）')
     p_run.set_defaults(func=cmd_run)
     args = parser.parse_args(argv)
     if not getattr(args, 'func', None):

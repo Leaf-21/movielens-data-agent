@@ -52,10 +52,112 @@ _FORBIDDEN_PATTERNS = [
         r'dgram|tls|dns|fetch|XMLHttpRequest|WebSocket|Deno|Bun|Buffer)\b')),
     ('eval/Function', re.compile(r'\b(eval|Function)\b')),
     ('vm', re.compile(r'\bvm\b')),
-    ('node: protocol', re.compile(r'node:')),
+    # 注意：不再用裸 'node:' 正则；TypeScript 类型注解 `node: unknown`
+    # 会被误判。真正加载 node 模块的 import/require 已由上面的规则拦截。
 ]
 
 _MAX_SOURCE_CHARS = 200000
+
+
+def _strip_js_literals_and_comments(source):
+    """把字符串/模板字符串文本与注释替换为空白，只保留可执行代码供静态校验。
+
+    这样模型在字符串里写 "http://..."（例如判断 URL/artifact）不会被误判为
+    调用网络能力；而真正出现在代码或模板 `${...}` 表达式里的 fetch/process/
+    import 等仍会被检查。
+    """
+    out = []
+    i = 0
+    n = len(source)
+    stack = [{'kind': 'code', 'expr': False, 'braces': 0}]
+    while i < n:
+        cur = stack[-1]
+        ch = source[i]
+        if cur['kind'] == 'tpl':
+            if ch == '\\':
+                out.append(' ')
+                if i + 1 < n:
+                    out.append(' ')
+                    i += 2
+                else:
+                    i += 1
+                continue
+            if ch == '`':
+                out.append(' ')
+                i += 1
+                stack.pop()
+                continue
+            if ch == '$' and i + 1 < n and source[i + 1] == '{':
+                out.append('  ')
+                i += 2
+                stack.append({'kind': 'code', 'expr': True, 'braces': 0})
+                continue
+            out.append('\n' if ch in '\r\n' else ' ')
+            i += 1
+            continue
+
+        # 可执行代码（顶层或模板表达式内部）
+        if ch == '/' and i + 1 < n and source[i + 1] == '/':
+            out.append('  ')
+            i += 2
+            while i < n and source[i] not in '\r\n':
+                out.append(' ')
+                i += 1
+            continue
+        if ch == '/' and i + 1 < n and source[i + 1] == '*':
+            out.append('  ')
+            i += 2
+            while i < n:
+                if source[i] == '*' and i + 1 < n and source[i + 1] == '/':
+                    out.append('  ')
+                    i += 2
+                    break
+                out.append('\n' if source[i] in '\r\n' else ' ')
+                i += 1
+            continue
+        if ch == '`':
+            out.append(' ')
+            i += 1
+            stack.append({'kind': 'tpl'})
+            continue
+        if ch in ("'", '"'):
+            quote = ch
+            out.append(' ')
+            i += 1
+            while i < n:
+                c = source[i]
+                if c == '\\':
+                    out.append(' ')
+                    i += 1
+                    if i < n:
+                        out.append(' ')
+                        i += 1
+                    continue
+                if c == quote:
+                    out.append(' ')
+                    i += 1
+                    break
+                out.append('\n' if c in '\r\n' else ' ')
+                i += 1
+            continue
+        if cur['expr']:
+            if ch == '{':
+                cur['braces'] += 1
+                out.append(ch)
+                i += 1
+                continue
+            if ch == '}':
+                if cur['braces'] > 0:
+                    cur['braces'] -= 1
+                    out.append(ch)
+                else:
+                    out.append(' ')
+                    stack.pop()
+                i += 1
+                continue
+        out.append(ch)
+        i += 1
+    return ''.join(out)
 
 
 def validate_ts_source(source):
@@ -65,8 +167,9 @@ def validate_ts_source(source):
     if len(source) > _MAX_SOURCE_CHARS:
         raise PtcValidationError(
             'PTC 程序源码过大（%d 字符 > %d）' % (len(source), _MAX_SOURCE_CHARS))
+    code = _strip_js_literals_and_comments(source)
     for label, pattern in _FORBIDDEN_PATTERNS:
-        m = pattern.search(source)
+        m = pattern.search(code)
         if m:
             raise PtcValidationError(
                 'PTC 程序包含被禁止的语法/能力（%s）: %r'
@@ -86,6 +189,11 @@ def extract_ts_code(text):
         return max(blocks, key=len).strip() + '\n'
     # 无代码围栏：若回答整体看起来是代码则直接使用
     stripped = text.strip()
+    if stripped.startswith('```'):
+        # 模型偶尔忘记闭合围栏：剥掉首行语言标记，保留后续源码
+        lines = stripped.splitlines()
+        if len(lines) > 1:
+            stripped = '\n'.join(lines[1:]).strip()
     if 'invokeTool' in stripped or 'await' in stripped or 'console.log' in stripped:
         return stripped + '\n'
     raise PtcValidationError('模型回答中未找到可执行的 TypeScript 程序代码块')
@@ -109,7 +217,10 @@ def _kill_process_group(proc):
 
 
 def _extract_program_summary(result_value, logs):
-    if result_value is not None:
+    # 程序没有 export default 时，Node 动态 import 的 default 可能是空对象；
+    # 此时应回退到 console.log(JSON) 输出的真实摘要，而不是把 {} 当成结果。
+    if result_value is not None and not (
+            isinstance(result_value, (dict, list)) and len(result_value) == 0):
         return result_value
     for log in reversed(logs):
         text = log.get('text') if isinstance(log, dict) else None
@@ -119,9 +230,9 @@ def _extract_program_summary(result_value, logs):
             parsed = json.loads(text)
         except Exception:
             continue
-        if isinstance(parsed, (dict, list)):
+        if isinstance(parsed, (dict, list)) and len(parsed) > 0:
             return parsed
-    return None
+    return result_value
 
 
 def _write_exec_outputs(artifact_dir, events, log_lines, source_sha,
@@ -494,6 +605,9 @@ def build_ptc_interface_text(registry):
         '  await invokeTool(toolName: string, input: object): Promise<ToolResult>',
         'invokeTool 只允许调用下列白名单业务工具；每次只允许传入一个 genre；',
         'experiment_run_id 与 output_uri 由运行环境适配器自动注入，请勿写入 input。',
+        '请保持程序简洁（建议 20~80 行）：直接从每次调用返回对象的 status、summary、',
+        'report_uri、detail_uri 取任务要求字段，不要编写兼容陌生字段名的通用解析逻辑；',
+        '批量任务使用固定 genre 数组循环，收集每类的 {genre, status, summary, report_uri, detail_uri} 数组后输出。',
         '禁止使用 import/require、process、fs、网络、Shell、eval、Function、Buffer 等能力。',
         '程序应通过循环/汇总逻辑只输出任务所需的摘要（不要返回完整报告）；',
         '最终摘要可用 console.log(JSON.stringify(summary)) 输出，或 export default summary。',
@@ -520,7 +634,7 @@ def _ptc_response_log(round_idx, response, usage_record):
 
 
 def run_ptc_experiment(config, registry, model_call, artifact_dir,
-                       timeout_s=30.0):
+                       timeout_s=30.0, adapter=None):
     """运行一组 PTC 模式实验：生成程序 -> 受控执行 -> 返回摘要 -> 模型总结。"""
     if not isinstance(config, dict):
         raise TypeError('config 必须为字典')
@@ -539,15 +653,19 @@ def run_ptc_experiment(config, registry, model_call, artifact_dir,
 
     interface_text = config.get('ptc_interface_text') or \
         build_ptc_interface_text(registry)
+    system_context = config.get('system_context')
+    if isinstance(system_context, str) and system_context.strip():
+        interface_text = interface_text.rstrip() + '\n\n' + system_context.strip() + '\n'
     interface_path = os.path.join(artifact_dir, 'ptc_interface.txt')
     with open(interface_path, 'w', encoding='utf-8') as f:
         f.write(interface_text)
 
     trajectory_path = os.path.join(artifact_dir, 'trajectory.jsonl')
-    if os.path.exists(trajectory_path):
-        os.remove(trajectory_path)
-    adapter = HarnessAdapter(registry, run_id,
-                             trajectory_path=trajectory_path)
+    if adapter is None:
+        if os.path.exists(trajectory_path):
+            os.remove(trajectory_path)
+        adapter = HarnessAdapter(registry, run_id,
+                                 trajectory_path=trajectory_path)
 
     messages = [
         {'role': 'system', 'content': interface_text},

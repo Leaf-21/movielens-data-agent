@@ -58,6 +58,8 @@ from hadoop_tool import HadoopToolError  # noqa: E402
 import result_builder                # noqa: E402
 import explainer                     # noqa: E402
 import analysis_runner               # noqa: E402
+import harness_runner                # noqa: E402
+import mode_runner                   # noqa: E402
 
 
 #: 需要独占全局工作目录的任务类型（必须串行）
@@ -153,7 +155,13 @@ class PipelineScheduler(threading.Thread):
 
     def submit(self, task_id):
         """提交任务：清洗进串行队列，其余直接进并发池。"""
-        if self._task_type(task_id) in SERIAL_TASK_TYPES:
+        rec = self.store.get(task_id) or {}
+        plan = rec.get('plan') or {}
+        # 清洗的 PTC/标准模式任务走通用执行器，不占用 Hadoop 清洗串行工作线程；
+        # 无 mode 的旧清洗任务继续保持原来的串行语义。
+        mode_task = (plan.get('runner') == 'mode'
+                     or plan.get('runner') == 'harness')
+        if self._task_type(task_id) in SERIAL_TASK_TYPES and not mode_task:
             self.q.put(task_id)
         else:
             self._submit_analysis(task_id)
@@ -172,7 +180,15 @@ class PipelineScheduler(threading.Thread):
 
     def _run_analysis(self, task_id):
         try:
-            analysis_runner.run_task(self.store, task_id, self.results_dir)
+            rec = self.store.get(task_id) or {}
+            plan = rec.get('plan') or {}
+            if (self._task_type(task_id) == 'harness'
+                    or plan.get('runner') == 'harness'):
+                harness_runner.run_task(self.store, task_id, self.results_dir)
+            elif plan.get('runner') == 'mode':
+                mode_runner.run_task(self.store, task_id, self.results_dir)
+            else:
+                analysis_runner.run_task(self.store, task_id, self.results_dir)
         except Exception:
             traceback.print_exc()
         finally:
@@ -273,6 +289,31 @@ class PipelineScheduler(threading.Thread):
             self._set(task_id, stage=stage, message=models.STAGE_MESSAGES[stage])
             result = result_builder.build(task_id, state, cfg, plan['do_clean'])
             result['status'] = models.SUCCESS
+            if plan.get('mode'):
+                result['mode'] = plan['mode']
+            trace = plan.get('agent_trace') or {}
+            if isinstance(trace, dict) and trace.get('source') == 'llm_tool_calls':
+                try:
+                    from harness import usage as harness_usage
+                    rec_u, summary_u = harness_usage.summarize_agent_trace(
+                        trace, task_id, plan.get('mode') or 'STANDARD', 1)
+                    result['usage'] = summary_u
+                    result['usage_summary'] = summary_u
+                    result['usage_requests'] = [{
+                        'request_index': 1,
+                        'request_id': rec_u.get('request_id'),
+                        'timestamp': rec_u.get('timestamp'),
+                        'input_tokens': rec_u.get('input_tokens'),
+                        'output_tokens': rec_u.get('output_tokens'),
+                        'total_tokens': rec_u.get('total_tokens'),
+                        'total_tokens_source': rec_u.get('total_tokens_source'),
+                        'usage_status': rec_u.get('usage_status'),
+                        'missing_fields': rec_u.get('missing_fields') or [],
+                        'model_id': rec_u.get('model_id'),
+                        'response_model': rec_u.get('response_model'),
+                    }]
+                except Exception:
+                    pass
             self._write_result_file(task_id, result)
 
             b_overall = (result['before_score'] or {}).get('overall')

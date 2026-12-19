@@ -206,6 +206,35 @@ def summarize_usage(records, tool_stats=None, extra=None):
     return summary
 
 
+def summarize_agent_trace(trace, task_id, mode, tool_call_count=0,
+                          tool_duration_ms=0):
+    """把旧任务 agent_trace.usage 转成与 Harness 一致的 usage 记录与汇总。
+
+    只读取服务端返回的 usage；缺失字段保持 None/不可获取，不估算、不填 0。
+    """
+    trace = trace if isinstance(trace, dict) else {}
+    raw_usage = trace.get('usage')
+    if isinstance(raw_usage, dict) and isinstance(raw_usage.get('raw'), dict):
+        raw_usage = raw_usage.get('raw')
+    if not isinstance(raw_usage, dict):
+        raw_usage = {}
+    model_id = trace.get('model')
+    record = extract_usage_record(
+        {'usage': raw_usage, 'model': model_id},
+        task_id, mode, model_id)
+    tool_stats = {
+        'attempt_count': int(tool_call_count or 0),
+        'business_tool_call_count': int(tool_call_count or 0),
+        'rejected_call_count': 0,
+        'status_counts': ({'SUCCESS': int(tool_call_count or 0)}
+                          if tool_call_count else {}),
+        'total_tool_duration_ms': int(tool_duration_ms or 0),
+        'tool_durations_ms': [],
+    }
+    summary = summarize_usage([record], tool_stats=tool_stats)
+    return record, summary
+
+
 def write_usage_outputs(artifact_dir, records, tool_stats=None, extra=None):
     """把逐请求 usage JSONL 与组级汇总写入产物目录，返回 (requests_path, summary_path, summary)。"""
     os.makedirs(artifact_dir, exist_ok=True)

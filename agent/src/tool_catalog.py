@@ -290,10 +290,76 @@ def cleaning_tool(acfg=None):
     }
 
 
+def harness_tools():
+    """迭代四 Harness 单类型工具 schema（自动路由可见）。
+
+    与旧版 dimensionality_reduction_pca / clustering_kmeans 不同：这两个工具
+    以电影类型 genre 为单位，使用 iteration4 画像 profile-iter4-v1 / split-iter4-v1，
+    由 Harness 标准模式或 PTC 模式执行。
+    """
+    from harness.registry import ALLOWED_GENRES
+    common_props = {
+        'genre': {
+            'type': 'string', 'enum': list(ALLOWED_GENRES),
+            'description': '单个电影类型（一次只允许一个 genre）',
+        },
+        'data_version': {
+            'type': 'string',
+            'description': '数据版本，固定为 movielens-1m-v2-clean-v1',
+        },
+        'profile_version': {
+            'type': 'string',
+            'description': '迭代四画像版本，固定为 profile-iter4-v1',
+        },
+        'split_id': {
+            'type': 'string',
+            'description': '迭代四全局划分版本，固定为 split-iter4-v1',
+        },
+        't1': {
+            'type': 'integer',
+            'description': '训练期截止时间，固定为 974862386',
+        },
+    }
+    def _tool(name, desc):
+        return {
+            'type': 'function',
+            'function': {
+                'name': name,
+                'description': desc,
+                'parameters': {
+                    'type': 'object',
+                    'properties': common_props,
+                    'required': ['genre', 'data_version', 'profile_version',
+                                 'split_id', 't1'],
+                    'additionalProperties': False,
+                },
+            },
+        }
+    return [
+        _tool(
+            'evaluate_pca_for_genre',
+            '迭代四 PCA 单类型降维评估（Harness 标准/PTC 实验）：按单一电影类型 genre '
+            '对偏好用户执行 18 维高分占比画像 PCA 评估；一次只传一个 genre，批量十类型需'
+            '按类型调用十次。适用于 PCA 专项（Action）或十类型批量降维实验。'),
+        _tool(
+            'evaluate_kmeans_for_genre',
+            '迭代四 K-means 单类型聚类评估（Harness 标准/PTC 实验）：按单一电影类型 '
+            'genre 对高分次数 >=5 的偏好用户执行 K-means 聚类评估；一次只传一个 genre，'
+            '批量十类型需按类型调用十次。适用于 K-means 专项（Action）或十类型批量聚类实验。'),
+    ]
+
+
+HARNESS_TOOL_NAMES = ('evaluate_pca_for_genre', 'evaluate_kmeans_for_genre')
+HARNESS_TOOL_CATEGORY = {
+    'evaluate_pca_for_genre': 'dimensionality_reduction',
+    'evaluate_kmeans_for_genre': 'clustering',
+}
+
+
 def unified_tools(acfg=None):
-    """统一自然语言入口可用工具：数据治理流水线 + 全部已登记分析工具。"""
+    """统一自然语言入口可用工具：数据治理流水线 + 全部已登记分析工具 + 迭代四单类型工具。"""
     acfg = acfg or config.load_analysis()
-    return [cleaning_tool(acfg)] + all_openai_tools(acfg)
+    return [cleaning_tool(acfg)] + all_openai_tools(acfg) + harness_tools()
 
 
 def resolve_analysis_tool(tool_name, acfg=None):

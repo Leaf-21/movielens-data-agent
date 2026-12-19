@@ -337,6 +337,15 @@ def _unified_prompt():
     for cat, policy in CATEGORY_POLICY.items():
         label = tool_catalog.CATEGORY_LABELS.get(cat, cat)
         policies.append('【%s / %s】\n%s' % (cat, label, policy))
+    policies.append(
+        '【迭代四 Harness 单类型工具（PCA / K-means）】\n'
+        '工具 evaluate_pca_for_genre / evaluate_kmeans_for_genre 用于迭代四 '
+        'PCA 专项/十类型批量、K-means 专项/十类型批量实验（按电影 genre 单类型评估，'
+        '固定 profile-iter4-v1 / split-iter4-v1 / t1=974862386）。'
+        '当用户输入明确要求使用这些工具，或描述 Action/十类型单类型 PCA/K-means 实验时，'
+        '选择对应 evaluate_*_for_genre 工具（可一次或多次调用表达批量），不要选旧版 '
+        'dimensionality_reduction_pca / clustering_kmeans 工具。'
+        '只选迭代四工具时由后端按标准/PTC 执行模式进入 Harness 流程。')
     return text.replace('{{TOOL_POLICIES}}', '\n\n'.join(policies))
 
 
@@ -442,9 +451,9 @@ def plan_unified(req):
     if not isinstance(text, str) or not text.strip():
         _planner_error(INVALID_REQUEST,
                        '缺少必填字段 query/prompt（一句话描述需求）')
-    if len(text) > 2000:
+    if len(text) > 8000:
         _planner_error(INVALID_REQUEST,
-                       'query 必须是不超过 2000 字符的字符串')
+                       'query 必须是不超过 8000 字符的字符串')
 
     acfg = config.load_analysis()
     hint = req.get('task_type_hint')
@@ -528,6 +537,58 @@ def plan_unified(req):
         args = tool_catalog.validate_cleaning_arguments(
             tool_calls[0].get('arguments'))
         return _cleaning_plan(req, args, response, tool_calls[0])
+
+    # 迭代四：自动路由识别到 Harness 单类型工具（PCA/K-means 按 genre）。
+    # 这里只决定方向与执行工具；具体标准/PTC 执行与工具调用由 harness_runner 完成。
+    harness_names = [n for n in names
+                     if n in tool_catalog.HARNESS_TOOL_NAMES]
+    if harness_names:
+        if len(harness_names) != len(names):
+            _planner_error(
+                INVALID_TOOL_CALL,
+                '请求同时涉及迭代四单类型工具与其他任务类别，请拆分提交',
+                {'tools': names})
+        unique = sorted(set(harness_names))
+        if len(unique) > 1:
+            _planner_error(
+                INVALID_TOOL_CALL,
+                '请求涉及多个任务类别（PCA 与 K-means），一次任务只处理一个类别，请拆分提交',
+                {'tools': unique})
+        tool_name = unique[0]
+        category = tool_catalog.HARNESS_TOOL_CATEGORY[tool_name]
+        tool_meta = []
+        for tc in tool_calls:
+            args = tc.get('arguments')
+            if not isinstance(args, dict):
+                args = {}
+            tool_meta.append({
+                'id': tc.get('id'), 'name': tool_name,
+                'algorithm': None, 'arguments': args,
+            })
+        notes = ['大模型自动识别为迭代四任务：%s（%s 单类型工具）'
+                 % (tool_name, 'PCA 降维' if category == 'dimensionality_reduction'
+                    else 'K-means 聚类')]
+        content = (response.get('content') or '').strip()
+        if content:
+            notes.append('模型说明：%s' % content[:300])
+        return {
+            'task_type': category,
+            'runner': 'harness',
+            'tool_hint': tool_name,
+            'prompt': text.strip(),
+            'notes': notes,
+            'routing_source': 'llm_tool_calls',
+            'algorithms': [],
+            'agent_trace': {
+                'source': 'llm_tool_calls',
+                'provider': response.get('provider'),
+                'model': response.get('model'),
+                'finish_reason': response.get('finish_reason'),
+                'usage': response.get('usage'),
+                'model_content': response.get('content'),
+                'tool_calls': tool_meta,
+            },
+        }
 
     seen = set()
     parsed = []

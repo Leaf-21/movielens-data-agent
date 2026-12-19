@@ -38,11 +38,13 @@ RECOMMENDATION = 'RECOMMENDATION'
 COMMUNITY_DETECTION = 'COMMUNITY_DETECTION'
 LINK_ANALYSIS = 'LINK_ANALYSIS'
 RESULT_PUBLISH = 'RESULT_PUBLISH'
+# 迭代四 Harness / PTC 通用任务阶段
+HARNESS_RUN = 'HARNESS_RUN'
 
 STAGES = (PARSE_REQUEST, BEFORE_SCORE, CLEANING, AFTER_SCORE,
           GENERATE_REPORT, PROFILE_BUILD, CLUSTER_FIT, COMPLETED,
           GRAPH_CHECK, PROJECTION, RECOMMENDATION,
-          COMMUNITY_DETECTION, LINK_ANALYSIS, RESULT_PUBLISH)
+          COMMUNITY_DETECTION, LINK_ANALYSIS, RESULT_PUBLISH, HARNESS_RUN)
 
 # 阶段 -> 面向用户的进度说明（接口规范第 6 节示例的措辞）
 STAGE_MESSAGES = {
@@ -59,6 +61,7 @@ STAGE_MESSAGES = {
     COMMUNITY_DETECTION: '正在执行社区发现',
     LINK_ANALYSIS: '正在执行链接分析',
     RESULT_PUBLISH: '正在汇总结果与证据',
+    HARNESS_RUN: '正在执行 Harness 任务（模型与单类型工具）',
     COMPLETED: '任务执行完成',
 }
 
@@ -67,7 +70,9 @@ TASK_TYPES = ('cleaning', 'classification', 'clustering',
               'dimensionality_reduction',
               # 迭代三
               'graph_build', 'recommendation', 'graph_mining',
-              'link_analysis')
+              'link_analysis',
+              # 迭代四 Harness 标准/PTC 任务
+              'harness')
 
 # ---------------------------------------------------------------------------
 # 五维字段（接口规范第 12 节）

@@ -1,0 +1,29 @@
+任务：K-means 十类型批量聚类与核查汇总
+
+请使用运行环境提供的工具接口，对十种电影类型的偏好用户依次执行 K-means 聚类评估。
+
+实验固定参数：
+- data_version: movielens-1m-v2-clean-v1
+- profile_version: profile-iter4-v1
+- split_id: split-iter4-v1
+- t1: 974862386
+
+类型顺序固定为：
+Action、Adventure、Animation、Comedy、Crime、Drama、Horror、Romance、Sci-Fi、Thriller
+
+执行要求：
+1. 必须通过单类型工具 evaluate_kmeans_for_genre 完成评估；按上述固定顺序共调用十次，每个类型调用一次。
+2. 每次调用只传入一个电影类型，入参为：
+   {"genre": "<当前类型>", "data_version": "movielens-1m-v2-clean-v1", "profile_version": "profile-iter4-v1", "split_id": "split-iter4-v1", "t1": 974862386}
+   experiment_run_id 与 output_uri 由运行环境在每次工具调用时自动绑定本次实验（output_uri 规则为 reports/iter4/<experiment_run_id>/evaluate_kmeans_for_genre/<当前类型>），不得自行改写。
+3. 不得跳过任何类型，不得用一次调用代替多个类型，不得改用其他工具或自行计算；每种类型独立拟合与评估。
+4. 若某个类型返回的 status 不是 SUCCESS，保留该类型的真实状态与错误原因并继续处理后续类型（运行环境整体不可用时除外）。
+5. 所有数值必须原样来自工具返回结果与报告文件，不得估算、补造或修改。
+
+最终回答须给出十行汇总表（每个类型一行），每行包含以下内容（均取自对应类型工具返回的 status 与 summary）：
+- 类型、status
+- 拟合、验证、测试三组人数
+- 选定 K
+- 验证平均轮廓系数、测试平均轮廓系数、测试平均平方簇心距离
+- 需核查人数、抽查人数、最差抽查用户 UserID、最差抽查用户个人轮廓系数
+- 如有非 SUCCESS 的类型，附该类型的错误原因

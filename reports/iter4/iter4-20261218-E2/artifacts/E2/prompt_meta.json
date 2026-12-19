@@ -1,0 +1,14 @@
+{
+  "prompt_id": "P-PCA-S",
+  "task": "PCA 专项 Action",
+  "template_path": "/home/dax/movielens-data-agent/docs/迭代四/分工/prompts_v1/P-PCA-S.txt",
+  "template_sha256": "31f8ec58835e95b27c30b82d888066fd55327d89ecb8f7146dbd005299285c4b",
+  "rendered_sha256": "8cac828985af5e3a05a6c8fd4214582d22f19bdf75c9df5609052b1a6b137508",
+  "values": {
+    "data_version": "movielens-1m-v2-clean-v1",
+    "profile_version": "profile-iter4-v1",
+    "split_id": "split-iter4-v1",
+    "t1": "974862386"
+  },
+  "prompt_text_path": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E2/artifacts/E2/prompt.txt"
+}

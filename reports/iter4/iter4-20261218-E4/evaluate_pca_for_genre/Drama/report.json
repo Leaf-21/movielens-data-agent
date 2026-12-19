@@ -1,0 +1,264 @@
+{
+  "status": "SUCCESS",
+  "tool_name": "evaluate_pca_for_genre",
+  "tool_version": "pca-iter4-v1",
+  "genre": "Drama",
+  "experiment_run_id": "iter4-20261218-E4",
+  "data_version": "movielens-1m-v2-clean-v1",
+  "profile_version": "profile-iter4-v1",
+  "split_id": "split-iter4-v1",
+  "t1": 974862386,
+  "generated_at": "2026-12-18T11:07:06Z",
+  "code_commit": "4d9aa0e",
+  "report_uri": "reports/iter4/iter4-20261218-E4/evaluate_pca_for_genre/Drama/report.json",
+  "detail_uri": "reports/iter4/iter4-20261218-E4/evaluate_pca_for_genre/Drama/detail.json",
+  "provenance": {
+    "profile_generated_at": "2026-12-18T06:32:57Z",
+    "profile_code_commit": "6b38649",
+    "input_sha256": {
+      "ratings.dat": "82be75a4cf84249e2f4747cc720078c410730e2461b916fdf1c1380667bfa0fd",
+      "movies.dat": "7ffe7c6a59340a131b42b2aabaf057bdf6078dec4950b070d549129486d91daa",
+      "users.dat": "9497271cb958f70ceacf7d32dee1f0a019457aaa2484302e6d2083ad50c14b23"
+    },
+    "data_quality": {
+      "users_in_domain": 6025,
+      "movies_in_catalog": 3883,
+      "total_ratings_rows": 996113,
+      "malformed_rating_rows": 0,
+      "ratings_le_t1_rows": 700148,
+      "in_domain_ratings_le_t1_rows": 698039,
+      "orphan_user_ratings_le_t1": 2109,
+      "orphan_movie_ratings_le_t1": 0,
+      "duplicate_user_movie_pairs_le_t1": 0,
+      "users_with_t1_ratings": 4857,
+      "excluded_no_t1_ratings": 1168,
+      "excluded_lt_min_ratings": 128,
+      "excluded_no_high_rating": 2,
+      "eligible_users": 4727,
+      "user_table_anomalies": {
+        "duplicate_user_ids": 0,
+        "malformed_user_rows": 0
+      },
+      "movie_table_anomalies": {
+        "duplicate_movie_ids": 0,
+        "malformed_movie_rows": 0,
+        "unknown_genre_tags": []
+      }
+    },
+    "profile_formula": "x(u,g) = count(Timestamp<=T1 and Rating>=4 and movie includes genre g) / count(Timestamp<=T1 and Rating>=4)",
+    "standardization": "none",
+    "split_rule": "UserID ascending -> shuffle(seed=42) -> floor(0.64N), floor(0.80N)",
+    "shuffle_implementation": "python_stdlib_random.Random(42).shuffle"
+  },
+  "definitions": {
+    "candidate_dimensions": [
+      2,
+      4,
+      6,
+      8,
+      10,
+      12
+    ],
+    "top_k": 10,
+    "distance_metric": "euclidean",
+    "tie_break": "UserID ascending",
+    "variance_threshold": 0.8,
+    "retention_threshold": 0.8,
+    "fallback_dimension": 18,
+    "fallback_neighbor_threshold": 8,
+    "max_audit_users": 32,
+    "sign_convention": "每个主成分向量中绝对值最大的载荷取正号（确定性符号规范化），保证同数据同实现下主成分与重构结果逐位可复现",
+    "reconstruction_rmse": "元素级重构均方根误差：sqrt(mean((X - X_hat)^2))，其中 X 为 (n, 18) 原始画像矩阵，X_hat 为经拟合集均值与前 d 个主成分投影重构后的 (n, 18) 矩阵；候选选维阶段在验证集计算，最终测试阶段在全测试集计算。",
+    "min_genre_high_ratings": 5
+  },
+  "full_test_metrics": {
+    "test_user_count": 865,
+    "test_neighbor_retention": 0.8513294797687861,
+    "test_reconstruction_rmse": 0.019545611033650347,
+    "acceptance_status": "PASS",
+    "acceptance_threshold": 0.8
+  },
+  "audit_statistics": {
+    "audit_user_count": 32,
+    "audit_mean_neighbor_retention": 0.834375,
+    "fallback_candidate_threshold": 8,
+    "fallback_candidate_count": 6,
+    "worst_user_id": 5192,
+    "worst_user_retained_count": 5
+  },
+  "summary": {
+    "fit_user_count": 2769,
+    "validation_user_count": 695,
+    "test_user_count": 865,
+    "candidate_results": [
+      {
+        "dimension": 2,
+        "valid": true,
+        "cumulative_explained_variance_ratio": 0.6046015579018755,
+        "validation_neighbor_retention": 0.11611510791366907,
+        "validation_reconstruction_rmse": 0.06617034344038548,
+        "meets_thresholds": false,
+        "invalid_reason": null
+      },
+      {
+        "dimension": 4,
+        "valid": true,
+        "cumulative_explained_variance_ratio": 0.7577680553588555,
+        "validation_neighbor_retention": 0.3502158273381295,
+        "validation_reconstruction_rmse": 0.051619901586919155,
+        "meets_thresholds": false,
+        "invalid_reason": null
+      },
+      {
+        "dimension": 6,
+        "valid": true,
+        "cumulative_explained_variance_ratio": 0.8642371507369452,
+        "validation_neighbor_retention": 0.5294964028776978,
+        "validation_reconstruction_rmse": 0.03981275221002293,
+        "meets_thresholds": false,
+        "invalid_reason": null
+      },
+      {
+        "dimension": 8,
+        "valid": true,
+        "cumulative_explained_variance_ratio": 0.9117041435765603,
+        "validation_neighbor_retention": 0.6713669064748201,
+        "validation_reconstruction_rmse": 0.03102720316751669,
+        "meets_thresholds": false,
+        "invalid_reason": null
+      },
+      {
+        "dimension": 10,
+        "valid": true,
+        "cumulative_explained_variance_ratio": 0.9509412122367549,
+        "validation_neighbor_retention": 0.7953956834532374,
+        "validation_reconstruction_rmse": 0.022606733934380476,
+        "meets_thresholds": false,
+        "invalid_reason": null
+      },
+      {
+        "dimension": 12,
+        "valid": true,
+        "cumulative_explained_variance_ratio": 0.9712765720207054,
+        "validation_neighbor_retention": 0.8605755395683453,
+        "validation_reconstruction_rmse": 0.01689082449548798,
+        "meets_thresholds": true,
+        "invalid_reason": null
+      }
+    ],
+    "selected_dimension": 12,
+    "fallback_to_full_dimension": false,
+    "compression_ratio": 0.33333333333333337,
+    "test_neighbor_retention": 0.8513294797687861,
+    "test_reconstruction_rmse": 0.019545611033650347,
+    "acceptance_status": "PASS",
+    "fallback_candidate_count": 6,
+    "audit_user_count": 32,
+    "worst_user_id": 5192,
+    "worst_user_retained_count": 5
+  },
+  "pca_spectrum": {
+    "feature_order": [
+      "Action",
+      "Adventure",
+      "Animation",
+      "Children's",
+      "Comedy",
+      "Crime",
+      "Documentary",
+      "Drama",
+      "Fantasy",
+      "Film-Noir",
+      "Horror",
+      "Musical",
+      "Mystery",
+      "Romance",
+      "Sci-Fi",
+      "Thriller",
+      "War",
+      "Western"
+    ],
+    "eigenvalues": [
+      0.0758844480253424,
+      0.043563604380652564,
+      0.01585754176439299,
+      0.014402783529134157,
+      0.011295328160548058,
+      0.009739229091461098,
+      0.005144665289443159,
+      0.0042331468814965625,
+      0.0039925521364994766,
+      0.003759315804173597,
+      0.0023764575155109957,
+      0.00164109601114119,
+      0.0015884656709384663,
+      0.0012823757301056104,
+      0.0010028516324478549,
+      0.0008313729924615394,
+      0.0005787290836873997,
+      0.00039094635555962865
+    ],
+    "explained_variance_ratio": [
+      0.3840988159497464,
+      0.22050274195212918,
+      0.0802649709403288,
+      0.0729015265166512,
+      0.05717274468124801,
+      0.04929635069684165,
+      0.02604037978207275,
+      0.021426613057542294,
+      0.02020881205770831,
+      0.019028256602486263,
+      0.012028742932383355,
+      0.008306616851567179,
+      0.008040221669406171,
+      0.006490908379168302,
+      0.00507606149375761,
+      0.004208100478116825,
+      0.002929311098445048,
+      0.0019788248604005625
+    ],
+    "cumulative_explained_variance_ratio": [
+      0.3840988159497464,
+      0.6046015579018755,
+      0.6848665288422043,
+      0.7577680553588555,
+      0.8149408000401035,
+      0.8642371507369452,
+      0.8902775305190179,
+      0.9117041435765603,
+      0.9319129556342686,
+      0.9509412122367549,
+      0.9629699551691382,
+      0.9712765720207054,
+      0.9793167936901116,
+      0.9858077020692799,
+      0.9908837635630375,
+      0.9950918640411544,
+      0.9980211751395994,
+      1.0
+    ],
+    "total_variance": 0.19756491005499677
+  },
+  "metrics": {
+    "elapsed_ms": 1850,
+    "peak_alloc_bytes": 239293370,
+    "original_dimension": 18,
+    "candidate_count": 6,
+    "valid_candidate_count": 6,
+    "global_split_counts": {
+      "fit": 3025,
+      "validation": 756,
+      "test": 946
+    },
+    "genre_filtered_counts": {
+      "fit": 2769,
+      "validation": 695,
+      "test": 865,
+      "total": 4329
+    },
+    "audit_mean_neighbor_retention": 0.834375
+  },
+  "warnings": [],
+  "error": null
+}

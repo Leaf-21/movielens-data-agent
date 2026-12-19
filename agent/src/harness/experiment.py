@@ -84,7 +84,7 @@ def verify_frozen_prompt_hashes(frozen, root=None):
 
 def build_experiment_config(frozen, experiment_id, run_id=None,
                             model_id=None, model_parameters=None,
-                            max_rounds=20):
+                            max_rounds=20, ptc_timeout_s=300.0):
     """合并冻结元数据与实验条目，返回 runner 可消费的 config dict。"""
     exp = _find_experiment(frozen, experiment_id)
     freeze = frozen.get('freeze') or {}
@@ -138,6 +138,7 @@ def build_experiment_config(frozen, experiment_id, run_id=None,
         'model_id': model_id,
         'model_parameters': dict(model_parameters or {}),
         'max_rounds': max_rounds,
+        'ptc_timeout_s': float(ptc_timeout_s),
     }
     if run_id is not None:
         if not isinstance(run_id, str) or not run_id.strip():
@@ -181,7 +182,7 @@ def validate_pair_configs(cfg_a, cfg_b):
         'prompt_id', 'prompt_values', 'data_version', 'profile_version',
         'split_id', 't1', 'tool_name', 'genres', 'expected_tool_calls',
         'model_id', 'model_parameters', 'task', 'direction', 'task_scope',
-        'max_rounds',
+        'max_rounds', 'ptc_timeout_s',
     )
     for field in fields:
         if cfg_a.get(field) != cfg_b.get(field):
@@ -198,12 +199,13 @@ def validate_pair_configs(cfg_a, cfg_b):
 
 def run_experiment(frozen, experiment_id, run_id, registry, model_call,
                    artifact_dir=None, model_id=None, model_parameters=None,
-                   max_rounds=20, root=None):
+                   max_rounds=20, ptc_timeout_s=300.0, root=None):
     """按冻结配置运行一组实验（标准或 PTC）并落盘；不修改任何算法数值。"""
     root = root or repo_root()
     cfg = build_experiment_config(
         frozen, experiment_id, run_id=run_id, model_id=model_id,
-        model_parameters=model_parameters, max_rounds=max_rounds)
+        model_parameters=model_parameters, max_rounds=max_rounds,
+        ptc_timeout_s=ptc_timeout_s)
     mode = str(cfg.get('mode') or '').upper()
     if artifact_dir is None:
         artifact_dir = os.path.join(

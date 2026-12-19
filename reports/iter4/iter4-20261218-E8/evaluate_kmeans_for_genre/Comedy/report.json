@@ -1,0 +1,289 @@
+{
+  "status": "SUCCESS",
+  "tool_name": "evaluate_kmeans_for_genre",
+  "tool_version": "kmeans-iter4-v1",
+  "genre": "Comedy",
+  "experiment_run_id": "iter4-20261218-E8",
+  "data_version": "movielens-1m-v2-clean-v1",
+  "profile_version": "profile-iter4-v1",
+  "split_id": "split-iter4-v1",
+  "t1": 974862386,
+  "generated_at": "2026-12-18T11:15:50Z",
+  "code_commit": "4d9aa0e",
+  "report_uri": "reports/iter4/iter4-20261218-E8/evaluate_kmeans_for_genre/Comedy/report.json",
+  "detail_uri": "reports/iter4/iter4-20261218-E8/evaluate_kmeans_for_genre/Comedy/detail.json",
+  "model_uri": "reports/iter4/iter4-20261218-E8/evaluate_kmeans_for_genre/Comedy/model.joblib",
+  "model_spec_uri": "reports/iter4/iter4-20261218-E8/evaluate_kmeans_for_genre/Comedy/model.json",
+  "environment": {
+    "python": "3.10.12",
+    "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.35",
+    "numpy": "2.2.6",
+    "scikit_learn": "1.7.2",
+    "joblib": "1.6.0"
+  },
+  "provenance": {
+    "profile_generated_at": "2026-12-18T06:32:57Z",
+    "profile_code_commit": "6b38649",
+    "input_sha256": {
+      "ratings.dat": "82be75a4cf84249e2f4747cc720078c410730e2461b916fdf1c1380667bfa0fd",
+      "movies.dat": "7ffe7c6a59340a131b42b2aabaf057bdf6078dec4950b070d549129486d91daa",
+      "users.dat": "9497271cb958f70ceacf7d32dee1f0a019457aaa2484302e6d2083ad50c14b23"
+    },
+    "data_quality": {
+      "users_in_domain": 6025,
+      "movies_in_catalog": 3883,
+      "total_ratings_rows": 996113,
+      "malformed_rating_rows": 0,
+      "ratings_le_t1_rows": 700148,
+      "in_domain_ratings_le_t1_rows": 698039,
+      "orphan_user_ratings_le_t1": 2109,
+      "orphan_movie_ratings_le_t1": 0,
+      "duplicate_user_movie_pairs_le_t1": 0,
+      "users_with_t1_ratings": 4857,
+      "excluded_no_t1_ratings": 1168,
+      "excluded_lt_min_ratings": 128,
+      "excluded_no_high_rating": 2,
+      "eligible_users": 4727,
+      "user_table_anomalies": {
+        "duplicate_user_ids": 0,
+        "malformed_user_rows": 0
+      },
+      "movie_table_anomalies": {
+        "duplicate_movie_ids": 0,
+        "malformed_movie_rows": 0,
+        "unknown_genre_tags": []
+      }
+    },
+    "profile_formula": "x(u,g) = count(Timestamp<=T1 and Rating>=4 and movie includes genre g) / count(Timestamp<=T1 and Rating>=4)",
+    "standardization": "none",
+    "split_rule": "UserID ascending -> shuffle(seed=42) -> floor(0.64N), floor(0.80N)",
+    "shuffle_implementation": "python_stdlib_random.Random(42).shuffle"
+  },
+  "definitions": {
+    "candidate_k": [
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "kmeans_params": {
+      "init": "k-means++",
+      "random_state": 42,
+      "n_init": 20,
+      "max_iter": 300,
+      "tol": 0.0001,
+      "algorithm": "lloyd"
+    },
+    "distance_metric": "euclidean",
+    "user_input_order": "UserID ascending",
+    "validation_assignment": "nearest fitted centroid",
+    "selection_rule": "highest validation mean silhouette among valid candidates; if within 1e-12 of the best, choose the smaller K",
+    "tie_tolerance": 1e-12,
+    "min_genre_high_ratings": 5,
+    "max_audit_users": 32,
+    "silhouette": "平均轮廓系数使用 sklearn.metrics.silhouette_score(metric=\"euclidean\")；候选阶段在全部验证用户上计算；测试阶段在全部测试用户上计算，个人轮廓系数使用 sklearn.metrics.silhouette_samples 在同一测试集范围内计算。",
+    "mean_squared_centroid_distance": "平均平方簇心距离 = mean_i ||x_i - c_{label_i}||_2^2，其中 c 为拟合集得到的簇心，label_i 为测试用户按最近簇心分配到的簇；在全部测试用户上计算。",
+    "preference_types": "top 3 fitted centroid weights; ties by genre name ascending",
+    "needs_review": "全部测试用户中个人轮廓系数 < 0 的用户标为需核查；负值仅提示边界风险，不代表分群错误",
+    "audit_sampling": "test users sorted by UserID; m=min(32,n); m>1 index=floor(i*(n-1)/(m-1)); m=1 index=0"
+  },
+  "candidate_k_results": [
+    {
+      "k": 2,
+      "valid": true,
+      "validation_silhouette": 0.24984869985000663,
+      "invalid_reason": null
+    },
+    {
+      "k": 3,
+      "valid": true,
+      "validation_silhouette": 0.22045326701943213,
+      "invalid_reason": null
+    },
+    {
+      "k": 4,
+      "valid": true,
+      "validation_silhouette": 0.17867000459775334,
+      "invalid_reason": null
+    },
+    {
+      "k": 5,
+      "valid": true,
+      "validation_silhouette": 0.1764775742075073,
+      "invalid_reason": null
+    },
+    {
+      "k": 6,
+      "valid": true,
+      "validation_silhouette": 0.1754330080389152,
+      "invalid_reason": null
+    }
+  ],
+  "selected_k": 2,
+  "validation_silhouette": 0.24984869985000663,
+  "full_test_metrics": {
+    "test_user_count": 828,
+    "test_silhouette": 0.2557305023887486,
+    "test_mean_squared_centroid_distance": 0.14533892545561836
+  },
+  "cluster_statistics": [
+    {
+      "cluster_id": 0,
+      "test_user_count": 261,
+      "test_user_ratio": 0.31521739130434784,
+      "top_types": [
+        {
+          "genre": "Action",
+          "weight": 0.4430495260569006
+        },
+        {
+          "genre": "Sci-Fi",
+          "weight": 0.2851562239752929
+        },
+        {
+          "genre": "Comedy",
+          "weight": 0.27444200037397837
+        }
+      ]
+    },
+    {
+      "cluster_id": 1,
+      "test_user_count": 567,
+      "test_user_ratio": 0.6847826086956522,
+      "top_types": [
+        {
+          "genre": "Drama",
+          "weight": 0.44806456329380023
+        },
+        {
+          "genre": "Comedy",
+          "weight": 0.41199043145228287
+        },
+        {
+          "genre": "Romance",
+          "weight": 0.1735316876629644
+        }
+      ]
+    }
+  ],
+  "audit_statistics": {
+    "audit_user_count": 32,
+    "needs_review_count": 29,
+    "audit_needs_review_count": 0,
+    "needs_review_count_basis": "全部测试用户个人轮廓系数 < 0 的人数",
+    "worst_audit_user_id": 2144,
+    "worst_audit_user_silhouette": 0.0072496243731282,
+    "worst_audit_user_cluster_id": 0
+  },
+  "summary": {
+    "fit_user_count": 2590,
+    "validation_user_count": 657,
+    "test_user_count": 828,
+    "candidate_k_results": [
+      {
+        "k": 2,
+        "valid": true,
+        "validation_silhouette": 0.24984869985000663,
+        "invalid_reason": null
+      },
+      {
+        "k": 3,
+        "valid": true,
+        "validation_silhouette": 0.22045326701943213,
+        "invalid_reason": null
+      },
+      {
+        "k": 4,
+        "valid": true,
+        "validation_silhouette": 0.17867000459775334,
+        "invalid_reason": null
+      },
+      {
+        "k": 5,
+        "valid": true,
+        "validation_silhouette": 0.1764775742075073,
+        "invalid_reason": null
+      },
+      {
+        "k": 6,
+        "valid": true,
+        "validation_silhouette": 0.1754330080389152,
+        "invalid_reason": null
+      }
+    ],
+    "selected_k": 2,
+    "validation_silhouette": 0.24984869985000663,
+    "test_silhouette": 0.2557305023887486,
+    "test_mean_squared_centroid_distance": 0.14533892545561836,
+    "clusters": [
+      {
+        "cluster_id": 0,
+        "test_user_count": 261,
+        "test_user_ratio": 0.31521739130434784,
+        "top_types": [
+          {
+            "genre": "Action",
+            "weight": 0.4430495260569006
+          },
+          {
+            "genre": "Sci-Fi",
+            "weight": 0.2851562239752929
+          },
+          {
+            "genre": "Comedy",
+            "weight": 0.27444200037397837
+          }
+        ]
+      },
+      {
+        "cluster_id": 1,
+        "test_user_count": 567,
+        "test_user_ratio": 0.6847826086956522,
+        "top_types": [
+          {
+            "genre": "Drama",
+            "weight": 0.44806456329380023
+          },
+          {
+            "genre": "Comedy",
+            "weight": 0.41199043145228287
+          },
+          {
+            "genre": "Romance",
+            "weight": 0.1735316876629644
+          }
+        ]
+      }
+    ],
+    "needs_review_count": 29,
+    "audit_user_count": 32,
+    "worst_audit_user_id": 2144,
+    "worst_audit_user_silhouette": 0.0072496243731282
+  },
+  "metrics": {
+    "elapsed_ms": 4765,
+    "peak_alloc_bytes": 22612521,
+    "candidate_count": 5,
+    "valid_candidate_count": 5,
+    "global_split_counts": {
+      "fit": 3025,
+      "validation": 756,
+      "test": 946
+    },
+    "genre_filtered_counts": {
+      "fit": 2590,
+      "validation": 657,
+      "test": 828,
+      "total": 4075
+    },
+    "audit_needs_review_count": 0,
+    "tie_candidate_ks": [
+      2
+    ],
+    "model_uri": "reports/iter4/iter4-20261218-E8/evaluate_kmeans_for_genre/Comedy/model.joblib",
+    "model_spec_uri": "reports/iter4/iter4-20261218-E8/evaluate_kmeans_for_genre/Comedy/model.json"
+  },
+  "warnings": [],
+  "error": null
+}

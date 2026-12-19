@@ -62,7 +62,14 @@ def run_standard_experiment(config, registry, model_call, artifact_dir):
     adapter = HarnessAdapter(registry, run_id,
                              trajectory_path=trajectory_path)
 
-    messages = [{'role': 'user', 'content': prompt_info['rendered_text']}]
+    system_context = config.get('system_context')
+    if isinstance(system_context, str) and system_context.strip():
+        messages = [
+            {'role': 'system', 'content': system_context.strip()},
+            {'role': 'user', 'content': prompt_info['rendered_text']},
+        ]
+    else:
+        messages = [{'role': 'user', 'content': prompt_info['rendered_text']}]
     tools = registry.openai_tools()
     usage_records = []
     response_logs = []

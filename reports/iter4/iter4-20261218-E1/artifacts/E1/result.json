@@ -1,0 +1,107 @@
+{
+  "status": "SUCCESS",
+  "mode": "STANDARD",
+  "experiment_id": "E1",
+  "experiment_run_id": "iter4-20261218-E1",
+  "model_id": "qwen3.8-flash",
+  "model_parameters": {
+    "max_tokens": 8192
+  },
+  "prompt_id": "P-PCA-S",
+  "prompt_rendered_sha256": "8cac828985af5e3a05a6c8fd4214582d22f19bdf75c9df5609052b1a6b137508",
+  "final_answer": "## PCA 专项降维评估 — Action（已完成）\n\n调用工具：`evaluate_pca_for_genre`（仅一次，仅传入 genre=Action），入参与要求一致：data_version=`movielens-1m-v2-clean-v1`、profile_version=`profile-iter4-v1`、split_id=`split-iter4-v1`、t1=`974862386`。\n\n### 1. 状态与产物\n- **status**：SUCCESS\n- **experiment_run_id**：iter4-20261218-E1（由运行环境自动绑定）\n- **report_uri**：`reports/iter4/iter4-20261218-E1/evaluate_pca_for_genre/Action/report.json`\n- **detail_uri**：`reports/iter4/iter4-20261218-E1/evaluate_pca_for_genre/Action/detail.json`\n- error：null；warnings：无\n\n### 2. 三组人数（Action 过滤后）\n| 组别 | 人数 |\n|---|---|\n| 拟合（fit） | 2268 |\n| 验证（validation） | 563 |\n| 测试（test） | 682 |\n\n### 3. 候选维数结果（原始维度 18，候选数 6，有效候选 6）\n| 候选维数 | 累计解释方差比 | 验证近邻保留率 | 验证重构 RMSE | 候选是否有效(valid) | 是否达阈值(meets_thresholds) |\n|---|---|---|---|---|---|\n| 2 | 0.5852506050524363 | 0.13730017761989344 | 0.06837977077846102 | true | false |\n| 4 | 0.7560624940523072 | 0.3747779751332149 | 0.05156276626567241 | true | false |\n| 6 | 0.8502141649378587 | 0.5687388987566607 | 0.041335784461323105 | true | false |\n| 8 | 0.9149151095138331 | 0.6879218472468916 | 0.030323113552814245 | true | false |\n| 10 | 0.9543557967395511 | 0.8097690941385435 | 0.02214172270448429 | true | **true** |\n| 12 | 0.9761798668796943 | 0.87797513321492 | 0.016016718540090194 | true | **true** |\n\n各候选 invalid_reason 均为 null。\n\n### 4. 选定维数与验收\n- **选定维数**：10\n- **压缩比例**：0.4444444444444444\n- **测试近邻保留率**：0.7986803519061584\n- **测试重构 RMSE**：0.02144653308015223\n- **验收状态（acceptance_status）**：REVIEW\n- **是否回退全维（fallback_to_full_dimension）**：false\n\n### 5. 回退与抽查\n- **回退候选数（fallback_candidate_count）**：8\n- **抽查人数（audit_user_count）**：32（抽查平均近邻保留率 0.796875）\n- **最差用户 UserID**：4222，**其保留近邻数**：5\n\n### 6. 补充说明（工具返回原始字段）\n- 全局分组人数：fit 3025 / validation 756 / test 946；Action 过滤后合计 3513。\n- 运行指标：elapsed_ms 1388，peak_alloc_bytes 204405431，tool_version `pca-iter4-v1`。\n- 验收状态为 **REVIEW**（非通过/失败的终态判定），以上全部数值均原样取自工具返回的 summary 与 metrics，未做任何估算或修改。",
+  "error": null,
+  "warnings": [],
+  "verification": {
+    "expected_tool_calls": 1,
+    "actual_tool_call_count": 1,
+    "tool_attempt_count": 1,
+    "rejected_call_count": 0,
+    "tool_call_count_matches": true,
+    "expected_tool_name": "evaluate_pca_for_genre",
+    "actual_tool_names": [
+      "evaluate_pca_for_genre"
+    ],
+    "tool_name_matches": true,
+    "expected_genres": [
+      "Action"
+    ],
+    "actual_genres": [
+      "Action"
+    ],
+    "genre_set_matches": true,
+    "genre_order_required": false,
+    "genre_order_matches": true,
+    "all_checks_passed": true,
+    "status_counts": {
+      "SUCCESS": 1
+    },
+    "total_tool_duration_ms": 1422
+  },
+  "usage_summary": {
+    "model_request_count": 2,
+    "input_tokens_total": 3533,
+    "output_tokens_total": 1927,
+    "total_tokens_total": 5460,
+    "tokens_status": {
+      "input_tokens": "complete",
+      "output_tokens": "complete",
+      "total_tokens": "complete"
+    },
+    "missing_request_counts": {
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "total_tokens": 0
+    },
+    "total_tokens_sources": [
+      "server"
+    ],
+    "usage_complete": true,
+    "unavailable_fields": [],
+    "ptc_program_token_note": "PTC 程序生成 Token 已计入对应模型请求输出 Token，不单独重复计数",
+    "tool_call_count": 1,
+    "tool_attempt_count": 1,
+    "tool_total_duration_ms": 1422,
+    "tool_durations_ms": [
+      1422
+    ],
+    "tool_status_counts": {
+      "SUCCESS": 1
+    },
+    "mode": "STANDARD",
+    "experiment_id": "E1",
+    "experiment_run_id": "iter4-20261218-E1",
+    "model_id": "qwen3.8-flash",
+    "model_parameters": {
+      "max_tokens": 8192
+    }
+  },
+  "events": [
+    {
+      "round": 1,
+      "event": "tool_invoked",
+      "tool_call_id": "call_327b6460b53a42978b9067e9",
+      "tool_name": "evaluate_pca_for_genre",
+      "genre": "Action",
+      "status": "SUCCESS",
+      "report_uri": "reports/iter4/iter4-20261218-E1/evaluate_pca_for_genre/Action/report.json",
+      "detail_uri": "reports/iter4/iter4-20261218-E1/evaluate_pca_for_genre/Action/detail.json"
+    },
+    {
+      "round": 2,
+      "event": "final_answer"
+    }
+  ],
+  "artifact_dir": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E1/artifacts/E1",
+  "files": {
+    "prompt": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E1/artifacts/E1/prompt.txt",
+    "prompt_meta": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E1/artifacts/E1/prompt_meta.json",
+    "transcript": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E1/artifacts/E1/transcript.json",
+    "trajectory": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E1/artifacts/E1/trajectory.jsonl",
+    "model_responses": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E1/artifacts/E1/model_responses.jsonl",
+    "usage_requests": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E1/artifacts/E1/usage_requests.jsonl",
+    "usage_summary": "/home/dax/movielens-data-agent/reports/iter4/iter4-20261218-E1/artifacts/E1/usage_summary.json"
+  },
+  "started_at": "2026-12-18T10:50:40.067203Z",
+  "finished_at": "2026-12-18T10:50:57.182170Z"
+}
